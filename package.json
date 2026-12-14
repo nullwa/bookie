@@ -1,0 +1,22 @@
+{
+  "name": "bookie",
+  "description": "Scheduling software to power exceptional client experiences",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "~7.0.2"
+  }
+}

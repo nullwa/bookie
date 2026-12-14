@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: NestJS app",
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    // Nest's dependency injection reads constructor types from decorator metadata.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    // DTO and entity properties are filled by Nest/validation, not by constructors.
+    "strictPropertyInitialization": false,
+    "removeComments": true
+  }
+  // In the app itself (sources at its root, no src/), set:
+  // "rootDir": ".", "outDir": "dist", "include": ["**/*.ts"], "exclude": ["dist", "node_modules"]
+}

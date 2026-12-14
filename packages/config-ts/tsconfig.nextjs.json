@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: Next.js app",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Next.js bundles and compiles; tsc only type-checks.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "noEmit": true,
+    "incremental": true,
+    "plugins": [{ "name": "next" }]
+  }
+  // In the app itself, set: "include" (next-env.d.ts, **/*.ts, **/*.tsx, .next/types/**/*.ts) and "paths".
+}

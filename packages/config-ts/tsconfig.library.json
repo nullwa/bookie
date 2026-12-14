@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: internal package (packages/*)",
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    // Emit .d.ts (+ maps for go-to-definition into the .ts sources) so apps can type-check against dist.
+    "declaration": true,
+    "declarationMap": true
+  }
+  // In the package itself (sources at its root, no src/), set:
+  // "rootDir": ".", "outDir": "dist", "include": ["**/*.ts"], "exclude": ["dist", "node_modules"]
+}
