@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  // Production build: app code only, no tests.
+  "exclude": ["dist", "node_modules", "coverage", "test", "**/*.spec.ts"]
+}
