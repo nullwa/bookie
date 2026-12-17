@@ -87,9 +87,7 @@ function postgresErrorOf(exception: unknown): DatabaseError | undefined {
 
 /** The precise code of the violated constraint, if PG_CONSTRAINT_ERRORS has one. */
 function constraintCode(pg: DatabaseError): ApiErrorCode | undefined {
-  return pg.constraint && pg.constraint in PG_CONSTRAINT_ERRORS
-    ? PG_CONSTRAINT_ERRORS[pg.constraint as keyof typeof PG_CONSTRAINT_ERRORS]
-    : undefined
+  return pg.constraint && pg.constraint in PG_CONSTRAINT_ERRORS ? PG_CONSTRAINT_ERRORS[pg.constraint as keyof typeof PG_CONSTRAINT_ERRORS] : undefined
 }
 
 /** Code for an HttpException that doesn't carry one (Nest's or a library's), from its status. */

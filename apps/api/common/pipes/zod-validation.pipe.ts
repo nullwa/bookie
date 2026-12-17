@@ -13,14 +13,11 @@ import { ValidationException } from '@/common/exceptions/validation.exception'
 @Injectable()
 export class ZodValidationPipe implements PipeTransform {
   transform(value: unknown, { type, metatype }: ArgumentMetadata) {
-    if (type === 'custom' || !isZodDto(metatype)) {
-      return value
-    }
+    if (type === 'custom' || !isZodDto(metatype)) return value
 
     const result = metatype.schema.safeParse(value)
-    if (!result.success) {
-      throw new ValidationException(result.error)
-    }
+    if (!result.success) throw new ValidationException(result.error)
+
     return result.data
   }
 }

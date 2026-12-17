@@ -17,7 +17,7 @@ export class AuthController {
 
   @ApiDoc({
     summary: 'Register',
-    description: 'Creates an account, as a client (the default) or a business owner, and signs it in: returns a pair of tokens and the new user. Managers, staff and admins can\'t register themselves.',
+    description: "Creates an account, as a client (the default) or a business owner, and signs it in: returns a pair of tokens and the new user. Managers, staff and admins can't register themselves.",
     status: HttpStatus.CREATED,
     response: authResponseSchema,
     errors: ['EMAIL_ALREADY_USED'],

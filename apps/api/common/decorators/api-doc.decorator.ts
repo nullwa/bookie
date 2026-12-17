@@ -15,8 +15,4 @@ import type { ApiErrorCode } from '@bookie/kit'
  * @ApiDoc({ summary: 'Sign in', response: authResponseSchema, errors: ['INVALID_CREDENTIALS'] })
  */
 export const ApiDoc = ({ summary, description, status = HttpStatus.OK, response = z.null(), errors = [] }: { summary: string; description?: string; status?: HttpStatus; response?: z.ZodType; errors?: ApiErrorCode[] }) =>
-  applyDecorators(
-    ApiOperation({ summary, description }),
-    ApiResponse({ status, description: 'Success', schema: z.toJSONSchema(apiSuccessSchema(response), { target: 'openapi-3.0' }) as object }),
-    ApiExtension('x-api-errors', errors)
-  )
+  applyDecorators(ApiOperation({ summary, description }), ApiResponse({ status, description: 'Success', schema: z.toJSONSchema(apiSuccessSchema(response), { target: 'openapi-3.0' }) as object }), ApiExtension('x-api-errors', errors))

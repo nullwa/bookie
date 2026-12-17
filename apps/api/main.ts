@@ -34,10 +34,7 @@ async function bootstrap() {
    */
   const port = config.get('API_PORT', { infer: true })
   const cors = config.get('API_CORS', { infer: true })
-  app.enableCors({
-    origin: cors,
-    credentials: true,
-  })
+  app.enableCors({ origin: cors, credentials: true })
 
   await app.listen(port)
 

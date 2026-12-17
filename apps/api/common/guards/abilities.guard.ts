@@ -17,10 +17,7 @@ export class AbilitiesGuard implements CanActivate {
   constructor(private readonly _reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const abilities = this._reflector.getAllAndOverride<Ability[] | undefined>(ABILITIES_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ])
+    const abilities = this._reflector.getAllAndOverride<Ability[] | undefined>(ABILITIES_KEY, [context.getHandler(), context.getClass()])
     if (!abilities?.length || isPublic(this._reflector, context)) return true
 
     const { user } = context.switchToHttp().getRequest<AuthRequest>()

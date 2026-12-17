@@ -17,10 +17,7 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly _reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const roles = this._reflector.getAllAndOverride<UserRole[] | undefined>(ROLES_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ])
+    const roles = this._reflector.getAllAndOverride<UserRole[] | undefined>(ROLES_KEY, [context.getHandler(), context.getClass()])
     if (!roles?.length || isPublic(this._reflector, context)) return true
 
     const { user } = context.switchToHttp().getRequest<AuthRequest>()
