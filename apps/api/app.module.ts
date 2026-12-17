@@ -21,7 +21,7 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     // they are per instance: move them to Redis if the API ever runs on several instances.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 100 }],
-      errorMessage: API_ERRORS.TOO_MANY_REQUESTS,
+      errorMessage: API_ERRORS.TOO_MANY_REQUESTS.message,
     }),
   ],
   providers: [

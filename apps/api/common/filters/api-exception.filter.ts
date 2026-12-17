@@ -7,7 +7,7 @@ import type { Response } from 'express'
 import { API_ERRORS } from '@bookie/kit'
 import type { ApiError, ApiErrorCode, ApiErrorDetail } from '@bookie/kit'
 
-import { API_ERROR_STATUS, ApiException } from '@/common/exceptions/api.exception'
+import { ApiException } from '@/common/exceptions/api.exception'
 import { ValidationException } from '@/common/exceptions/validation.exception'
 
 /**
@@ -51,17 +51,18 @@ function toErrorDetail(exception: unknown): ApiErrorDetail {
   if (exception instanceof HttpException) {
     const status = exception.getStatus()
     const code = codeFor(status)
-    const message = isFromExpress(exception) ? API_ERRORS[code] : (messageOf(exception.getResponse()) ?? exception.message)
+    const message = isFromExpress(exception) ? API_ERRORS[code].message : (messageOf(exception.getResponse()) ?? exception.message)
     return { status, code, message }
   }
 
   const pgCode = postgresErrorOf(exception)?.code
   const code = pgCode ? POSTGRES_ERROR_CODES[pgCode] : undefined
   if (code) {
-    return { status: API_ERROR_STATUS[code], code, message: API_ERRORS[code] }
+    return { status: API_ERRORS[code].status, code, message: API_ERRORS[code].message }
   }
 
-  return { status: HttpStatus.INTERNAL_SERVER_ERROR, code: 'INTERNAL_ERROR', message: API_ERRORS.INTERNAL_ERROR }
+  const { status, message } = API_ERRORS.INTERNAL_ERROR
+  return { status, code: 'INTERNAL_ERROR', message }
 }
 
 /**

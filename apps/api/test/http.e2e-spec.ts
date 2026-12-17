@@ -110,7 +110,7 @@ describe('HTTP layer (e2e)', () => {
       .expect(400)
     expect(res.body.success).toBe(false)
     expect(res.body.error.code).toBe('BAD_REQUEST')
-    expect(res.body.error.message).toBe(API_ERRORS.BAD_REQUEST)
+    expect(res.body.error.message).toBe(API_ERRORS.BAD_REQUEST.message)
   })
 
   it('answers an ApiException with its code, status and message', () => {
@@ -124,7 +124,7 @@ describe('HTTP layer (e2e)', () => {
   it('gives an ApiException without a message the default one of its code', () => {
     const expected: ApiError = {
       success: false,
-      error: { status: 403, code: 'FORBIDDEN', message: API_ERRORS.FORBIDDEN },
+      error: { status: 403, code: 'FORBIDDEN', message: API_ERRORS.FORBIDDEN.message },
     }
     return request(app.getHttpServer()).get('/probe/forbidden').expect(403).expect(expected)
   })
@@ -133,7 +133,7 @@ describe('HTTP layer (e2e)', () => {
     const res = await request(app.getHttpServer()).get('/probe/db/duplicate').expect(409)
     const expected: ApiError = {
       success: false,
-      error: { status: 409, code: 'CONFLICT', message: API_ERRORS.CONFLICT },
+      error: { status: 409, code: 'CONFLICT', message: API_ERRORS.CONFLICT.message },
     }
     expect(res.body).toEqual(expected)
     expect(JSON.stringify(res.body)).not.toContain('probe_unique')
@@ -142,7 +142,7 @@ describe('HTTP layer (e2e)', () => {
   it('answers an invalid value rejected by Postgres as BAD_REQUEST', () => {
     const expected: ApiError = {
       success: false,
-      error: { status: 400, code: 'BAD_REQUEST', message: API_ERRORS.BAD_REQUEST },
+      error: { status: 400, code: 'BAD_REQUEST', message: API_ERRORS.BAD_REQUEST.message },
     }
     return request(app.getHttpServer()).get('/probe/db/invalid-uuid').expect(400).expect(expected)
   })
@@ -150,7 +150,7 @@ describe('HTTP layer (e2e)', () => {
   it('hides the details of unexpected errors', () => {
     const expected: ApiError = {
       success: false,
-      error: { status: 500, code: 'INTERNAL_ERROR', message: API_ERRORS.INTERNAL_ERROR },
+      error: { status: 500, code: 'INTERNAL_ERROR', message: API_ERRORS.INTERNAL_ERROR.message },
     }
     return request(app.getHttpServer()).get('/probe/boom').expect(500).expect(expected)
   })
@@ -171,6 +171,6 @@ describe('HTTP layer (e2e)', () => {
     }
     expect(res.status).toBe(429)
     expect(res.body.error.code).toBe('TOO_MANY_REQUESTS')
-    expect(res.body.error.message).toBe(API_ERRORS.TOO_MANY_REQUESTS)
+    expect(res.body.error.message).toBe(API_ERRORS.TOO_MANY_REQUESTS.message)
   })
 })
