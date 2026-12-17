@@ -1,33 +1,29 @@
 import { Module } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { DrizzleModule } from '@nestjs/drizzle'
-import { drizzle } from 'drizzle-orm/node-postgres'
-import { Pool } from 'pg'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
-import * as schema from '@/database/schema'
 import type { Env } from '@/config/env.config'
+import { databaseConfig } from '@/config/database.config'
 
 /**
- * Registers one PostgreSQL connection pool for the whole app (global: inject it anywhere with
- * `@InjectDrizzle()`). The pool is closed on app shutdown by @nestjs/drizzle.
+ * Connects to PostgreSQL once for the whole app. The app doesn't start if Postgres is down or the
+ * credentials are wrong, and the connection closes on shutdown.
+ * Feature modules then register their entities with `TypeOrmModule.forFeature([...])` and inject
+ * repositories with `@InjectRepository(Entity)`.
+ * Store instants as `timestamptz`; convert to a business's timezone in code.
  */
 @Module({
   imports: [
-    DrizzleModule.forRootAsync({
+    TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: async (config: ConfigService<Env, true>) => {
-        const pool = new Pool({
-          connectionString: config.get('DATABASE_URL', { infer: true }),
-          max: 10,
-        })
-
-        // Fail at startup, not on the first request, if Postgres is down or the credentials are wrong.
-        await pool.query('SELECT 1')
-
-        // casing: TypeScript keys stay camelCase (createdAt), columns are snake_case (created_at).
-        // Store instants as `timestamp with time zone` (timestamptz); convert to a business's timezone in code.
-        return { db: drizzle({ client: pool, schema, casing: 'snake_case' }) }
-      },
+      useFactory: (config: ConfigService<Env, true>) => ({
+        ...databaseConfig({
+          DATABASE_URL: config.get('DATABASE_URL', { infer: true }),
+          DATABASE_SYNC: config.get('DATABASE_SYNC', { infer: true }),
+        }),
+        // Fail fast instead of retrying for ~30 seconds.
+        retryAttempts: 0,
+      }),
     }),
   ],
 })

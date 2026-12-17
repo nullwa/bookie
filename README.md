@@ -11,7 +11,7 @@ The requirements, design and technical decisions are documented in [`packages/do
 | Runtime and package manager | [Bun](https://bun.sh) 1.4.5, with workspaces |
 | Monorepo tasks | [Turborepo](https://turborepo.dev) |
 | API | [NestJS](https://nestjs.com) 12 (Express) |
-| Database | PostgreSQL with [Drizzle ORM](https://orm.drizzle.team) |
+| Database | PostgreSQL with [TypeORM](https://typeorm.io) |
 | Validation | [Zod](https://zod.dev) 4 |
 | Language | TypeScript 7 |
 
@@ -53,17 +53,13 @@ bookie/
    # Origin of the web app, allowed by CORS
    API_CORS=http://localhost:3000
    DATABASE_URL=postgres://user:password@localhost:5432/bookie
+   # Update the tables to match the entities at startup (development only)
+   DATABASE_SYNC=true
    ```
 
    The API validates these at startup and lists any that are missing or invalid.
 
-3. Apply the database migrations:
-
-   ```sh
-   (cd apps/api && bun run db:migrate)
-   ```
-
-4. Start the API, from the repository root:
+3. Start the API, from the repository root:
 
    ```sh
    bun run dev:api
@@ -84,6 +80,9 @@ From `apps/api`:
 | Script | What it does |
 |---|---|
 | `bun run test` / `bun run test:e2e` | Runs the tests / the end-to-end tests (they need the database) |
-| `bun run db:generate` | Generates a migration from changes to the Drizzle schema |
-| `bun run db:migrate` | Applies pending migrations |
-| `bun run db:studio` | Opens Drizzle Studio to browse the database |
+
+The tests use their own database, `<your database>_test`. It's created and synced automatically when they start.
+
+### Database schema
+
+There are no migrations: with `DATABASE_SYNC=true` in `.env`, TypeORM updates the tables to match the entities (`apps/api/modules/**/*.entity.ts`) each time the API starts. Renaming or removing an entity property drops its column and the data in it. Keep `DATABASE_SYNC` off in production.

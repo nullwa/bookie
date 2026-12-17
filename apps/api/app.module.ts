@@ -7,6 +7,7 @@ import { API_ERRORS } from '@bookie/kit'
 
 import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
+import { AuthModule } from '@/modules/auth/auth.module'
 import { ApiExceptionFilter } from '@/common/filters/api-exception.filter'
 import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
@@ -16,6 +17,7 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     // Bun already loads the root .env (`--env-file` in package.json), so ConfigModule only validates it.
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnv }),
     DatabaseModule,
+    AuthModule,
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
     // (login, refresh) with @Throttle(), skip one with @SkipThrottle(). Counters live in memory, so
     // they are per instance: move them to Redis if the API ever runs on several instances.

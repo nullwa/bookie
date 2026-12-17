@@ -1,10 +1,10 @@
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common'
-import { DrizzleQueryError } from 'drizzle-orm'
-import { DatabaseError } from 'pg'
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common'
 import type { Response } from 'express'
+import { DatabaseError } from 'pg'
+import { QueryFailedError } from 'typeorm'
 
-import { API_ERRORS } from '@bookie/kit'
+import { API_ERRORS, PG_CONSTRAINT_ERRORS, PG_ERRORS } from '@bookie/kit'
 import type { ApiError, ApiErrorCode, ApiErrorDetail } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
@@ -17,8 +17,10 @@ import { ValidationException } from '@/common/exceptions/validation.exception'
  *   status, and its own message.
  * - Express's own errors (malformed JSON, body too large...): Nest wraps them in an HttpException;
  *   they get the default message of their code, since theirs are technical ("Unexpected EOF").
- * - Postgres rejecting bad data (duplicate, missing reference, invalid value): the code from
- *   POSTGRES_ERROR_CODES with its default message. Table and constraint names stay in the logs.
+ * - Postgres rejecting bad data (duplicate, missing reference, invalid value): the code of the
+ *   violated constraint in PG_CONSTRAINT_ERRORS (e.g. EMAIL_ALREADY_USED), else the one PG_ERRORS gives
+ *   (e.g. CONFLICT), with its default message. Table and constraint names stay in the logs.
+ *   So services don't catch database errors: they let the insert fail.
  * - Anything else is a bug: logged with its stack, answered as INTERNAL_ERROR that reveals nothing.
  */
 @Catch()
@@ -32,9 +34,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (error.status >= 500) {
       this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : exception)
     } else {
-      // A 4xx from the database usually means input the API should have validated: worth a look.
+      // A 4xx from the database without its own code usually means input the API should have
+      // validated: worth a look. A known constraint (a taken email) is a normal answer.
       const pg = postgresErrorOf(exception)
-      if (pg) this.logger.warn(`Postgres ${pg.code} (${pg.constraint ?? pg.column ?? 'no constraint'}): ${pg.message}`)
+      if (pg && !constraintCode(pg)) this.logger.warn(`Postgres ${pg.code} (${pg.constraint ?? pg.column ?? 'no constraint'}): ${pg.message}`)
     }
 
     const body: ApiError = { success: false, error }
@@ -55,8 +58,8 @@ function toErrorDetail(exception: unknown): ApiErrorDetail {
     return { status, code, message }
   }
 
-  const pgCode = postgresErrorOf(exception)?.code
-  const code = pgCode ? POSTGRES_ERROR_CODES[pgCode] : undefined
+  const pg = postgresErrorOf(exception)
+  const code = pg && (constraintCode(pg) ?? Object.values(PG_ERRORS).find(({ code }) => code === pg.code)?.apiError)
   if (code) {
     return { status: API_ERRORS[code].status, code, message: API_ERRORS[code].message }
   }
@@ -66,30 +69,27 @@ function toErrorDetail(exception: unknown): ApiErrorDetail {
 }
 
 /**
- * Postgres errors caused by the data a client sent, and the code they get. Any other Postgres
- * error (connection lost, syntax error in our SQL...) is a server fault: INTERNAL_ERROR.
- * Codes: https://www.postgresql.org/docs/current/errcodes-appendix.html
- *
- * For a specific message (e.g. 'This email is already in use'), catch the case in the service and
- * throw an ApiException instead.
+ * The Postgres error behind an exception, or undefined if there is none.
+ * Follows the whole chain: TypeORM wraps it as `driverError`, other code as `cause`, and a raw pg query
+ * throws it directly.
  */
-const POSTGRES_ERROR_CODES: Partial<Record<string, ApiErrorCode>> = {
-  '23505': 'CONFLICT', // unique_violation: e.g. an email already in use
-  '23503': 'CONFLICT', // foreign_key_violation: a referenced row is missing, or still referenced
-  '23502': 'BAD_REQUEST', // not_null_violation
-  '23514': 'BAD_REQUEST', // check_violation
-  '22P02': 'BAD_REQUEST', // invalid_text_representation: e.g. 'abc' as a uuid or an enum
-  '22001': 'BAD_REQUEST', // string_data_right_truncation: value too long for the column
-  '22003': 'BAD_REQUEST', // numeric_value_out_of_range
-  '22007': 'BAD_REQUEST', // invalid_datetime_format
-  '22008': 'BAD_REQUEST', // datetime_field_overflow
+function postgresErrorOf(exception: unknown): DatabaseError | undefined {
+  const seen = new Set<unknown>()
+  let current = exception
+
+  while (current instanceof Error && !seen.has(current)) {
+    if (current instanceof DatabaseError) return current
+    seen.add(current)
+    current = current instanceof QueryFailedError ? current.driverError : current.cause
+  }
+  return undefined
 }
 
-/** The Postgres error behind an exception: Drizzle wraps it as `cause`; a raw pool query throws it. */
-function postgresErrorOf(exception: unknown): DatabaseError | undefined {
-  if (exception instanceof DrizzleQueryError && exception.cause instanceof DatabaseError) return exception.cause
-  if (exception instanceof DatabaseError) return exception
-  return undefined
+/** The precise code of the violated constraint, if PG_CONSTRAINT_ERRORS has one. */
+function constraintCode(pg: DatabaseError): ApiErrorCode | undefined {
+  return pg.constraint && pg.constraint in PG_CONSTRAINT_ERRORS
+    ? PG_CONSTRAINT_ERRORS[pg.constraint as keyof typeof PG_CONSTRAINT_ERRORS]
+    : undefined
 }
 
 /** Code for an HttpException that doesn't carry one (Nest's or a library's), from its status. */

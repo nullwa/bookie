@@ -1,18 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { Body, Controller, Get, Post } from '@nestjs/common'
-import { InjectDrizzle } from '@nestjs/drizzle'
-import { sql } from 'drizzle-orm'
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { API_ERRORS, createZodDto } from '@bookie/kit'
 import type { ApiError, ApiSuccess } from '@bookie/kit'
 import request from 'supertest'
 import type { App } from 'supertest/types'
+import { DataSource } from 'typeorm'
 import { z } from 'zod'
 
 import { AppModule } from '@/app.module'
 import { ApiException } from '@/common/exceptions/api.exception'
-import type { Database } from '@/database/database.types'
 
 class ProbeDto extends createZodDto(
   z.strictObject({ name: z.string().min(1), age: z.coerce.number().int().positive() })
@@ -21,22 +19,31 @@ class ProbeDto extends createZodDto(
 /** Test-only routes, mounted next to the real AppModule. */
 @Controller('probe')
 class ProbeController {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(private readonly db: DataSource) {}
 
   @Get('db/duplicate')
   async duplicate() {
     // One transaction = one connection, so the temp table is visible to every statement.
     // It's dropped with the transaction: nothing is left in the database.
     await this.db.transaction(async (tx) => {
-      await tx.execute(sql`create temp table probe_unique (email text primary key) on commit drop`)
-      await tx.execute(sql`insert into probe_unique values ('ada@example.com')`)
-      await tx.execute(sql`insert into probe_unique values ('ada@example.com')`)
+      await tx.query('create temp table probe_unique (email text primary key) on commit drop')
+      await tx.query("insert into probe_unique values ('ada@example.com')")
+      await tx.query("insert into probe_unique values ('ada@example.com')")
     })
   }
 
   @Get('db/invalid-uuid')
   async invalidUuid() {
-    await this.db.execute(sql`select ${'not-a-uuid'}::uuid`)
+    await this.db.query('select $1::uuid', ['not-a-uuid'])
+  }
+
+  @Get('db/wrapped')
+  async wrapped() {
+    try {
+      await this.db.query('select $1::uuid', ['not-a-uuid'])
+    } catch (error) {
+      throw new Error('Loading the booking failed', { cause: error })
+    }
   }
 
   @Get()
@@ -145,6 +152,14 @@ describe('HTTP layer (e2e)', () => {
       error: { status: 400, code: 'BAD_REQUEST', message: API_ERRORS.BAD_REQUEST.message },
     }
     return request(app.getHttpServer()).get('/probe/db/invalid-uuid').expect(400).expect(expected)
+  })
+
+  it('finds the Postgres error even when another error wraps it', () => {
+    const expected: ApiError = {
+      success: false,
+      error: { status: 400, code: 'BAD_REQUEST', message: API_ERRORS.BAD_REQUEST.message },
+    }
+    return request(app.getHttpServer()).get('/probe/db/wrapped').expect(400).expect(expected)
   })
 
   it('hides the details of unexpected errors', () => {

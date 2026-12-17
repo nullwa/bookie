@@ -12,6 +12,11 @@ export const envSchema = z.object({
   API_CORS: z.url().default('http://localhost:3000'),
   /** PostgreSQL connection, e.g. postgres://user:password@localhost:5432/bookie. Required: no default. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'must be a postgres:// URL' }),
+  /**
+   * true: TypeORM updates the tables to match the entities at startup (no migrations). Convenient in
+   * development, but a renamed or removed property drops its column and the data in it. Off by default.
+   */
+  DATABASE_SYNC: z.stringbool().default(false),
 })
 
 export type Env = z.infer<typeof envSchema>

@@ -19,6 +19,7 @@ export const API_ERRORS = {
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
+  EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },
   TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side, try again later.' },
 } as const satisfies Record<string, { status: number; message: string }>
