@@ -1,0 +1,14 @@
+{
+  // Relative path for the same reason as in apps/api: Bun doesn't resolve "@bookie/config-ts/library".
+  "extends": "../config-ts/tsconfig.library.json",
+  "compilerOptions": {
+    // No build: the API (Bun) and the web app (Next.js) read these .ts sources directly.
+    "noEmit": true,
+    // Imports end in .ts (`./types/api.type.ts`): allowed because nothing is emitted.
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}
