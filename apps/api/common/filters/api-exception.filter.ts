@@ -4,20 +4,21 @@ import { API_ERRORS } from '@bookie/kit'
 import type { ApiError, ApiErrorCode, ApiErrorDetail } from '@bookie/kit'
 import type { Response } from 'express'
 
+import { ApiException } from '@/common/exceptions/api.exception'
 import { ValidationException } from '@/common/exceptions/validation.exception'
 
 /**
  * Registered globally: every error leaves the API as an ApiError (see @bookie/kit).
- * - ValidationException: VALIDATION_FAILED with the issues per field.
- * - HttpException (thrown by our code or Nest: 404, 429...): its status and its own message.
+ * - ApiException (our code): its code, status and message; ValidationException adds the issues.
+ * - Other HttpException (thrown by Nest or a library: 404 route, 429...): a code guessed from its
+ *   status, and its own message.
  * - Express's own errors (malformed JSON, body too large...): Nest wraps them in an HttpException;
  *   they get the default message of their code, since theirs are technical ("Unexpected EOF").
- * - Anything else is a bug: logged with its stack, answered as a 500 that reveals nothing.
- * Default messages come from API_ERRORS (see @bookie/kit).
+ * - Anything else is a bug: logged with its stack, answered as INTERNAL_ERROR that reveals nothing.
  */
 @Catch()
-export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(AllExceptionsFilter.name)
+export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name)
 
   catch(exception: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>()
@@ -33,30 +34,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
 }
 
 function toErrorDetail(exception: unknown): ApiErrorDetail {
-  if (exception instanceof ValidationException) {
-    return {
-      status: exception.getStatus(),
-      code: 'VALIDATION_FAILED',
-      message: exception.message,
-      issues: exception.issues,
-    }
+  if (exception instanceof ApiException) {
+    const detail: ApiErrorDetail = { status: exception.getStatus(), code: exception.code, message: exception.message }
+    return exception instanceof ValidationException ? { ...detail, issues: exception.issues } : detail
   }
 
   if (exception instanceof HttpException) {
-    const message = isFromExpress(exception) ? undefined : (messageOf(exception.getResponse()) ?? exception.message)
-    return detail(exception.getStatus(), message)
+    const status = exception.getStatus()
+    const code = codeFor(status)
+    const message = isFromExpress(exception) ? API_ERRORS[code] : (messageOf(exception.getResponse()) ?? exception.message)
+    return { status, code, message }
   }
 
-  return detail(HttpStatus.INTERNAL_SERVER_ERROR)
+  return { status: HttpStatus.INTERNAL_SERVER_ERROR, code: 'INTERNAL_ERROR', message: API_ERRORS.INTERNAL_ERROR }
 }
 
-/** Without a message, the default one for the status's code. */
-function detail(status: number, message?: string): ApiErrorDetail {
-  const code = codeFor(status)
-  return { status, code, message: message ?? API_ERRORS[code] }
-}
-
-/** Default code for a status. Throw an exception carrying its own code for business cases. */
+/** Code for an HttpException that doesn't carry one (Nest's or a library's), from its status. */
 function codeFor(status: number): ApiErrorCode {
   switch (status) {
     case HttpStatus.UNAUTHORIZED:

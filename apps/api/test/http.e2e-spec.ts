@@ -9,6 +9,7 @@ import type { App } from 'supertest/types'
 import { z } from 'zod'
 
 import { AppModule } from '@/app.module'
+import { ApiException } from '@/common/exceptions/api.exception'
 
 class ProbeDto extends createZodDto(
   z.strictObject({ name: z.string().min(1), age: z.coerce.number().int().positive() })
@@ -25,6 +26,16 @@ class ProbeController {
   @Post()
   echo(@Body() body: ProbeDto) {
     return body
+  }
+
+  @Get('conflict')
+  conflict() {
+    throw new ApiException('CONFLICT', 'This email is already in use')
+  }
+
+  @Get('forbidden')
+  forbidden() {
+    throw new ApiException('FORBIDDEN')
   }
 
   @Get('boom')
@@ -79,6 +90,22 @@ describe('HTTP layer (e2e)', () => {
     expect(res.body.success).toBe(false)
     expect(res.body.error.code).toBe('BAD_REQUEST')
     expect(res.body.error.message).toBe(API_ERRORS.BAD_REQUEST)
+  })
+
+  it('answers an ApiException with its code, status and message', () => {
+    const expected: ApiError = {
+      success: false,
+      error: { status: 409, code: 'CONFLICT', message: 'This email is already in use' },
+    }
+    return request(app.getHttpServer()).get('/probe/conflict').expect(409).expect(expected)
+  })
+
+  it('gives an ApiException without a message the default one of its code', () => {
+    const expected: ApiError = {
+      success: false,
+      error: { status: 403, code: 'FORBIDDEN', message: API_ERRORS.FORBIDDEN },
+    }
+    return request(app.getHttpServer()).get('/probe/forbidden').expect(403).expect(expected)
   })
 
   it('hides the details of unexpected errors', () => {

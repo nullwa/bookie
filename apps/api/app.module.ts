@@ -6,7 +6,7 @@ import { API_ERRORS } from '@bookie/kit'
 
 import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
-import { AllExceptionsFilter } from '@/common/filters/exception.filter'
+import { ApiExceptionFilter } from '@/common/filters/api-exception.filter'
 import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
 
@@ -28,7 +28,7 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
-    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
 })
 export class AppModule {}
