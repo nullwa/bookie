@@ -30,11 +30,12 @@ describe('API docs (e2e)', () => {
     const res = await request(app.getHttpServer()).get('/docs').expect(200)
     expect(res.headers['content-type']).toContain('text/html')
     expect(res.text).toContain('/docs/openapi.json')
+    expect(res.text).toMatch(/"hideModels": ?true/)
   })
 
   it('lists every route', async () => {
     const { paths } = await openapi()
-    expect(Object.keys(paths).sort()).toEqual(['/auth/login', '/auth/logout', '/auth/me', '/auth/refresh', '/auth/register'])
+    expect(Object.keys(paths).sort()).toEqual(['/auth/login', '/auth/logout', '/auth/me', '/auth/refresh', '/auth/register', '/dev/seed'])
   })
 
   it('describes the request bodies from their Zod schemas', async () => {
@@ -72,5 +73,64 @@ describe('API docs (e2e)', () => {
     expect(components.securitySchemes.bearer).toMatchObject({ type: 'http', scheme: 'bearer' })
     expect(paths['/auth/me'].get.security).toBeUndefined() // the document-wide requirement: a token
     expect(paths['/auth/login'].post.security).toEqual([{}]) // none
+  })
+  /** Every operation of the document, with its method and path. */
+  const operations = (paths: Record<string, Record<string, any>>) =>
+    Object.entries(paths).flatMap(([path, item]) => Object.entries(item).map(([method, operation]) => ({ name: `${method.toUpperCase()} ${path}`, operation })))
+
+  it('gives every route a summary and a description', async () => {
+    for (const { name, operation } of operations((await openapi()).paths)) {
+      expect(operation.summary, name).toBeString()
+      expect(operation.description, name).toBeString()
+    }
+  })
+
+  it('describes the success responses with the kit schemas, and fake examples that match them', async () => {
+    const { paths } = await openapi()
+    const login = paths['/auth/login'].post.responses['200'].content['application/json']
+    expect(login.schema.properties.data.required.sort()).toEqual(['accessToken', 'refreshToken', 'user'])
+    expect(kit.apiSuccessSchema(kit.authResponseSchema).safeParse(login.example).success).toBe(true)
+
+    const me = paths['/auth/me'].get.responses['200'].content['application/json']
+    expect(kit.apiSuccessSchema(kit.userSchema).safeParse(me.example).success).toBe(true)
+    expect(paths['/auth/register'].post.responses['201']).toBeDefined()
+    expect(paths['/auth/logout'].post.responses['200'].content['application/json'].example).toEqual({ success: true, data: null })
+  })
+
+  it('lists the errors of each route, with an example per code', async () => {
+    const { paths } = await openapi()
+    const codes = (operation: any, status: number) => Object.keys(operation.responses[status]?.content['application/json'].examples ?? {}).sort()
+
+    const login = paths['/auth/login'].post
+    expect(codes(login, 401)).toEqual(['INVALID_CREDENTIALS'])
+    expect(codes(login, 403)).toEqual(['ACCOUNT_DEACTIVATED'])
+    expect(codes(login, 400)).toEqual(['VALIDATION_FAILED'])
+    expect(login.responses['401'].content['application/json'].examples.INVALID_CREDENTIALS.value).toEqual({
+      success: false,
+      error: { status: 401, code: 'INVALID_CREDENTIALS', message: kit.API_ERRORS.INVALID_CREDENTIALS.message },
+    })
+
+    // A route that needs a token can also answer UNAUTHORIZED and TOKEN_EXPIRED; one without a body never answers VALIDATION_FAILED.
+    const me = paths['/auth/me'].get
+    expect(codes(me, 401)).toEqual(['TOKEN_EXPIRED', 'UNAUTHORIZED'])
+    expect(me.responses['400']).toBeUndefined()
+
+    for (const { name, operation } of operations(paths)) {
+      expect(codes(operation, 429), name).toEqual(['TOO_MANY_REQUESTS'])
+      expect(codes(operation, 500), name).toEqual(['INTERNAL_ERROR'])
+      expect(operation['x-api-errors'], name).toBeUndefined()
+    }
+  })
+
+  it('answers with what the docs describe', async () => {
+    const server = app.getHttpServer()
+    const register = await request(server).post('/auth/register').send({ email: `docs-${Date.now()}@example.com`, password: SEED_PASSWORD, firstName: 'Ada', lastName: 'Lovelace' }).expect(201)
+    expect(kit.apiSuccessSchema(kit.authResponseSchema).strict().safeParse(register.body).success).toBe(true)
+
+    const me = await request(server).get('/auth/me').set('Authorization', `Bearer ${register.body.data.accessToken}`).expect(200)
+    expect(kit.apiSuccessSchema(kit.userSchema).safeParse(me.body).success).toBe(true)
+
+    const error = await request(server).post('/auth/login').send({ email: 'nope' }).expect(400)
+    expect(kit.apiErrorSchema.safeParse(error.body).success).toBe(true)
   })
 })

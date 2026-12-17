@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common'
-import { ConfigModule } from '@nestjs/config'
+import { ConditionalModule, ConfigModule } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core'
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 
@@ -8,6 +8,7 @@ import { API_ERRORS } from '@bookie/kit'
 import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
 import { AuthModule } from '@/modules/auth/auth.module'
+import { DevModule } from '@/modules/dev/dev.module'
 import { ApiExceptionFilter } from '@/common/filters/api-exception.filter'
 import { AbilitiesGuard } from '@/common/guards/abilities.guard'
 import { AuthJwtGuard } from '@/common/guards/auth-jwt.guard'
@@ -21,6 +22,8 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnv }),
     DatabaseModule,
     AuthModule,
+    // Development tools (POST /dev/seed): never loaded in production.
+    ConditionalModule.registerWhen(DevModule, (env) => env.APP_ENV !== 'production'),
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
     // (login, refresh) with @Throttle(), skip one with @SkipThrottle(). Counters live in memory, so
     // they are per instance: move them to Redis if the API ever runs on several instances.

@@ -5,7 +5,7 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { ROLE_ABILITIES } from '@bookie/kit'
+import { ROLE_ABILITIES, seedResponseSchema } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
 import { SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
@@ -51,6 +51,15 @@ describe('Seed (e2e)', () => {
     expect(await countByRole()).toEqual({ ...SEED_COUNTS, client: SEED_COUNTS.client + 1 })
     const mine: unknown[] = await db.query("select id from users where email = 'mine@example.com'")
     expect(mine).toHaveLength(1)
+  })
+
+  it('seeds from POST /dev/seed, without a token (the button in the docs)', async () => {
+    const res = await request(app.getHttpServer()).post('/dev/seed').expect(200)
+    const total = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)
+
+    expect(seedResponseSchema.safeParse(res.body.data).success).toBe(true)
+    expect(res.body.data).toEqual({ users: total, password: SEED_PASSWORD, accounts: Object.keys(SEED_COUNTS).map((role) => `${role}@${SEED_EMAIL_DOMAIN}`) })
+    expect(await countByRole()).toEqual(SEED_COUNTS)
   })
 
   it('lets you sign in as a seeded account, with the example the docs pre-fill', async () => {

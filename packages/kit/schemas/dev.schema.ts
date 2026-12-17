@@ -1,0 +1,10 @@
+import { z } from 'zod'
+
+import type { SeedResponse } from '../types/dev.type.ts'
+
+/** What `POST /dev/seed` returns (SeedResponse). */
+export const seedResponseSchema = z.object({
+  users: z.int().nonnegative(),
+  password: z.string(),
+  accounts: z.array(z.email()),
+}) satisfies z.ZodType<SeedResponse>

@@ -53,7 +53,7 @@ bookie/
 
    The API validates these at startup and lists any that are missing or invalid. Behind a load balancer or reverse proxy, set `API_TRUST_PROXY` to the number of proxies, so rate limits count each client's IP rather than the proxy's.
 
-3. Optionally, fill the database with fake users: `bun run db:seed`.
+3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To fill the database with fake users of every role, send **POST /dev/seed** from there, or run `bun run db:seed`.
 
 4. Start the API, from the repository root:
 

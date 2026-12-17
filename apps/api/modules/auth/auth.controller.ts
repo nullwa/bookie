@@ -2,9 +2,10 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/commo
 import { ApiTags } from '@nestjs/swagger'
 import { Throttle } from '@nestjs/throttler'
 
-import { LoginDto, RefreshTokenDto, RegisterDto } from '@bookie/kit'
+import { LoginDto, RefreshTokenDto, RegisterDto, authResponseSchema, userSchema } from '@bookie/kit'
 import type { AuthResponse, AuthUser, User } from '@bookie/kit'
 
+import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { AuthService } from '@/modules/auth/auth.service'
@@ -14,14 +15,25 @@ import { AuthService } from '@/modules/auth/auth.service'
 export class AuthController {
   constructor(private readonly _authService: AuthService) {}
 
-  /** Creates an account (client by default, or owner) and signs it in: returns its tokens and the user. */
+  @ApiDoc({
+    summary: 'Register',
+    description: 'Creates an account, as a client (the default) or a business owner, and signs it in: returns a pair of tokens and the new user. Managers, staff and admins can\'t register themselves.',
+    status: HttpStatus.CREATED,
+    response: authResponseSchema,
+    errors: ['EMAIL_ALREADY_USED'],
+  })
   @Public()
   @Post('register')
   register(@Body() dto: RegisterDto): Promise<AuthResponse> {
     return this._authService.register(dto)
   }
 
-  /** Signs in: returns the access and refresh tokens, and the user. 5 attempts a minute per IP, against guessing. */
+  @ApiDoc({
+    summary: 'Sign in',
+    description: 'Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. Limited to 5 attempts a minute per IP address.',
+    response: authResponseSchema,
+    errors: ['INVALID_CREDENTIALS', 'ACCOUNT_DEACTIVATED'],
+  })
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
@@ -30,7 +42,12 @@ export class AuthController {
     return this._authService.login(dto)
   }
 
-  /** Swaps a refresh token for a new pair of tokens. Public: the access token has usually expired by then. */
+  @ApiDoc({
+    summary: 'Refresh the tokens',
+    description: 'Swaps a refresh token for a new pair, once the access token has expired (TOKEN_EXPIRED). A refresh token works once: keep the new one. The user is read again, so a change of role applies now.',
+    response: authResponseSchema,
+    errors: ['UNAUTHORIZED', 'ACCOUNT_DEACTIVATED'],
+  })
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
@@ -38,7 +55,10 @@ export class AuthController {
     return this._authService.refresh(dto.refreshToken)
   }
 
-  /** Signs out: the refresh token can no longer be used. Public, for the same reason as refresh. */
+  @ApiDoc({
+    summary: 'Sign out',
+    description: 'Revokes the refresh token, so it can no longer get new tokens. An unknown or already revoked token is accepted too. The access token stays valid until it expires: forget it on the client.',
+  })
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('logout')
@@ -46,7 +66,12 @@ export class AuthController {
     return this._authService.logout(dto.refreshToken)
   }
 
-  /** The signed-in user's profile. */
+  @ApiDoc({
+    summary: 'My profile',
+    description: 'The signed-in user, read from the database: always up to date, unlike the role and abilities inside the access token.',
+    response: userSchema,
+    errors: ['ACCOUNT_DEACTIVATED'],
+  })
   @Get('me')
   profile(@CurrentUser() user: AuthUser): Promise<User> {
     return this._authService.profile(user.id)

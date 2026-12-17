@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 import { REGISTRABLE_ROLES } from '../constants/user.constant.ts'
-import { createUserSchema } from './user.schema.ts'
+import type { AuthResponse, AuthTokens } from '../types/auth.type.ts'
+import { createUserSchema, userSchema } from './user.schema.ts'
 
 /**
  * Body of `POST /auth/register`: a new user (createUserSchema), whose role can only be one anyone
@@ -32,3 +33,12 @@ export const loginSchema = z.strictObject({
 export const refreshTokenSchema = z.strictObject({
   refreshToken: z.string().min(1).max(2048),
 })
+
+/** A pair of tokens (AuthTokens). */
+export const authTokensSchema = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+}) satisfies z.ZodType<AuthTokens>
+
+/** What register, login and refresh return (AuthResponse): a new pair of tokens, and the signed-in user. */
+export const authResponseSchema = authTokensSchema.extend({ user: userSchema }) satisfies z.ZodType<AuthResponse>

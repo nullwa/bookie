@@ -6,9 +6,25 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 
 import * as kit from '@bookie/kit'
+import type { ApiErrorCode } from '@bookie/kit'
 
 import { SEED_EMAIL_DOMAIN, SEED_PASSWORD } from '@/database/seeds/users.seed'
 import { version } from '@/package.json'
+
+const DESCRIPTION = `
+The API of Bookie, the booking platform for service businesses.
+
+## Getting started
+1. **Fill the database**: send \`POST /dev/seed\` (Development, below). It creates fake accounts of every role, all with the password \`${SEED_PASSWORD}\`.
+2. **Sign in**: send \`POST /auth/login\`, already filled with \`client@${SEED_EMAIL_DOMAIN}\`. Use \`admin@\`, \`owner@\`, \`manager@\` or \`staff@${SEED_EMAIL_DOMAIN}\` for the other roles.
+3. **Authenticate**: copy the \`accessToken\` from the answer into *Authentication › Bearer*. Every request then sends it as \`Authorization: Bearer <accessToken>\`. Routes marked as needing no authentication work without it.
+
+## Responses
+Every answer has the same shape. A success is \`{ "success": true, "data": ... }\`. An error is \`{ "success": false, "error": { "status", "code", "message", "issues"? } }\`: switch on \`code\`, which is stable, and show \`message\`, which is written for people. \`issues\` lists the invalid fields of a \`VALIDATION_FAILED\`.
+
+## Tokens
+The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one.
+`
 
 /** Fake values for fields known by name. Any other field gets one from its type (see exampleOf). */
 const EXAMPLE_FIELDS: Record<string, () => unknown> = {
@@ -17,19 +33,25 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   firstName: () => faker.person.firstName(),
   lastName: () => faker.person.lastName(),
   avatarUrl: () => faker.image.avatar(),
-  refreshToken: () => `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${faker.string.alphanumeric(80)}.${faker.string.alphanumeric(43)}`,
+  googleId: () => faker.string.numeric(21),
+  accessToken: () => fakeJwt(),
+  refreshToken: () => fakeJwt(),
 }
 
-/** Whole examples that replace the generated one: login is pre-filled with a seeded account (`bun run db:seed`). */
+/** Whole examples that replace the generated one: login is pre-filled with a seeded account. */
 const EXAMPLE_OVERRIDES: Record<string, object> = {
   LoginDto: { email: `client@${SEED_EMAIL_DOMAIN}`, password: SEED_PASSWORD },
 }
 
-/** A fake value that fits this JSON Schema: by field name when known, else by type, enum or bounds. */
+const fakeJwt = () => `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${faker.string.alphanumeric(80)}.${faker.string.alphanumeric(43)}`
+
+/** A fake value that fits this JSON Schema: by field name when known, else by enum, format, type and bounds. */
 function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unknown {
   if (typeof schema !== 'object') return null
   if (field && EXAMPLE_FIELDS[field]) return EXAMPLE_FIELDS[field]()
-  if (schema.enum) return schema.enum[0]
+  if (schema.enum) return faker.helpers.arrayElement(schema.enum)
+  if (schema.format === 'date-time') return faker.date.recent().toISOString()
+  if (schema.format === 'email') return EXAMPLE_FIELDS.email!()
 
   switch (schema.type) {
     case 'object':
@@ -46,6 +68,16 @@ function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unkno
   }
 }
 
+/** The JSON Schema of every error body (ApiError). */
+const ERROR_SCHEMA = z.toJSONSchema(kit.apiErrorSchema, { target: 'openapi-3.0' })
+
+/** The error body the API answers with this code, as an example. */
+const errorExample = (code: ApiErrorCode) => {
+  const { status, message } = kit.API_ERRORS[code]
+  const issues = code === 'VALIDATION_FAILED' ? [{ path: 'email', message: 'Invalid email address' }] : undefined
+  return { summary: message, value: { success: false, error: { status, code, message, issues } } }
+}
+
 /**
  * Serves the API documentation: the OpenAPI document at /docs/openapi.json (for tools and client
  * generators), and Scalar's reference page, built from it, at /docs.
@@ -54,17 +86,21 @@ function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unkno
 export function setupDocs(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Bookie API')
-    .setDescription(`Send the access token from login as \`Authorization: Bearer <accessToken>\`. Every route needs it, except those marked as needing no authentication.\n\nThe examples are fake data. Run \`bun run db:seed\` to fill the database: every seeded account (e.g. \`client@${SEED_EMAIL_DOMAIN}\`, \`owner@${SEED_EMAIL_DOMAIN}\`) has the password \`${SEED_PASSWORD}\`.`)
+    .setDescription(DESCRIPTION.trim())
     .setVersion(version)
+    .addTag('Auth', 'Accounts and tokens: register, sign in, refresh, sign out, and the signed-in user.')
+    .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')
     .build()
   const document = SwaggerModule.createDocument(app, config)
 
+  // Fake data seeded, so the examples are the same on every start.
+  faker.seed(42)
+
   // Request bodies are DTOs made from Zod schemas (@bookie/kit), whose fields Swagger can't see:
   // describe each one with its schema's JSON Schema, as a client sends it (defaults optional), and a
-  // fake example that Scalar pre-fills. Seeded, so the examples are the same on every start.
-  faker.seed(42)
+  // fake example that Scalar pre-fills.
   const schemas = ((document.components ??= {}).schemas ??= {})
   for (const [name, value] of Object.entries(kit)) {
     if (!kit.isZodDto(value)) continue
@@ -72,6 +108,36 @@ export function setupDocs(app: INestApplication): void {
     schemas[name] = { ...schema, example: EXAMPLE_OVERRIDES[name] ?? exampleOf(schema) } as (typeof schemas)[string]
   }
 
+  for (const pathItem of Object.values(document.paths)) {
+    for (const operation of [pathItem.get, pathItem.post, pathItem.put, pathItem.patch, pathItem.delete] as ((typeof pathItem.get & { 'x-api-errors'?: ApiErrorCode[] }) | undefined)[]) {
+      if (!operation) continue
+
+      // A fake example for each success (@ApiDoc gives its schema).
+      for (const response of Object.values(operation.responses)) {
+        const content = response && 'content' in response ? response.content?.['application/json'] : undefined
+        if (content?.schema) content.example = exampleOf(content.schema as z.core.JSONSchema._JSONSchema)
+      }
+
+      // The errors: the route's own (@ApiDoc), and those every route of its kind can answer.
+      const errors = new Set<ApiErrorCode>(operation['x-api-errors'] ?? [])
+      delete operation['x-api-errors']
+      if (operation.requestBody) errors.add('VALIDATION_FAILED')
+      const isPublic = operation.security?.length === 1 && Object.keys(operation.security[0]!).length === 0
+      if (!isPublic) errors.add('UNAUTHORIZED').add('TOKEN_EXPIRED')
+      errors.add('TOO_MANY_REQUESTS').add('INTERNAL_ERROR')
+
+      // One response per status, with an example per code (e.g. 401: INVALID_CREDENTIALS, UNAUTHORIZED).
+      for (const code of errors) {
+        const status = kit.API_ERRORS[code].status
+        const response = (operation.responses[status] ??= { description: '', content: { 'application/json': { schema: ERROR_SCHEMA as object, examples: {} } } })
+        if (!('content' in response)) continue
+        response.description = response.description ? `${response.description}, ${code}` : code
+        const content = response.content!['application/json']!
+        content.examples = { ...content.examples, [code]: errorExample(code) }
+      }
+    }
+  }
+
   app.getHttpAdapter().get('/docs/openapi.json', (_request: Request, response: Response) => response.json(document))
-  app.use('/docs', apiReference({ url: '/docs/openapi.json', pageTitle: 'Bookie API' }))
+  app.use('/docs', apiReference({ theme: 'elysiajs', url: '/docs/openapi.json', pageTitle: 'Bookie API', hideModels: true }))
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
-import { USER_ROLES } from '../constants/user.constant.ts'
+import { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
+import type { User } from '../types/user.type.ts'
 
 /**
  * A new account of any role, as an administrator or a business creates it (staff invites, seeding).
@@ -31,3 +32,19 @@ export const updateUserSchema = z
     avatarUrl: z.url().max(2048).nullable(),
   })
   .partial()
+
+/** A user as the API returns it (User): every column but the password. Dates are ISO 8601 strings. */
+export const userSchema = z.object({
+  id: z.int().positive(),
+  email: z.email(),
+  firstName: z.string(),
+  lastName: z.string(),
+  role: z.enum(USER_ROLES),
+  abilities: z.array(z.enum(ABILITIES)),
+  avatarUrl: z.url().nullable(),
+  googleId: z.string().nullable(),
+  emailVerifiedAt: z.iso.datetime().nullable(),
+  isActive: z.boolean(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+}) satisfies z.ZodType<User>
