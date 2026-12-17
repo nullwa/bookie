@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { Body, Controller, Get, Post } from '@nestjs/common'
+import { InjectDrizzle } from '@nestjs/drizzle'
+import { sql } from 'drizzle-orm'
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { API_ERRORS, createZodDto } from '@bookie/kit'
@@ -10,6 +12,7 @@ import { z } from 'zod'
 
 import { AppModule } from '@/app.module'
 import { ApiException } from '@/common/exceptions/api.exception'
+import type { Database } from '@/database/database.types'
 
 class ProbeDto extends createZodDto(
   z.strictObject({ name: z.string().min(1), age: z.coerce.number().int().positive() })
@@ -18,6 +21,24 @@ class ProbeDto extends createZodDto(
 /** Test-only routes, mounted next to the real AppModule. */
 @Controller('probe')
 class ProbeController {
+  constructor(@InjectDrizzle() private readonly db: Database) {}
+
+  @Get('db/duplicate')
+  async duplicate() {
+    // One transaction = one connection, so the temp table is visible to every statement.
+    // It's dropped with the transaction: nothing is left in the database.
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`create temp table probe_unique (email text primary key) on commit drop`)
+      await tx.execute(sql`insert into probe_unique values ('ada@example.com')`)
+      await tx.execute(sql`insert into probe_unique values ('ada@example.com')`)
+    })
+  }
+
+  @Get('db/invalid-uuid')
+  async invalidUuid() {
+    await this.db.execute(sql`select ${'not-a-uuid'}::uuid`)
+  }
+
   @Get()
   ok() {
     return { ok: true }
@@ -106,6 +127,24 @@ describe('HTTP layer (e2e)', () => {
       error: { status: 403, code: 'FORBIDDEN', message: API_ERRORS.FORBIDDEN },
     }
     return request(app.getHttpServer()).get('/probe/forbidden').expect(403).expect(expected)
+  })
+
+  it('answers a unique violation from Postgres as CONFLICT, without table or constraint names', async () => {
+    const res = await request(app.getHttpServer()).get('/probe/db/duplicate').expect(409)
+    const expected: ApiError = {
+      success: false,
+      error: { status: 409, code: 'CONFLICT', message: API_ERRORS.CONFLICT },
+    }
+    expect(res.body).toEqual(expected)
+    expect(JSON.stringify(res.body)).not.toContain('probe_unique')
+  })
+
+  it('answers an invalid value rejected by Postgres as BAD_REQUEST', () => {
+    const expected: ApiError = {
+      success: false,
+      error: { status: 400, code: 'BAD_REQUEST', message: API_ERRORS.BAD_REQUEST },
+    }
+    return request(app.getHttpServer()).get('/probe/db/invalid-uuid').expect(400).expect(expected)
   })
 
   it('hides the details of unexpected errors', () => {

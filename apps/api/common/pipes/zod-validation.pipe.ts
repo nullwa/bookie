@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import type { ArgumentMetadata, PipeTransform } from '@nestjs/common'
-import type { ZodDtoClass } from '@bookie/kit'
 import type { z } from 'zod'
+
+import type { ZodDtoClass } from '@bookie/kit'
 
 import { ValidationException } from '@/common/exceptions/validation.exception'
 

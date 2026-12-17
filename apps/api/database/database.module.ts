@@ -4,8 +4,8 @@ import { DrizzleModule } from '@nestjs/drizzle'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 
-import type { Env } from '@/config/env.config'
 import * as schema from '@/database/schema'
+import type { Env } from '@/config/env.config'
 
 /**
  * Registers one PostgreSQL connection pool for the whole app (global: inject it anywhere with

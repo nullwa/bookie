@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common'
-import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common'
-import type { ApiSuccess } from '@bookie/kit'
 import { map } from 'rxjs'
+import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common'
 import type { Observable } from 'rxjs'
+
+import type { ApiSuccess } from '@bookie/kit'
 
 /**
  * Registered globally: wraps what a controller returns as an ApiSuccess (see @bookie/kit).
