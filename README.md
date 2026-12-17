@@ -53,7 +53,9 @@ bookie/
 
    The API validates these at startup and lists any that are missing or invalid. Behind a load balancer or reverse proxy, set `API_TRUST_PROXY` to the number of proxies, so rate limits count each client's IP rather than the proxy's.
 
-3. Start the API, from the repository root:
+3. Optionally, fill the database with fake users: `bun run db:seed`.
+
+4. Start the API, from the repository root:
 
    ```sh
    bun run dev:api
@@ -69,6 +71,7 @@ From the repository root:
 | `bun run dev:api` | Starts only the API in watch mode |
 | `bun run build` | Type-checks every app and package |
 | `bun run lint` | Lints every app (oxlint, type-aware) |
+| `bun run db:seed` | Fills the dev database with fake users of every role (password `password123`, e.g. `owner@bookie.test`); re-running replaces them and keeps other accounts |
 
 From `apps/api`:
 

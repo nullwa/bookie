@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import type { ArgumentMetadata, PipeTransform } from '@nestjs/common'
-import type { z } from 'zod'
 
-import type { ZodDtoClass } from '@bookie/kit'
+import { isZodDto } from '@bookie/kit'
 
 import { ValidationException } from '@/common/exceptions/validation.exception'
 
@@ -24,12 +23,4 @@ export class ZodValidationPipe implements PipeTransform {
     }
     return result.data
   }
-}
-
-function isZodDto(metatype: unknown): metatype is ZodDtoClass {
-  return typeof metatype === 'function' && 'schema' in metatype && isZodSchema(metatype.schema)
-}
-
-function isZodSchema(value: unknown): value is z.ZodType {
-  return typeof value === 'object' && value !== null && 'safeParse' in value
 }

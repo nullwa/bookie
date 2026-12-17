@@ -23,3 +23,10 @@ export function createZodDto<T extends z.ZodType>(schema: T): ZodDtoClass<T> {
   }
   return ZodDto as unknown as ZodDtoClass<T>
 }
+
+/** Whether a value is a class made by createZodDto: the API's validation pipe and its docs look for these. */
+export function isZodDto(value: unknown): value is ZodDtoClass {
+  if (typeof value !== 'function' || !('schema' in value)) return false
+  const { schema } = value
+  return typeof schema === 'object' && schema !== null && 'safeParse' in schema
+}

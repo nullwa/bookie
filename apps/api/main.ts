@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import helmet from 'helmet'
 
 import { AppModule } from '@/app.module'
+import { setupDocs } from '@/config/docs.config'
 import type { Env } from '@/config/env.config'
 
 const logger = new Logger('Bootstrap')
@@ -18,6 +19,10 @@ async function bootstrap() {
 
   // Behind proxies, take the client's IP from X-Forwarded-For (see API_TRUST_PROXY in env.config.ts).
   app.set('trust proxy', config.get('API_TRUST_PROXY', { infer: true }))
+
+  // API docs at /docs (Scalar), outside production. Before helmet, whose CSP would block Scalar's CDN script.
+  const docs = config.get('APP_ENV', { infer: true }) !== 'production'
+  if (docs) setupDocs(app)
 
   // Security headers (HSTS, no MIME sniffing, no framing, ...) and no `X-Powered-By: Express`.
   // Validation, error format and rate limiting are registered in AppModule.
@@ -38,6 +43,7 @@ async function bootstrap() {
 
   logger.log(`Application is running on port ${port}`)
   logger.log(`CORS origin is ${cors}`)
+  if (docs) logger.log(`API docs at http://localhost:${port}/docs`)
 }
 
 bootstrap().catch((err) => {

@@ -1,19 +1,21 @@
-import { SetMetadata } from '@nestjs/common'
+import { SetMetadata, applyDecorators } from '@nestjs/common'
 import type { ExecutionContext } from '@nestjs/common'
 import type { Reflector } from '@nestjs/core'
+import { ApiSecurity } from '@nestjs/swagger'
 
 export const IS_PUBLIC_KEY = 'isPublic'
 
 /**
  * Opens a route (or every route of a controller) to anyone: the AuthJwtGuard lets the request through
  * without an access token, and @Roles / @Abilities don't apply. Every other route requires one.
+ * The API docs show it as needing no token (an empty security requirement).
  *
  * @example
  * @Public()
  * @Post('register')
- * register(@Body() body: RegisterDto) {}
+ * register(@Body() dto: RegisterDto) {}
  */
-export const Public = () => SetMetadata(IS_PUBLIC_KEY, true)
+export const Public = () => applyDecorators(SetMetadata(IS_PUBLIC_KEY, true), ApiSecurity({}))
 
 /** Whether the route, or its controller, is @Public(). Used by the guards to step aside. */
 export function isPublic(reflector: Reflector, context: ExecutionContext): boolean {
