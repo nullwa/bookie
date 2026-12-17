@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: base",
+  "compilerOptions": {
+    // Language level: Node 24 and current browsers support all of ES2023.
+    "target": "ES2023",
+    "lib": ["ES2023"],
+
+    // Type-safety
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // Modules: interop and per-file compilation (required by Next.js, SWC, esbuild...).
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "resolveJsonModule": true,
+
+    // Hygiene / speed
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  }
+}

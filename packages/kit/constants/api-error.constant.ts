@@ -1,0 +1,24 @@
+/**
+ * Every error code the API can answer with, mapped to its HTTP status and its default message for people.
+ * - The API sends one of these codes in every error response, with the default message unless it
+ *   has a more specific one (e.g. `'Booking not found'` rather than `'This resource does not exist.'`).
+ * - The web app switches on the code. It can show the message as is, or its own text per code
+ *   (e.g. to translate it).
+ *
+ * To add a business case, add one entry with both fields; {@link ApiErrorCode} picks it up.
+ *
+ * @example
+ * SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
+ *
+ * @see ApiErrorDetail for the error body that carries the code and message.
+ */
+export const API_ERRORS = {
+  BAD_REQUEST: { status: 400, message: 'The request is invalid.' },
+  VALIDATION_FAILED: { status: 400, message: 'Some fields are invalid.' },
+  UNAUTHORIZED: { status: 401, message: 'You need to sign in.' },
+  FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
+  NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
+  CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
+  TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },
+  INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side, try again later.' },
+} as const satisfies Record<string, { status: number; message: string }>

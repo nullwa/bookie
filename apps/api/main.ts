@@ -1,0 +1,39 @@
+import { NestFactory } from '@nestjs/core'
+import { ConfigService } from '@nestjs/config'
+import helmet from 'helmet'
+
+import { AppModule } from '@/app.module'
+import type { Env } from '@/config/env.config'
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule)
+  const config = app.get<ConfigService<Env, true>>(ConfigService)
+
+  // Run onModuleDestroy hooks (e.g. close the database pool) on Ctrl+C / SIGTERM.
+  app.enableShutdownHooks()
+
+  // Security headers (HSTS, no MIME sniffing, no framing, ...) and no `X-Powered-By: Express`.
+  // Validation, error format and rate limiting are registered in AppModule.
+  app.use(helmet())
+
+  /**
+   * Restricts CORS to your frontend origin in production.
+   * API_CORS should be set per environment (see the root .env).
+   */
+  const port = config.get('API_PORT', { infer: true })
+  const cors = config.get('API_CORS', { infer: true })
+  app.enableCors({
+    origin: cors,
+    credentials: true,
+  })
+
+  await app.listen(port)
+
+  console.log('Application is running on port', port)
+  console.log('CORS origin is', cors)
+}
+
+bootstrap().catch((err) => {
+  console.error('Error starting the application:', err)
+  process.exit(1)
+})

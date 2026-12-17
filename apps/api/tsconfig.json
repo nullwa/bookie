@@ -1,0 +1,22 @@
+{
+  // Relative path on purpose: Bun runs this app's .ts directly and doesn't resolve the short
+  // "@bookie/config-ts/nestjs" form, so it would miss experimentalDecorators and Nest would break.
+  "extends": "../../packages/config-ts/tsconfig.nestjs.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    // Bun runs the app and the tests (bun:test); its types include Node's.
+    "types": ["bun", "node"],
+    // Bun runs the sources, so tsc only type-checks. noEmit also allows the `.ts` import endings
+    // that @bookie/kit uses (its sources are type-checked as part of this app).
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // `@/` = the app's root folder, e.g. import { AppModule } from '@/app.module'.
+    // Bun reads this at runtime too, so dev, tests and `bun build` all resolve it.
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["dist", "node_modules", "coverage"]
+}

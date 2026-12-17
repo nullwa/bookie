@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: Node (ESM)",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Node's own ESM resolution: relative imports end in .js, package "exports" are respected.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "sourceMap": true
+  }
+}

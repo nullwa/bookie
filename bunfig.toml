@@ -1,0 +1,4 @@
+[install]
+# Install every workspace's dependencies into the single root node_modules
+# (Bun's default for workspaces is "isolated": one node_modules per package).
+linker = "hoisted"
