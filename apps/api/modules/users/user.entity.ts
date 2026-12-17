@@ -1,13 +1,14 @@
 import { BeforeInsert, BeforeUpdate, Column, Entity, Unique } from 'typeorm'
 
 import { ROLE_ABILITIES, USER_ROLES } from '@bookie/kit'
-import type { Ability, UserRole } from '@bookie/kit'
+import type { Ability, User, UserRole } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 
 /**
  * Accounts of every kind: admin, business members (owner, manager, staff) and clients.
  * Column types are always given: TypeORM can't read `string | null` from decorator metadata.
+ * Never sent as is: the API answers with a `User` (see toUser in user.mapper.ts).
  */
 @Entity('users')
 @Unique('users_email_unique', ['email'])
@@ -17,7 +18,7 @@ export class UserEntity extends BaseEntity {
   email: string
 
   @Column({ type: 'varchar', nullable: true, select: false })
-  password: string
+  password: string | null
 
   @Column({ type: 'varchar' })
   firstName: string
@@ -44,56 +45,58 @@ export class UserEntity extends BaseEntity {
   isActive: boolean
 
   /**
-   * @description Hashes the user's password (argon2id) before inserting or updating the user entity in the database
-   * A password that is already a hash is left alone, so saving a user loaded with its password doesn't hash it twice
-   * @returns {Promise<void>} A promise that resolves when the password has been hashed and updated in the user entity
+   * Hashes the password (argon2id) before every insert or update that carries one.
+   * Set `password` only to a new password in clear: a user saved with the hash it was loaded with
+   * would be hashed twice and could no longer sign in.
    */
   @BeforeInsert()
   @BeforeUpdate()
-  public hashPassword = async (): Promise<void> => {
+  async hashPassword(): Promise<void> {
     if (this.password) this.password = await Bun.password.hash(this.password, { algorithm: 'argon2id' })
   }
 
-  /**
-   * @description Assigns abilities to the user based on their role before inserting the user entity in the database
-   * @returns {void}
-   */
+  /** Gives the user their role's abilities (ROLE_ABILITIES in @bookie/kit) when the account is created. */
   @BeforeInsert()
-  public assignAbilitiesByRole = (): void => {
+  assignAbilitiesByRole(): void {
     this.abilities = [...ROLE_ABILITIES[this.role ?? 'client']]
   }
 
-  /**
-   * @description Adds an ability to the user
-   * @param {Ability} ability The ability to add
-   * @returns {boolean} True if the ability was added, false if the user already had it
-   */
-  public addAbility = (ability: Ability): boolean => {
+  /** Adds an ability. Returns false if the user already had it. */
+  addAbility(ability: Ability): boolean {
     if (!this.abilities) this.abilities = []
     if (this.abilities.includes(ability)) return false
     this.abilities.push(ability)
     return true
   }
 
-  /**
-   * @description Removes an ability from the user
-   * @param {Ability} ability The ability to remove
-   * @returns {boolean} True if the ability was removed, false if the user didn't have it
-   */
-  public removeAbility = (ability: Ability): boolean => {
-    if (!this.abilities || !this.abilities.includes(ability)) return false
+  /** Removes an ability. Returns false if the user didn't have it. */
+  removeAbility(ability: Ability): boolean {
+    if (!this.abilities?.includes(ability)) return false
     this.abilities = this.abilities.filter((a) => a !== ability)
     return true
   }
 
   /**
-   * @description Compares the provided password with the user's hashed password
-   * The password is not loaded by default (select: false): select it explicitly before calling this
-   * @param {string} password The password to compare
-   * @returns {Promise<boolean>} True if the passwords match, false otherwise (or if the user has no password)
+   * Checks a password in clear against the stored hash. False if the user has no password.
+   * The password isn't loaded by default (`select: false`): select it explicitly before calling this.
    */
-  public comparePassword = async (password: string): Promise<boolean> => {
+  async comparePassword(password: string): Promise<boolean> {
     if (!this.password) return false
-    return await Bun.password.verify(password, this.password)
+    return Bun.password.verify(password, this.password)
   }
+
+  to = (): User => ({
+    id: this.id,
+    email: this.email,
+    firstName: this.firstName,
+    lastName: this.lastName,
+    role: this.role,
+    abilities: this.abilities,
+    avatarUrl: this.avatarUrl,
+    googleId: this.googleId,
+    emailVerifiedAt: this.emailVerifiedAt?.toISOString() ?? null,
+    isActive: this.isActive,
+    createdAt: this.createdAt.toISOString(),
+    updatedAt: this.updatedAt.toISOString(),
+  })
 }

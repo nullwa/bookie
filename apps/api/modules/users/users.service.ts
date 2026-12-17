@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import type { UserRole } from '@bookie/kit'
 import { Repository } from 'typeorm'
+
+import type { User, UserRole } from '@bookie/kit'
 
 import { UserEntity } from '@/modules/users/user.entity'
 
@@ -22,11 +23,10 @@ export class UsersService {
    * A taken email fails on the users_email_unique constraint: the exception filter answers it as
    * EMAIL_ALREADY_USED (PG_CONSTRAINT_ERRORS in @bookie/kit).
    *
-   * Returns the user reloaded from the database, not the saved object: that one still holds the
-   * password hash, while a read leaves it out (`select: false`) and fills every column.
+   * Returns the user reloaded from the database, so every column (defaults included) is filled.
    */
-  async create(input: CreateUserInput): Promise<Omit<UserEntity, 'password'>> {
-    const { id } = await this.users.save(this.users.create(input))
-    return this.users.findOneByOrFail({ id })
+  async create(input: CreateUserInput): Promise<User> {
+    const user: UserEntity = await this.users.save(this.users.create(input))
+    return user.to()
   }
 }

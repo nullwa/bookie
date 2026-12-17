@@ -1,8 +1,7 @@
 {
   "name": "api",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "Bookie's NestJS API",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
@@ -10,6 +9,7 @@
     "stage": "APP_ENV=staging bun --env-file=../../.env main.ts",
     "start": "APP_ENV=production bun --env-file=../../.env main.ts",
     "build": "tsc --noEmit -p tsconfig.build.json",
+    "lint": "oxlint --type-aware",
     "test": "bun --env-file=../../.env test --preload ./test/setup.ts",
     "test:watch": "bun --env-file=../../.env test --preload ./test/setup.ts --watch",
     "test:cov": "bun --env-file=../../.env test --preload ./test/setup.ts --coverage",

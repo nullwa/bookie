@@ -1,6 +1,18 @@
+# dependencies
 node_modules/
 
 # turbo cache
 .turbo/
-# environment files
+
+# environment files (.env.example is the committed template)
 .env
+.env.*
+!.env.example
+
+# TypeScript build cache, test coverage, logs
+*.tsbuildinfo
+coverage/
+*.log
+
+# OS
+.DS_Store

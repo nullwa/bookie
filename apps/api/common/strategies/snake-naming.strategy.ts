@@ -1,6 +1,11 @@
 import { DefaultNamingStrategy } from 'typeorm'
 
-const snake = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
+// avatarUrl → avatar_url; acronyms stay one word: avatarURL → avatar_url, URLPath → url_path.
+const snake = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase()
 
 /**
  * Properties stay camelCase in TypeScript (createdAt), columns are snake_case in Postgres (created_at).

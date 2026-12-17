@@ -1,16 +1,23 @@
+import { Logger } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { ConfigService } from '@nestjs/config'
+import type { NestExpressApplication } from '@nestjs/platform-express'
 import helmet from 'helmet'
 
 import { AppModule } from '@/app.module'
 import type { Env } from '@/config/env.config'
 
+const logger = new Logger('Bootstrap')
+
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule)
   const config = app.get<ConfigService<Env, true>>(ConfigService)
 
   // Run onModuleDestroy hooks (e.g. close the database pool) on Ctrl+C / SIGTERM.
   app.enableShutdownHooks()
+
+  // Behind proxies, take the client's IP from X-Forwarded-For (see API_TRUST_PROXY in env.config.ts).
+  app.set('trust proxy', config.get('API_TRUST_PROXY', { infer: true }))
 
   // Security headers (HSTS, no MIME sniffing, no framing, ...) and no `X-Powered-By: Express`.
   // Validation, error format and rate limiting are registered in AppModule.
@@ -29,11 +36,11 @@ async function bootstrap() {
 
   await app.listen(port)
 
-  console.log('Application is running on port', port)
-  console.log('CORS origin is', cors)
+  logger.log(`Application is running on port ${port}`)
+  logger.log(`CORS origin is ${cors}`)
 }
 
 bootstrap().catch((err) => {
-  console.error('Error starting the application:', err)
+  logger.error('Error starting the application', err instanceof Error ? err.stack : err)
   process.exit(1)
 })

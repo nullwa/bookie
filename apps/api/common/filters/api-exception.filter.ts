@@ -121,8 +121,14 @@ function messageOf(response: string | object): string | undefined {
   return undefined
 }
 
-/** Nest keeps the Express error it wrapped as `cause`; Express errors carry a numeric `status`. */
+/**
+ * Nest keeps the Express error it wrapped as `cause`. Express's body parser errors carry a numeric
+ * `status` and a string `type` (e.g. 'entity.parse.failed'); requiring both keeps other libraries'
+ * errors that only have a `status` (HTTP clients) from losing their message.
+ */
 function isFromExpress(exception: HttpException): boolean {
   const { cause } = exception
-  return cause instanceof Error && typeof (cause as { status?: unknown }).status === 'number'
+  if (!(cause instanceof Error)) return false
+  const { status, type } = cause as { status?: unknown; type?: unknown }
+  return typeof status === 'number' && typeof type === 'string'
 }

@@ -25,6 +25,7 @@ bookie/
 │   ├── kit/              # @bookie/kit: types, constants and schemas shared by the API and the web app
 │   ├── config-ts/        # @bookie/config-ts: shared tsconfig presets
 │   └── docs/             # documentation and knowledge base (not a package)
+├── .env.example          # template of the environment variables: copy it to .env
 ├── .env                  # environment variables for every app (not committed)
 └── turbo.json
 ```
@@ -44,20 +45,13 @@ bookie/
    bun install
    ```
 
-2. Create a `.env` file at the repository root:
+2. Copy `.env.example` to `.env` at the repository root, and fill in `DATABASE_URL`:
 
-   ```env
-   # development | staging | production (the scripts set it; this is the default for tests and tools)
-   APP_ENV=development
-   API_PORT=4000
-   # Origin of the web app, allowed by CORS
-   API_CORS=http://localhost:3000
-   DATABASE_URL=postgres://user:password@localhost:5432/bookie
-   # Update the tables to match the entities at startup (development only)
-   DATABASE_SYNC=true
+   ```sh
+   cp .env.example .env
    ```
 
-   The API validates these at startup and lists any that are missing or invalid.
+   The API validates these at startup and lists any that are missing or invalid. Behind a load balancer or reverse proxy, set `API_TRUST_PROXY` to the number of proxies, so rate limits count each client's IP rather than the proxy's.
 
 3. Start the API, from the repository root:
 
@@ -74,6 +68,7 @@ From the repository root:
 | `bun run dev` | Starts every app in watch mode |
 | `bun run dev:api` | Starts only the API in watch mode |
 | `bun run build` | Type-checks every app and package |
+| `bun run lint` | Lints every app (oxlint, type-aware) |
 
 From `apps/api`:
 
@@ -85,4 +80,4 @@ The tests use their own database, `<your database>_test`. It's created and synce
 
 ### Database schema
 
-There are no migrations: with `DATABASE_SYNC=true` in `.env`, TypeORM updates the tables to match the entities (`apps/api/modules/**/*.entity.ts`) each time the API starts. Renaming or removing an entity property drops its column and the data in it. Keep `DATABASE_SYNC` off in production.
+There are no migrations: with `DATABASE_SYNC=true` in `.env`, TypeORM updates the tables to match the entities (`apps/api/modules/**/*.entity.ts`) each time the API starts. Renaming or removing an entity property drops its column and the data in it. The API refuses to start with `DATABASE_SYNC=true` and `APP_ENV=production`.
