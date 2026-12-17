@@ -4,6 +4,10 @@ Everything about how Bookie is meant to work: requirements, design and technical
 
 This folder only holds documentation. It isn't a package: it has no `package.json`, and no app or package imports from it.
 
+## PFE report
+
+[`pfe/`](pfe/README.md) holds the end-of-studies project report for Bookie, one Markdown file per part, linked together: cover and contents, front matter, introduction, project context, requirements, architecture and design, one chapter per sprint, conclusion, references and appendices. Start from its [cover and table of contents](pfe/README.md).
+
 ## Knowledge base
 
 The pages below come from Bookie's knowledge base in YouTrack, project BOO.

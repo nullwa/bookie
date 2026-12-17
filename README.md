@@ -60,10 +60,10 @@ bookie/
 3. Apply the database migrations:
 
    ```sh
-   cd apps/api && bun run db:migrate
+   (cd apps/api && bun run db:migrate)
    ```
 
-4. Start the API:
+4. Start the API, from the repository root:
 
    ```sh
    bun run dev:api
