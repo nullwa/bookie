@@ -12,3 +12,4 @@ export * from './schemas/auth.schema.ts'
 
 // validation
 export * from './validation/create-zod-dto.ts'
+export * from './validation/dtos/auth.dto.ts'

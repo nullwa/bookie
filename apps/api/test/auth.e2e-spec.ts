@@ -56,7 +56,16 @@ describe('Auth: register (e2e)', () => {
 
   const register = (body: object) => request(app.getHttpServer()).post('/auth/register').send(body)
 
-  it('creates a client by default and returns its public profile', async () => {
+  /** The saved user, read straight from the database (the API doesn't return it). */
+  const savedUser = async () => {
+    const rows: Record<string, unknown>[] = await db.query(
+      'select id, email, first_name, last_name, role, abilities, avatar_url, email_verified_at from users'
+    )
+    expect(rows).toHaveLength(1)
+    return rows[0]!
+  }
+
+  it('creates a client by default and returns it without its password', async () => {
     const res = await register(valid).expect(201)
     const { data }: ApiSuccess<User> = res.body
 
@@ -67,12 +76,18 @@ describe('Auth: register (e2e)', () => {
       role: 'client',
       abilities: [],
       avatarUrl: null,
+      googleId: null,
       emailVerifiedAt: null,
+      isActive: true,
     })
     expect(data.id).toBeInteger()
     expect(Object.keys(data).sort()).toEqual(
-      ['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'id', 'lastName', 'role'].sort()
+      [
+        'abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName',
+        'googleId', 'id', 'isActive', 'lastName', 'role', 'updatedAt',
+      ].sort()
     )
+    expect(JSON.stringify(res.body)).not.toContain('argon2')
   })
 
   it('stores the password as an argon2id hash, never in clear', async () => {
@@ -84,14 +99,13 @@ describe('Auth: register (e2e)', () => {
   })
 
   it('creates an owner with the owner abilities', async () => {
-    const res = await register({ ...valid, role: 'owner' }).expect(201)
-    expect(res.body.data.role).toBe('owner')
-    expect(res.body.data.abilities).toEqual([...ROLE_ABILITIES.owner])
+    await register({ ...valid, role: 'owner' }).expect(201)
+    expect(await savedUser()).toMatchObject({ role: 'owner', abilities: [...ROLE_ABILITIES.owner] })
   })
 
   it('normalizes the email (trimmed, lowercased)', async () => {
-    const res = await register({ ...valid, email: '  Ada@Example.COM ' }).expect(201)
-    expect(res.body.data.email).toBe('ada@example.com')
+    await register({ ...valid, email: '  Ada@Example.COM ' }).expect(201)
+    expect(await savedUser()).toMatchObject({ email: 'ada@example.com' })
   })
 
   it('refuses an email already used, whatever its case', async () => {

@@ -13,28 +13,28 @@ import { BaseEntity } from '@/database/entities/base.entity'
 @Unique('users_email_unique', ['email'])
 @Unique('users_google_id_unique', ['googleId'])
 export class UserEntity extends BaseEntity {
-  @Column({ type: 'string' })
+  @Column({ type: 'varchar' })
   email: string
 
-  @Column({ type: 'string', nullable: true, select: false })
+  @Column({ type: 'varchar', nullable: true, select: false })
   password: string
 
-  @Column({ type: 'string' })
+  @Column({ type: 'varchar' })
   firstName: string
 
-  @Column({ type: 'string' })
+  @Column({ type: 'varchar' })
   lastName: string
 
   @Column({ type: 'enum', enum: USER_ROLES, enumName: 'user_role', default: 'client' })
   role: UserRole
 
-  @Column({ type: 'string', array: true, default: () => "'{}'" })
+  @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   abilities: Ability[]
 
-  @Column({ type: 'string', nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   avatarUrl: string | null
 
-  @Column({ type: 'string', nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   googleId: string | null
 
   @Column({ type: 'timestamptz', nullable: true })
@@ -51,9 +51,7 @@ export class UserEntity extends BaseEntity {
   @BeforeInsert()
   @BeforeUpdate()
   public hashPassword = async (): Promise<void> => {
-    if (this.password && !this.password.startsWith('$argon2')) {
-      this.password = await Bun.password.hash(this.password, { algorithm: 'argon2id' })
-    }
+    if (this.password) this.password = await Bun.password.hash(this.password, { algorithm: 'argon2id' })
   }
 
   /**

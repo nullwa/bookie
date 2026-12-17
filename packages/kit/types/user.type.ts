@@ -7,7 +7,8 @@ export type UserRole = (typeof USER_ROLES)[number]
 export type Ability = (typeof ABILITIES)[number]
 
 /**
- * A user as the API returns it: never the password hash or any token. Dates are ISO 8601 strings.
+ * A user as the API returns it: every column but the password, which the API never loads.
+ * Dates are ISO 8601 strings.
  *
  * @example
  * {
@@ -18,8 +19,11 @@ export type Ability = (typeof ABILITIES)[number]
  *   role: 'client',
  *   abilities: [],
  *   avatarUrl: null,
+ *   googleId: null,
  *   emailVerifiedAt: null,
- *   createdAt: '2026-12-17T10:00:00.000Z'
+ *   isActive: true,
+ *   createdAt: '2026-12-17T10:00:00.000Z',
+ *   updatedAt: '2026-12-17T10:00:00.000Z'
  * }
  */
 export interface User {
@@ -30,6 +34,9 @@ export interface User {
   role: UserRole
   abilities: Ability[]
   avatarUrl: string | null
+  googleId: string | null
   emailVerifiedAt: string | null
+  isActive: boolean
   createdAt: string
+  updatedAt: string
 }
