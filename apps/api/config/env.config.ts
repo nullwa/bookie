@@ -6,12 +6,12 @@ import { z } from 'zod'
  * Add new variables here, then read them with ConfigService.
  */
 export const envSchema = z.object({
-  /** How the code runs. Set by the scripts (and by `bun test`), not by .env. */
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  /** Where the code runs. Staging runs production code (NODE_ENV=production) with APP_ENV=staging. */
+  /** Which environment the app runs in. Set by the scripts; .env gives the default for tests and tools. */
   APP_ENV: z.enum(['development', 'staging', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_CORS: z.url().default('http://localhost:3000'),
+  /** PostgreSQL connection, e.g. postgres://user:password@localhost:5432/bookie. Required: no default. */
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'must be a postgres:// URL' }),
 })
 
 export type Env = z.infer<typeof envSchema>

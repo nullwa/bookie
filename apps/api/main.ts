@@ -9,6 +9,9 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule)
   const config = app.get<ConfigService<Env, true>>(ConfigService)
 
+  // Run onModuleDestroy hooks (e.g. close the database pool) on Ctrl+C / SIGTERM.
+  app.enableShutdownHooks()
+
   /**
    * Strip unknown properties and reject requests undeclared fields.
    * this prevents mass-assignment attackes where a caller sends extra fields.

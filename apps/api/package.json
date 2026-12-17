@@ -6,22 +6,29 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "NODE_ENV=development APP_ENV=development bun --env-file=../../.env --watch main.ts",
-    "stage": "NODE_ENV=production APP_ENV=staging bun --env-file=../../.env main.ts",
-    "start": "NODE_ENV=production APP_ENV=production bun --env-file=../../.env main.ts",
+    "dev": "APP_ENV=development bun --env-file=../../.env --watch main.ts",
+    "stage": "APP_ENV=staging bun --env-file=../../.env main.ts",
+    "start": "APP_ENV=production bun --env-file=../../.env main.ts",
     "build": "tsc --noEmit -p tsconfig.build.json",
     "test": "bun --env-file=../../.env test",
     "test:watch": "bun --env-file=../../.env test --watch",
     "test:cov": "bun --env-file=../../.env test --coverage",
-    "test:e2e": "bun --env-file=../../.env test ./test/*.e2e-spec.ts"
+    "test:e2e": "bun --env-file=../../.env test ./test/*.e2e-spec.ts",
+    "db:generate": "bun --env-file=../../.env run drizzle-kit generate --config=config/drizzle.config.ts",
+    "db:migrate": "bun --env-file=../../.env run drizzle-kit migrate --config=config/drizzle.config.ts",
+    "db:push": "bun --env-file=../../.env run drizzle-kit push --config=config/drizzle.config.ts",
+    "db:studio": "bun --env-file=../../.env run drizzle-kit studio --config=config/drizzle.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
+    "@nestjs/drizzle": "^0.0.2",
     "@nestjs/platform-express": "^12.0.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^4.6.7"
@@ -32,7 +39,9 @@
     "@types/bun": "^1.4.5",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
+    "drizzle-kit": "^0.31.11",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "supertest": "^7.0.0"
