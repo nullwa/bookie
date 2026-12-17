@@ -85,6 +85,7 @@ export class UserEntity extends BaseEntity {
     return Bun.password.verify(password, this.password)
   }
 
+  /** converts a user entity to a plain object */
   to = (): User => ({
     id: this.id,
     email: this.email,

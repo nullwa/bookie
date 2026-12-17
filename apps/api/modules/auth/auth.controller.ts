@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common'
+import { Throttle } from '@nestjs/throttler'
 
-import { RegisterDto } from '@bookie/kit'
-import type { User } from '@bookie/kit'
+import { LoginDto, RegisterDto } from '@bookie/kit'
+import type { LoginResponse, User } from '@bookie/kit'
 
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import type { AuthUser } from '@/common/decorators/current-user.decorator'
@@ -15,8 +16,17 @@ export class AuthController {
   /** Creates an account (client by default, or owner) and returns it, without its password. */
   @Public()
   @Post('register')
-  register(@Body() body: RegisterDto): Promise<User> {
-    return this.auth.register(body)
+  register(@Body() dto: RegisterDto): Promise<User> {
+    return this.auth.register(dto)
+  }
+
+  /** Signs in: returns the access and refresh tokens, and the user. 5 attempts a minute per IP, against guessing. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('login')
+  login(@Body() dto: LoginDto): Promise<LoginResponse> {
+    return this.auth.login(dto)
   }
 
   /** The signed-in user's profile. */

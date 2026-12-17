@@ -1,18 +1,25 @@
 import { z } from 'zod'
 
 import { REGISTRABLE_ROLES } from '../constants/user.constant.ts'
+import { createUserSchema } from './user.schema.ts'
 
 /**
- * Body of `POST /auth/register`. Unknown fields are rejected.
+ * Body of `POST /auth/register`: a new user (createUserSchema), whose role can only be one anyone
+ * may pick. Unknown fields are rejected.
  *
  * @example { email: 'ada@example.com', password: 'correct horse', firstName: 'Ada', lastName: 'Lovelace', role: 'client' }
  */
-export const registerSchema = z.strictObject({
-  email: z.string().trim().toLowerCase().pipe(z.email()),
-  password: z.string().min(8).max(128),
-  firstName: z.string().trim().min(1).max(100),
-  lastName: z.string().trim().min(1).max(100),
+export const registerSchema = createUserSchema.extend({
   role: z.enum(REGISTRABLE_ROLES).default('client'),
 })
 
-export type RegisterInput = z.infer<typeof registerSchema>
+/**
+ * Body of `POST /auth/login`. The email is normalized like at registration; the password is only
+ * bounded, since its rules are checked when it's set, not when it's typed.
+ *
+ * @example { email: 'ada@example.com', password: 'correct horse' }
+ */
+export const loginSchema = z.strictObject({
+  email: createUserSchema.shape.email,
+  password: z.string().min(1).max(128),
+})

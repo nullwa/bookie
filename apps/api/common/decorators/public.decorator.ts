@@ -5,8 +5,8 @@ import type { Reflector } from '@nestjs/core'
 export const IS_PUBLIC_KEY = 'isPublic'
 
 /**
- * Opens a route (or every route of a controller) to anyone: the AuthGuard lets the request through
- * without an access cookie, and @Roles / @Abilities don't apply. Every other route requires a session.
+ * Opens a route (or every route of a controller) to anyone: the AuthJwtGuard lets the request through
+ * without an access token, and @Roles / @Abilities don't apply. Every other route requires one.
  *
  * @example
  * @Public()

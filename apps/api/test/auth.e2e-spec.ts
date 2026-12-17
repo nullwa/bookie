@@ -9,10 +9,10 @@ import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
 import { API_ERRORS, ROLE_ABILITIES } from '@bookie/kit'
-import type { ApiError, ApiSuccess, User } from '@bookie/kit'
+import type { ApiError, ApiSuccess, LoginResponse, User } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
-import { ACCESS_TOKEN_COOKIE } from '@/common/guards/auth.guard'
+import { hashToken } from '@/modules/users/users.service'
 
 const valid = {
   email: 'ada@example.com',
@@ -33,7 +33,7 @@ const throttlerStorage = {
   },
 }
 
-describe('Auth: register and profile (e2e)', () => {
+describe('Auth: register, login and profile (e2e)', () => {
   let app: INestApplication<App>
   let db: DataSource
 
@@ -139,35 +139,105 @@ describe('Auth: register and profile (e2e)', () => {
   })
 
   describe('GET /auth/me', () => {
-    /** The access cookie of this user, as login will issue it. */
-    const sessionOf = (user: User) =>
-      `${ACCESS_TOKEN_COOKIE}=${app.get(JwtService).sign({ sub: String(user.id), role: user.role, abilities: user.abilities })}`
-    const me = (cookie?: string) => {
+    /** An access token of this user, as login gives it. */
+    const tokenOf = (user: User) =>
+      app.get(JwtService).sign({ sub: String(user.id), role: user.role, abilities: user.abilities, purpose: 'access' })
+    const me = (accessToken?: string) => {
       const req = request(app.getHttpServer()).get('/auth/me')
-      return cookie ? req.set('Cookie', cookie) : req
+      return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
     }
 
     it("returns the signed-in user's profile, without its password", async () => {
       const { body }: { body: ApiSuccess<User> } = await register({ ...valid, role: 'owner' }).expect(201)
-      const res = await me(sessionOf(body.data)).expect(200)
+      const res = await me(tokenOf(body.data)).expect(200)
       expect(res.body).toEqual(body)
       expect(JSON.stringify(res.body)).not.toContain('argon2')
     })
 
-    it('requires a session', async () => {
+    it('requires a token', async () => {
       const res = await me().expect(401)
       expect(res.body.error.code).toBe('UNAUTHORIZED')
     })
 
-    it('refuses a session whose account was deactivated or deleted', async () => {
+    it('refuses a token whose account was deactivated or deleted', async () => {
       const { body }: { body: ApiSuccess<User> } = await register(valid).expect(201)
-      const cookie = sessionOf(body.data)
+      const token = tokenOf(body.data)
 
       await db.query('update users set is_active = false where id = $1', [body.data.id])
-      await me(cookie).expect(401)
+      await me(token).expect(401)
 
       await db.query('delete from users where id = $1', [body.data.id])
-      await me(cookie).expect(401)
+      await me(token).expect(401)
+    })
+  })
+
+  describe('POST /auth/login', () => {
+    const login = (body: object) => request(app.getHttpServer()).post('/auth/login').send(body)
+
+    const invalidCredentials: ApiError = {
+      success: false,
+      error: { status: 401, code: 'INVALID_CREDENTIALS', message: API_ERRORS.INVALID_CREDENTIALS.message },
+    }
+
+    it('returns the access and refresh tokens, and the user', async () => {
+      const { body: registered }: { body: ApiSuccess<User> } = await register(valid).expect(201)
+      const res = await login({ email: valid.email, password: valid.password }).expect(200)
+      const { data }: ApiSuccess<LoginResponse> = res.body
+
+      expect(data.user).toEqual(registered.data)
+      expect(data.accessToken).toBeString()
+      expect(data.refreshToken).toBeString()
+      expect(JSON.stringify(res.body)).not.toContain('argon2')
+
+      // The access token opens the protected routes; the refresh token doesn't.
+      const me = (token: string) => request(app.getHttpServer()).get('/auth/me').set('Authorization', `Bearer ${token}`)
+      expect((await me(data.accessToken)).body).toEqual(registered)
+      expect((await me(data.refreshToken)).status).toBe(401)
+    })
+
+    it('stores the refresh token only as its SHA-256 hash, one per login', async () => {
+      await register(valid).expect(201)
+      const first = await login({ email: valid.email, password: valid.password }).expect(200)
+      const second = await login({ email: valid.email, password: valid.password }).expect(200)
+      const tokens = [first.body.data.refreshToken, second.body.data.refreshToken] as string[]
+
+      const rows: { token_hash: string }[] = await db.query('select token_hash from user_tokens order by id')
+      expect(rows.map((row) => row.token_hash)).toEqual(tokens.map(hashToken))
+      expect(tokens[0]).not.toBe(tokens[1])
+    })
+
+    it('finds the account whatever the case of the email', async () => {
+      await register(valid).expect(201)
+      await login({ email: '  ADA@Example.com ', password: valid.password }).expect(200)
+    })
+
+    it('answers a wrong password and an unknown email identically', async () => {
+      await register(valid).expect(201)
+      const wrongPassword = await login({ email: valid.email, password: 'not the password' }).expect(401)
+      const unknownEmail = await login({ email: 'nobody@example.com', password: valid.password }).expect(401)
+
+      expect(wrongPassword.body).toEqual(invalidCredentials)
+      expect(unknownEmail.body).toEqual(invalidCredentials)
+    })
+
+    it('refuses a deactivated account, once its password is right', async () => {
+      const { body }: { body: ApiSuccess<User> } = await register(valid).expect(201)
+      await db.query('update users set is_active = false where id = $1', [body.data.id])
+
+      await login({ email: valid.email, password: 'not the password' }).expect(401)
+      const res = await login({ email: valid.email, password: valid.password }).expect(403)
+      expect(res.body.error.code).toBe('FORBIDDEN')
+    })
+
+    it('refuses an invalid body', async () => {
+      const res = await login({ email: 'nope', password: '' }).expect(400)
+      expect(res.body.error.issues.map((i: { path: string }) => i.path).sort()).toEqual(['email', 'password'])
+    })
+
+    it('answers the 6th attempt within a minute with TOO_MANY_REQUESTS', async () => {
+      for (let i = 0; i < 5; i++) await login({ email: valid.email, password: 'guess' }).expect(401)
+      const res = await login({ email: valid.email, password: 'guess' }).expect(429)
+      expect(res.body.error.code).toBe('TOO_MANY_REQUESTS')
     })
   })
 })

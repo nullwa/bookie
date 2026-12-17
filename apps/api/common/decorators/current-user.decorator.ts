@@ -4,7 +4,7 @@ import type { ExecutionContext } from '@nestjs/common'
 import type { Ability, UserRole } from '@bookie/kit'
 
 /**
- * The signed-in user, as the AuthGuard reads it from the access token: no database read.
+ * The signed-in user, as the AuthJwtStrategy reads it from the access token: no database read.
  * Role and abilities are those of when the token was issued.
  */
 export interface AuthUser {
@@ -13,7 +13,7 @@ export interface AuthUser {
   abilities: Ability[]
 }
 
-/** A request that went through the AuthGuard: `user` is set on every route but @Public() ones. */
+/** A request that went through the AuthJwtGuard: `user` is set on every route but @Public() ones. */
 export interface AuthRequest {
   user?: AuthUser
 }

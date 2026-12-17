@@ -10,7 +10,7 @@ import { ROLES_KEY } from '@/common/decorators/roles.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 
 /**
- * Registered globally, after the AuthGuard: on a route with @Roles(...), a user whose role isn't
+ * Registered globally, after the AuthJwtGuard: on a route with @Roles(...), a user whose role isn't
  * listed gets 403 FORBIDDEN. Routes without @Roles, and @Public() ones, are left alone.
  */
 @Injectable()
