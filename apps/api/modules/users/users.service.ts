@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { LessThan, Repository } from 'typeorm'
 
 import type { CreateUserDto, User } from '@bookie/kit'
 
@@ -19,8 +19,8 @@ const timingHash = () => (timingHashPromise ??= Bun.password.hash(crypto.randomU
 @Injectable()
 export class UsersService {
   constructor(
-    @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
-    @InjectRepository(UserTokenEntity) private readonly tokens: Repository<UserTokenEntity>
+    @InjectRepository(UserEntity) private readonly _userRepository: Repository<UserEntity>,
+    @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>
   ) {}
 
   /**
@@ -31,7 +31,7 @@ export class UsersService {
    * Returns the user reloaded from the database, so every column (defaults included) is filled.
    */
   async create(dto: CreateUserDto): Promise<User> {
-    const user: UserEntity = await this.users.save(this.users.create(dto))
+    const user: UserEntity = await this._userRepository.save(this._userRepository.create(dto))
     return user.to()
   }
 
@@ -41,11 +41,7 @@ export class UsersService {
    * hash check, so the answer takes as long either way and its timing doesn't reveal the account.
    */
   async checkPassword(email: string, password: string): Promise<User | null> {
-    const user = await this.users
-      .createQueryBuilder('u')
-      .addSelect('u.password')
-      .where('u.email = :email', { email })
-      .getOne()
+    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.email = :email', { email }).getOne()
 
     if (!user) {
       await Bun.password.verify(password, await timingHash())
@@ -56,12 +52,22 @@ export class UsersService {
 
   /** The user with this id, or null if there is none. */
   async findById(id: number): Promise<User | null> {
-    const user = await this.users.findOneBy({ id })
+    const user = await this._userRepository.findOneBy({ id })
     return user?.to() ?? null
   }
 
-  /** Stores a refresh token of this user, as its hash, until it expires. */
+  /** Stores a refresh token of this user, as its hash, and clears their expired ones so the table doesn't grow forever. */
   async addToken(userId: number, token: string, expiresAt: Date): Promise<void> {
-    await this.tokens.insert({ userId, tokenHash: hashToken(token), expiresAt })
+    await this._userTokenRepository.delete({ userId, expiresAt: LessThan(new Date()) })
+    await this._userTokenRepository.insert({ userId, tokenHash: hashToken(token), expiresAt })
+  }
+
+  /**
+   * Deletes a stored refresh token. Returns false if it wasn't stored (already used, signed out, or
+   * never given): only one of two requests racing with the same token gets true.
+   */
+  async deleteToken(token: string): Promise<boolean> {
+    const { affected } = await this._userTokenRepository.delete({ tokenHash: hashToken(token) })
+    return Boolean(affected)
   }
 }

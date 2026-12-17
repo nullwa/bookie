@@ -7,12 +7,11 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 
 import { API_ERRORS } from '@bookie/kit'
-import type { Ability, ApiError, UserRole } from '@bookie/kit'
+import type { Ability, ApiError, AuthUser, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
-import type { AuthUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { Roles } from '@/common/decorators/roles.decorator'
 

@@ -25,19 +25,19 @@ import { ValidationException } from '@/common/exceptions/validation.exception'
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(ApiExceptionFilter.name)
+  private readonly _logger = new Logger(ApiExceptionFilter.name)
 
   catch(exception: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>()
     const error = toErrorDetail(exception)
 
     if (error.status >= 500) {
-      this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : exception)
+      this._logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : exception)
     } else {
       // A 4xx from the database without its own code usually means input the API should have
       // validated: worth a look. A known constraint (a taken email) is a normal answer.
       const pg = postgresErrorOf(exception)
-      if (pg && !constraintCode(pg)) this.logger.warn(`Postgres ${pg.code} (${pg.constraint ?? pg.column ?? 'no constraint'}): ${pg.message}`)
+      if (pg && !constraintCode(pg)) this._logger.warn(`Postgres ${pg.code} (${pg.constraint ?? pg.column ?? 'no constraint'}): ${pg.message}`)
     }
 
     const body: ApiError = { success: false, error }

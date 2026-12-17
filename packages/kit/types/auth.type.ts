@@ -4,16 +4,27 @@ import type { Ability, User, UserRole } from './user.type.ts'
 export type TokenPurpose = 'access' | 'refresh'
 
 /**
- * What a token carries (its JWT payload): the user id in `sub` (a string, as JWT wants), their role
- * and abilities when it was given, and its purpose.
+ * What an access token carries (its JWT payload): the user id in `sub` (a string, as JWT wants), and
+ * their role and abilities when it was given, so the API checks rights without reading the database.
  *
  * @example { sub: '1', role: 'owner', abilities: ['staff:view'], purpose: 'access' }
  */
-export interface TokenPayload {
+export interface AccessTokenPayload {
   sub: string
   role: UserRole
   abilities: Ability[]
-  purpose: TokenPurpose
+  purpose: 'access'
+}
+
+/**
+ * What a refresh token carries: only who it belongs to. Role and abilities are read from the
+ * database when it's used, so a change of rights or a deactivation applies at the next refresh.
+ *
+ * @example { sub: '1', purpose: 'refresh' }
+ */
+export interface RefreshTokenPayload {
+  sub: string
+  purpose: 'refresh'
 }
 
 /**
@@ -33,8 +44,9 @@ export interface AuthRequest {
 }
 
 /**
- * The tokens login gives. Send the access token on every request (`Authorization: Bearer <accessToken>`);
- * the refresh token gets a new access token once that one expires (TOKEN_EXPIRED).
+ * A pair of tokens. Send the access token on every request (`Authorization: Bearer <accessToken>`);
+ * once it expires (TOKEN_EXPIRED), send the refresh token to `POST /auth/refresh` for a new pair.
+ * A refresh token works once.
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...' }
  */
@@ -44,10 +56,11 @@ export interface AuthTokens {
 }
 
 /**
- * What `POST /auth/login` returns: the tokens, and the signed-in user.
+ * What `POST /auth/register`, `/auth/login` and `/auth/refresh` return: a new pair of tokens, and
+ * the signed-in user.
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...', user: { id: 1, email: 'ada@example.com', ... } }
  */
-export interface LoginResponse extends AuthTokens {
+export interface AuthResponse extends AuthTokens {
   user: User
 }

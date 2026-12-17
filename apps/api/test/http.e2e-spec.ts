@@ -22,13 +22,13 @@ class ProbeDto extends createZodDto(
 @Public()
 @Controller('probe')
 class ProbeController {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly _dataSource: DataSource) {}
 
   @Get('db/duplicate')
   async duplicate() {
     // One transaction = one connection, so the temp table is visible to every statement.
     // It's dropped with the transaction: nothing is left in the database.
-    await this.db.transaction(async (tx) => {
+    await this._dataSource.transaction(async (tx) => {
       await tx.query('create temp table probe_unique (email text primary key) on commit drop')
       await tx.query("insert into probe_unique values ('ada@example.com')")
       await tx.query("insert into probe_unique values ('ada@example.com')")
@@ -37,13 +37,13 @@ class ProbeController {
 
   @Get('db/invalid-uuid')
   async invalidUuid() {
-    await this.db.query('select $1::uuid', ['not-a-uuid'])
+    await this._dataSource.query('select $1::uuid', ['not-a-uuid'])
   }
 
   @Get('db/wrapped')
   async wrapped() {
     try {
-      await this.db.query('select $1::uuid', ['not-a-uuid'])
+      await this._dataSource.query('select $1::uuid', ['not-a-uuid'])
     } catch (error) {
       throw new Error('Loading the booking failed', { cause: error })
     }

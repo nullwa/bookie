@@ -19,6 +19,7 @@ export const API_ERRORS = {
   INVALID_CREDENTIALS: { status: 401, message: 'Invalid email or password.' },
   TOKEN_EXPIRED: { status: 401, message: 'Your sign-in has expired.' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
+  ACCOUNT_DEACTIVATED: { status: 403, message: 'This account has been deactivated.' },
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
   EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },

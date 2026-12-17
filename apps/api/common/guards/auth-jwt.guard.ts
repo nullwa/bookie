@@ -14,12 +14,12 @@ import { ApiException } from '@/common/exceptions/api.exception'
  */
 @Injectable()
 export class AuthJwtGuard extends AuthGuard('jwt') {
-  constructor(private readonly reflector: Reflector) {
+  constructor(private readonly _reflector: Reflector) {
     super()
   }
 
   override canActivate(context: ExecutionContext) {
-    return isPublic(this.reflector, context) || super.canActivate(context)
+    return isPublic(this._reflector, context) || super.canActivate(context)
   }
 
   override handleRequest<TUser>(error: unknown, user: TUser | false, info: unknown): TUser {

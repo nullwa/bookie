@@ -23,3 +23,12 @@ export const loginSchema = z.strictObject({
   email: createUserSchema.shape.email,
   password: z.string().min(1).max(128),
 })
+
+/**
+ * Body of `POST /auth/refresh` and `POST /auth/logout`: the refresh token login (or the last refresh) gave.
+ *
+ * @example { refreshToken: 'eyJhbGciOi...' }
+ */
+export const refreshTokenSchema = z.strictObject({
+  refreshToken: z.string().min(1).max(2048),
+})
