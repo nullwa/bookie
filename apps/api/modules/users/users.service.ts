@@ -6,8 +6,8 @@ import { LessThan, Repository } from 'typeorm'
 
 import type { CreateUserDto, User } from '@bookie/kit'
 
-import { UserTokenEntity } from '@/modules/users/user-token.entity'
-import { UserEntity } from '@/modules/users/user.entity'
+import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
+import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /** How a token is stored: its SHA-256. Enough for a signed JWT, which can't be guessed. */
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')

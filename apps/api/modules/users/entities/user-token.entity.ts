@@ -1,7 +1,7 @@
 import { Column, Entity, JoinColumn, ManyToOne, Unique } from 'typeorm'
 
 import { BaseEntity } from '@/database/entities/base.entity'
-import { UserEntity } from '@/modules/users/user.entity'
+import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
  * A refresh token given at login. Only its SHA-256 hash is stored, so a database leak gives no usable

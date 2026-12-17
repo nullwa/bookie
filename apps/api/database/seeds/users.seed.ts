@@ -4,7 +4,7 @@ import type { DataSource } from 'typeorm'
 
 import type { UserRole } from '@bookie/kit'
 
-import { UserEntity } from '@/modules/users/user.entity'
+import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /** Every seeded account's email ends with it, so re-seeding replaces only those. `.test` is reserved: no real inbox. */
 export const SEED_EMAIL_DOMAIN = 'bookie.test'
