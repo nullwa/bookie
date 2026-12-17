@@ -1,14 +1,34 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core'
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
+import { API_ERRORS } from '@bookie/kit'
 
 import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
+import { AllExceptionsFilter } from '@/common/filters/exception.filter'
+import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
+import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
 
 @Module({
   imports: [
     // Bun already loads the root .env (`--env-file` in package.json), so ConfigModule only validates it.
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnv }),
     DatabaseModule,
+    // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
+    // (login, refresh) with @Throttle(), skip one with @SkipThrottle(). Counters live in memory, so
+    // they are per instance: move them to Redis if the API ever runs on several instances.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 100 }],
+      errorMessage: API_ERRORS.TOO_MANY_REQUESTS,
+    }),
+  ],
+  providers: [
+    // Registered here rather than in main.ts so they also apply in tests built from AppModule.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })
 export class AppModule {}

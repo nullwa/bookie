@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core'
-import { ValidationPipe } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import helmet from 'helmet'
 
 import type { Env } from '@/config/env.config'
 import { AppModule } from '@/app.module'
@@ -12,17 +12,9 @@ async function bootstrap() {
   // Run onModuleDestroy hooks (e.g. close the database pool) on Ctrl+C / SIGTERM.
   app.enableShutdownHooks()
 
-  /**
-   * Strip unknown properties and reject requests undeclared fields.
-   * this prevents mass-assignment attackes where a caller sends extra fields.
-   */
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    })
-  )
+  // Security headers (HSTS, no MIME sniffing, no framing, ...) and no `X-Powered-By: Express`.
+  // Validation, error format and rate limiting are registered in AppModule.
+  app.use(helmet())
 
   /**
    * Restricts CORS to your frontend origin in production.
