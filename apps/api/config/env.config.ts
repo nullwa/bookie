@@ -25,6 +25,8 @@ export const envSchema = z
      * and refused in production.
      */
     DATABASE_SYNC: z.stringbool().default(false),
+    /** Signs the access tokens (HS256). At least 32 random characters, e.g. `openssl rand -base64 48`. Required. */
+    AUTH_JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
   })
   .refine((env) => !(env.APP_ENV === 'production' && env.DATABASE_SYNC), {
     path: ['DATABASE_SYNC'],

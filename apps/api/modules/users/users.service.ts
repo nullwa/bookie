@@ -29,4 +29,10 @@ export class UsersService {
     const user: UserEntity = await this.users.save(this.users.create(input))
     return user.to()
   }
+
+  /** The user with this id, or null if there is none. */
+  async findById(id: number): Promise<User | null> {
+    const user = await this.users.findOneBy({ id })
+    return user?.to() ?? null
+  }
 }

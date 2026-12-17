@@ -16,6 +16,7 @@ export const API_ERRORS = {
   BAD_REQUEST: { status: 400, message: 'The request is invalid.' },
   VALIDATION_FAILED: { status: 400, message: 'Some fields are invalid.' },
   UNAUTHORIZED: { status: 401, message: 'You need to sign in.' },
+  SESSION_EXPIRED: { status: 401, message: 'Your session has expired.' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },

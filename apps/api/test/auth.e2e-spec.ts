@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import type { INestApplication } from '@nestjs/common'
+import { JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import { ThrottlerStorageService, getStorageToken } from '@nestjs/throttler'
 import type { ThrottlerStorage } from '@nestjs/throttler'
@@ -11,6 +12,7 @@ import { API_ERRORS, ROLE_ABILITIES } from '@bookie/kit'
 import type { ApiError, ApiSuccess, User } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
+import { ACCESS_TOKEN_COOKIE } from '@/common/guards/auth.guard'
 
 const valid = {
   email: 'ada@example.com',
@@ -31,7 +33,7 @@ const throttlerStorage = {
   },
 }
 
-describe('Auth: register (e2e)', () => {
+describe('Auth: register and profile (e2e)', () => {
   let app: INestApplication<App>
   let db: DataSource
 
@@ -134,5 +136,38 @@ describe('Auth: register (e2e)', () => {
   it('refuses unknown fields, so nobody can set their own abilities', async () => {
     const res = await register({ ...valid, abilities: ['user:delete'] }).expect(400)
     expect(res.body.error.code).toBe('VALIDATION_FAILED')
+  })
+
+  describe('GET /auth/me', () => {
+    /** The access cookie of this user, as login will issue it. */
+    const sessionOf = (user: User) =>
+      `${ACCESS_TOKEN_COOKIE}=${app.get(JwtService).sign({ sub: String(user.id), role: user.role, abilities: user.abilities })}`
+    const me = (cookie?: string) => {
+      const req = request(app.getHttpServer()).get('/auth/me')
+      return cookie ? req.set('Cookie', cookie) : req
+    }
+
+    it("returns the signed-in user's profile, without its password", async () => {
+      const { body }: { body: ApiSuccess<User> } = await register({ ...valid, role: 'owner' }).expect(201)
+      const res = await me(sessionOf(body.data)).expect(200)
+      expect(res.body).toEqual(body)
+      expect(JSON.stringify(res.body)).not.toContain('argon2')
+    })
+
+    it('requires a session', async () => {
+      const res = await me().expect(401)
+      expect(res.body.error.code).toBe('UNAUTHORIZED')
+    })
+
+    it('refuses a session whose account was deactivated or deleted', async () => {
+      const { body }: { body: ApiSuccess<User> } = await register(valid).expect(201)
+      const cookie = sessionOf(body.data)
+
+      await db.query('update users set is_active = false where id = $1', [body.data.id])
+      await me(cookie).expect(401)
+
+      await db.query('delete from users where id = $1', [body.data.id])
+      await me(cookie).expect(401)
+    })
   })
 })
