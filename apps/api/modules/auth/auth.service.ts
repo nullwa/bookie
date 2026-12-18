@@ -79,6 +79,7 @@ export class AuthService {
     return user
   }
 
+  /** #region Tokens */
   /**
    * An access token (AUTH_JWT_SECRET, AUTH_ACCESS_TTL) with the user's rights, and a refresh token
    * (AUTH_JWT_REFRESH_SECRET, AUTH_REFRESH_TTL) with only their id, stored as a hash until its own expiry.
@@ -95,4 +96,5 @@ export class AuthService {
     await this._usersService.addToken(user.id, refreshToken, new Date(exp * 1000))
     return { accessToken, refreshToken }
   }
+  /** #endregion */
 }

@@ -14,6 +14,8 @@ import { BaseEntity } from '@/database/entities/base.entity'
 @Unique('users_email_unique', ['email'])
 @Unique('users_google_id_unique', ['googleId'])
 export class UserEntity extends BaseEntity {
+  /** #region Properties */
+
   @Column({ type: 'varchar' })
   email: string
 
@@ -44,6 +46,9 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'boolean', default: true })
   isActive: boolean
 
+  /** #endregion */
+
+  /** #region Hooks */
   /**
    * Hashes the password (argon2id) before every insert or update that carries one.
    * Set `password` only to a new password in clear: a user saved with the hash it was loaded with
@@ -60,7 +65,9 @@ export class UserEntity extends BaseEntity {
   assignAbilitiesByRole(): void {
     this.abilities = [...ROLE_ABILITIES[this.role ?? 'client']]
   }
+  /** #endregion */
 
+  /** #region Abilities */
   /** Adds an ability. Returns false if the user already had it. */
   addAbility(ability: Ability): boolean {
     if (!this.abilities) this.abilities = []
@@ -75,7 +82,9 @@ export class UserEntity extends BaseEntity {
     this.abilities = this.abilities.filter((a) => a !== ability)
     return true
   }
+  /** #endregion */
 
+  /** #region Password */
   /**
    * Checks a password in clear against the stored hash. False if the user has no password.
    * The password isn't loaded by default (`select: false`): select it explicitly before calling this.
@@ -84,7 +93,9 @@ export class UserEntity extends BaseEntity {
     if (!this.password) return false
     return Bun.password.verify(password, this.password)
   }
+  /** #endregion */
 
+  /** #region Serialization */
   /** The user as the API sends it (User in @bookie/kit): no password, dates as ISO 8601 strings. */
   to(): User {
     return {
@@ -102,4 +113,5 @@ export class UserEntity extends BaseEntity {
       updatedAt: this.updatedAt.toISOString(),
     }
   }
+  /** #endregion */
 }

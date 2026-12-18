@@ -26,6 +26,8 @@ Every answer has the same shape. A success is \`{ "success": true, "data": ... }
 The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one. Sending a used one again counts as a theft and signs the user out of every device.
 `
 
+/** #region Examples */
+
 /** Fake values for fields known by name. Any other field gets one from its type (see exampleOf). */
 const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   email: () => faker.internet.email({ provider: SEED_EMAIL_DOMAIN }).toLowerCase(),
@@ -77,6 +79,10 @@ const errorExample = (code: ApiErrorCode) => {
   const issues = code === 'VALIDATION_FAILED' ? [{ path: 'email', message: 'Invalid email address' }] : undefined
   return { summary: message, value: { success: false, error: { status, code, message, issues } } }
 }
+
+/** #endregion */
+
+/** #region Setup */
 
 /**
  * Serves the API documentation: the OpenAPI document at /docs/openapi.json (for tools and client
@@ -141,3 +147,5 @@ export function setupDocs(app: INestApplication): void {
   app.getHttpAdapter().get('/docs/openapi.json', (_request: Request, response: Response) => response.json(document))
   app.use('/docs', apiReference({ theme: 'elysiajs', url: '/docs/openapi.json', pageTitle: 'Bookie API', hideModels: true }))
 }
+
+/** #endregion */

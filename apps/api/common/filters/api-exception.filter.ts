@@ -45,6 +45,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
+/** #region Parsers and helpers */
+
 function toErrorDetail(exception: unknown): ApiErrorDetail {
   if (exception instanceof ApiException) {
     const detail: ApiErrorDetail = { status: exception.getStatus(), code: exception.code, message: exception.message }
@@ -130,3 +132,5 @@ function isFromExpress(exception: HttpException): boolean {
   const { status, type } = cause as { status?: unknown; type?: unknown }
   return typeof status === 'number' && typeof type === 'string'
 }
+
+/** #endregion */

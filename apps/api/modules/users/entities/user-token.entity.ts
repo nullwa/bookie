@@ -12,6 +12,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 @Entity('user_tokens')
 @Unique('user_tokens_token_hash_unique', ['tokenHash'])
 export class UserTokenEntity extends BaseEntity {
+  /** #region Properties */
+
   @Column({ type: 'integer' })
   userId: number
 
@@ -27,4 +29,6 @@ export class UserTokenEntity extends BaseEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   usedAt: Date | null
+
+  /** #endregion */
 }
