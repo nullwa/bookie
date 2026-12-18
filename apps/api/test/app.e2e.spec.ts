@@ -18,7 +18,7 @@ describe('App (e2e)', () => {
     await app.close()
   })
 
-  // The HTTP behaviour (404, errors, validation) is covered in http.e2e-spec.ts.
+  // The HTTP behaviour (404, errors, validation) is covered in http.e2e.spec.ts.
   it('boots with a valid environment', () => {
     expect(app).toBeDefined()
   })

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { LessThan, Repository } from 'typeorm'
+import { IsNull, LessThan, Repository } from 'typeorm'
 
 import type { CreateUserDto, User } from '@bookie/kit'
 
@@ -63,11 +63,25 @@ export class UsersService {
   }
 
   /**
-   * Deletes a stored refresh token. Returns false if it wasn't stored (already used, signed out, or
-   * never given): only one of two requests racing with the same token gets true.
+   * Marks a stored refresh token as used. True the first time; false if it isn't stored (signed out,
+   * expired and cleared, or never given) or was already used. Only one of two requests racing with the
+   * same token gets true.
+   *
+   * A token used a second time was most likely stolen: the thief or the user already swapped it.
+   * Every refresh token of its user is then deleted, so both must sign in again.
    */
-  async deleteToken(token: string): Promise<boolean> {
-    const { affected } = await this._userTokenRepository.delete({ tokenHash: hashToken(token) })
-    return Boolean(affected)
+  async consumeToken(token: string): Promise<boolean> {
+    const tokenHash = hashToken(token)
+    const { affected } = await this._userTokenRepository.update({ tokenHash, usedAt: IsNull() }, { usedAt: new Date() })
+    if (affected) return true
+
+    const reused = await this._userTokenRepository.findOneBy({ tokenHash })
+    if (reused) await this._userTokenRepository.delete({ userId: reused.userId })
+    return false
+  }
+
+  /** Deletes a stored refresh token (sign out). An unknown token is ignored. */
+  async deleteToken(token: string): Promise<void> {
+    await this._userTokenRepository.delete({ tokenHash: hashToken(token) })
   }
 }

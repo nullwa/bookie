@@ -23,7 +23,7 @@ The API of Bookie, the booking platform for service businesses.
 Every answer has the same shape. A success is \`{ "success": true, "data": ... }\`. An error is \`{ "success": false, "error": { "status", "code", "message", "issues"? } }\`: switch on \`code\`, which is stable, and show \`message\`, which is written for people. \`issues\` lists the invalid fields of a \`VALIDATION_FAILED\`.
 
 ## Tokens
-The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one.
+The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one. Sending a used one again counts as a theft and signs the user out of every device.
 `
 
 /** Fake values for fields known by name. Any other field gets one from its type (see exampleOf). */

@@ -44,7 +44,7 @@ export class AuthController {
 
   @ApiDoc({
     summary: 'Refresh the tokens',
-    description: 'Swaps a refresh token for a new pair, once the access token has expired (TOKEN_EXPIRED). A refresh token works once: keep the new one. The user is read again, so a change of role applies now.',
+    description: 'Swaps a refresh token for a new pair, once the access token has expired (TOKEN_EXPIRED). A refresh token works once: keep the new one. Sending a used one again counts as a theft and signs the user out of every device. The user is read again, so a change of role applies now.',
     response: authResponseSchema,
     errors: ['UNAUTHORIZED', 'ACCOUNT_DEACTIVATED'],
   })

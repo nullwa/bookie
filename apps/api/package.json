@@ -14,7 +14,7 @@
     "test": "bun --env-file=../../.env test --preload ./test/setup.ts",
     "test:watch": "bun --env-file=../../.env test --preload ./test/setup.ts --watch",
     "test:cov": "bun --env-file=../../.env test --preload ./test/setup.ts --coverage",
-    "test:e2e": "bun --env-file=../../.env test --preload ./test/setup.ts ./test/*.e2e-spec.ts"
+    "test:e2e": "bun --env-file=../../.env test --preload ./test/setup.ts ./test/*.e2e.spec.ts"
   },
   "dependencies": {
     "@bookie/kit": "*",

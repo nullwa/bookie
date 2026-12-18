@@ -8,7 +8,7 @@ import { BaseEntity } from '@/database/entities/base.entity'
 /**
  * Accounts of every kind: admin, business members (owner, manager, staff) and clients.
  * Column types are always given: TypeORM can't read `string | null` from decorator metadata.
- * Never sent as is: the API answers with a `User` (see toUser in user.mapper.ts).
+ * Never sent as is: the API answers with a `User` (see `to()` below).
  */
 @Entity('users')
 @Unique('users_email_unique', ['email'])
@@ -85,19 +85,21 @@ export class UserEntity extends BaseEntity {
     return Bun.password.verify(password, this.password)
   }
 
-  /** converts a user entity to a plain object */
-  to = (): User => ({
-    id: this.id,
-    email: this.email,
-    firstName: this.firstName,
-    lastName: this.lastName,
-    role: this.role,
-    abilities: this.abilities,
-    avatarUrl: this.avatarUrl,
-    googleId: this.googleId,
-    emailVerifiedAt: this.emailVerifiedAt?.toISOString() ?? null,
-    isActive: this.isActive,
-    createdAt: this.createdAt.toISOString(),
-    updatedAt: this.updatedAt.toISOString(),
-  })
+  /** The user as the API sends it (User in @bookie/kit): no password, dates as ISO 8601 strings. */
+  to(): User {
+    return {
+      id: this.id,
+      email: this.email,
+      firstName: this.firstName,
+      lastName: this.lastName,
+      role: this.role,
+      abilities: this.abilities,
+      avatarUrl: this.avatarUrl,
+      googleId: this.googleId,
+      emailVerifiedAt: this.emailVerifiedAt?.toISOString() ?? null,
+      isActive: this.isActive,
+      createdAt: this.createdAt.toISOString(),
+      updatedAt: this.updatedAt.toISOString(),
+    }
+  }
 }

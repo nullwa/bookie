@@ -88,9 +88,9 @@ describe('Auth (e2e)', () => {
     return rows[0]!
   }
 
-  /** The hashes of the stored refresh tokens, oldest first. */
+  /** The hashes of the stored refresh tokens that can still be used, oldest first. */
   const storedTokens = async () => {
-    const rows: { token_hash: string }[] = await db.query('select token_hash from user_tokens order by id')
+    const rows: { token_hash: string }[] = await db.query('select token_hash from user_tokens where used_at is null order by id')
     return rows.map((row) => row.token_hash)
   }
 
@@ -262,6 +262,19 @@ describe('Auth (e2e)', () => {
 
       const res = await refresh(refreshToken).expect(401)
       expect(res.body).toEqual(errorOf('UNAUTHORIZED'))
+    })
+
+    it('signs the user out of every device when a used refresh token comes back', async () => {
+      const { refreshToken: stolen } = await registered()
+      const otherDevice = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
+      const swapped = (await refresh(stolen).expect(200)).body.data as AuthResponse
+
+      // The thief replays the token the user already swapped (or the other way round).
+      await refresh(stolen).expect(401)
+
+      expect(await db.query('select 1 from user_tokens')).toEqual([])
+      await refresh(swapped.refreshToken).expect(401)
+      await refresh(otherDevice.refreshToken).expect(401)
     })
 
     it('refuses an access token, a forged token and garbage', async () => {

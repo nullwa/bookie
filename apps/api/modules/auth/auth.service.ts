@@ -39,13 +39,14 @@ export class AuthService {
   }
 
   /**
-   * Swaps a refresh token for a new pair. The refresh token works once: it's deleted here, and a second
-   * use gets 401 UNAUTHORIZED. The user is read again, so a role change applies now and a deactivated
-   * account gets 403 ACCOUNT_DEACTIVATED.
+   * Swaps a refresh token for a new pair. The refresh token works once: it's marked used here, and a
+   * second use gets 401 UNAUTHORIZED and signs the user out of every device (a reused token means a
+   * stolen one). The user is read again, so a role change applies now and a deactivated account gets
+   * 403 ACCOUNT_DEACTIVATED.
    */
   async refresh(refreshToken: string): Promise<AuthResponse> {
     const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
-    if (payload?.purpose !== 'refresh' || !(await this._usersService.deleteToken(refreshToken))) throw new ApiException('UNAUTHORIZED')
+    if (payload?.purpose !== 'refresh' || !(await this._usersService.consumeToken(refreshToken))) throw new ApiException('UNAUTHORIZED')
 
     const user = await this._usersService.findById(Number(payload.sub))
     if (!user) throw new ApiException('UNAUTHORIZED')
