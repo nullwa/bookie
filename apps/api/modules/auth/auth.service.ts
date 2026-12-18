@@ -61,6 +61,14 @@ export class AuthService {
   }
 
   /**
+   * Signs the user out of every device: all their refresh tokens are revoked, this one's included.
+   * Access tokens already given stay valid until they expire (AUTH_ACCESS_TTL).
+   */
+  async logoutAll(userId: number): Promise<void> {
+    await this._usersService.revokeAllTokens(userId)
+  }
+
+  /**
    * The signed-in user's profile, read from the database (the access token only carries the id,
    * role and abilities). Deleted since the token was given: 401 UNAUTHORIZED; deactivated: 403 ACCOUNT_DEACTIVATED.
    */

@@ -67,6 +67,16 @@ export class AuthController {
   }
 
   @ApiDoc({
+    summary: 'Sign out everywhere',
+    description: "Revokes every refresh token of the signed-in user, on every device, this one's included: none of them can get new tokens. Access tokens already given stay valid until they expire: forget this one on the client.",
+  })
+  @HttpCode(HttpStatus.OK)
+  @Post('logout-all')
+  logoutAll(@CurrentUser() user: AuthUser): Promise<void> {
+    return this._authService.logoutAll(user.id)
+  }
+
+  @ApiDoc({
     summary: 'My profile',
     description: 'The signed-in user, read from the database: always up to date, unlike the role and abilities inside the access token.',
     response: userSchema,

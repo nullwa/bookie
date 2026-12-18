@@ -325,6 +325,30 @@ describe('Auth (e2e)', () => {
     })
   })
 
+  describe('POST /auth/logout-all', () => {
+    const logoutAll = (accessToken?: string) => {
+      const req = request(app.getHttpServer()).post('/auth/logout-all')
+      return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
+    }
+
+    it("revokes every refresh token of the user, and only theirs", async () => {
+      const first = await registered()
+      const second = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
+      const other = await registered({ ...valid, email: 'grace@example.com' })
+
+      await logoutAll(first.accessToken).expect(200)
+
+      await refresh(first.refreshToken).expect(401)
+      await refresh(second.refreshToken).expect(401)
+      await refresh(other.refreshToken).expect(200)
+    })
+
+    it('requires a token', async () => {
+      const res = await logoutAll().expect(401)
+      expect(res.body).toEqual(errorOf('UNAUTHORIZED'))
+    })
+  })
+
   describe('GET /auth/me', () => {
     it("returns the signed-in user's profile, without its password", async () => {
       const { user, accessToken } = await registered({ ...valid, role: 'owner' })

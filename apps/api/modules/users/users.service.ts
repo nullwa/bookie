@@ -76,8 +76,17 @@ export class UsersService {
     if (affected) return true
 
     const reused = await this._userTokenRepository.findOneBy({ tokenHash })
-    if (reused) await this._userTokenRepository.delete({ userId: reused.userId })
+    if (reused) await this.revokeAllTokens(reused.userId)
     return false
+  }
+
+  /**
+   * Deletes every refresh token of this user: they're signed out of every device once their access
+   * tokens expire (AUTH_ACCESS_TTL). Returns how many tokens were deleted.
+   */
+  async revokeAllTokens(userId: number): Promise<number> {
+    const { affected } = await this._userTokenRepository.delete({ userId })
+    return affected ?? 0
   }
 
   /** Deletes a stored refresh token (sign out). An unknown token is ignored. */
