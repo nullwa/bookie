@@ -34,7 +34,7 @@ export const updateUserSchema = z
   .partial()
 
 /**
- * A user as the API returns it ({@link User}): every column but the password.
+ * A user as the API returns it ({@link User}): every column but the password and internal bookkeeping.
  * Dates are ISO 8601 strings.
  */
 export const userSchema = z.object({

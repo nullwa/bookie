@@ -32,7 +32,7 @@ export class AuthService {
   /** #region Sign in */
 
   /**
-   * Creates a client or owner account, and emails it a verification link.
+   * Creates a client or owner account, and emails it a verification link in the background.
    * No tokens yet: the user signs in once the address is verified.
    *
    * @param dto The new account, already validated by `registerSchema`.
@@ -42,7 +42,7 @@ export class AuthService {
    */
   async register(dto: RegisterDto): Promise<User> {
     const user = await this._usersService.create(dto)
-    this._sendVerificationMail(user)
+    void this._sendVerificationMail(user)
     return user
   }
 
@@ -50,7 +50,7 @@ export class AuthService {
    * Checks the email and password, then gives the user their tokens.
    * An unknown email and a wrong password get the same answer. A deactivated account or an unverified
    * address is only told so once the password is right, so the answer reveals nothing to someone who
-   * doesn't know it.
+   * doesn't know it. An unverified address also gets a new verification link (within the cooldown).
    *
    * @param dto The email and password, already validated by `loginSchema`.
    * @returns A new pair of tokens and the user.
@@ -61,8 +61,8 @@ export class AuthService {
   async login(dto: LoginDto): Promise<AuthResponse> {
     const user = await this._usersService.checkPassword(dto.email, dto.password)
     if (!user) throw new ApiException('INVALID_CREDENTIALS')
-    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
-    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
+    if (user.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
+    this._assertCanSignIn(user)
     const tokens = await this._generateTokens(user)
     return { ...tokens, user }
   }
@@ -86,8 +86,7 @@ export class AuthService {
 
     const user = await this._usersService.findById(Number(payload.sub))
     if (!user) throw new ApiException('UNAUTHORIZED')
-    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
-    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
+    this._assertCanSignIn(user)
     const tokens = await this._generateTokens(user)
     return { ...tokens, user }
   }
@@ -112,34 +111,43 @@ export class AuthService {
 
   /**
    * Emails a new verification link, for a user who lost theirs or let it expire.
-   * Only to an active account whose address isn't verified yet. The answer is the same whatever the
-   * email, and the email is sent in the background, so neither the answer nor its timing reveals
-   * whether an account exists.
+   * Only to an active account whose address isn't verified yet, and at most once per
+   * `AUTH_EMAIL_VERIFICATION_COOLDOWN`. The answer is the same whatever the email, and everything after
+   * the lookup happens in the background, so neither the answer nor its timing reveals whether an
+   * account exists.
    *
    * @param dto The email address, already validated by `resendVerificationSchema`.
    */
   async resendVerification(dto: ResendVerificationDto): Promise<void> {
     const user = await this._usersService.findByEmail(dto.email)
-    if (user?.isActive && !user.emailVerifiedAt) this._sendVerificationMail(user)
+    if (user?.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
   }
 
   /**
-   * Sends a user the verification link, in the background.
+   * Sends a user the verification link, unless one was sent within `AUTH_EMAIL_VERIFICATION_COOLDOWN`.
    * The link carries a token signed with `AUTH_JWT_SECRET`, valid for `AUTH_EMAIL_VERIFICATION_TTL`,
-   * that only verifies this address ({@link EmailVerificationTokenPayload}). A failure to send is logged,
-   * not thrown: the user can ask for a new link.
+   * that only verifies this address ({@link EmailVerificationTokenPayload}).
+   *
+   * Meant to run in the background (`void`): it never throws. A failure is logged, and the user can ask
+   * for a new link once the cooldown is over.
    *
    * @param user The user to write to.
    */
-  private _sendVerificationMail(user: User): void {
-    const ttl = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
-    const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
-    const token = this._jwtService.sign(payload, { expiresIn: ttl })
-    const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${token}`
+  private async _sendVerificationMail(user: User): Promise<void> {
+    try {
+      const cooldown = this._configService.get('AUTH_EMAIL_VERIFICATION_COOLDOWN', { infer: true })
+      if (!(await this._usersService.claimVerificationEmail(user.id, cooldown))) return
 
-    this._mailService.send(verificationMail(user, link, Math.round(ttl / 3600))).catch((error: unknown) => {
+      const ttl = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
+      const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
+      const token = this._jwtService.sign(payload, { expiresIn: ttl })
+      const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${token}`
+      const supportEmail = this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true })
+
+      await this._mailService.send(verificationMail(user, { link, validFor: ttl, supportEmail }))
+    } catch (error) {
       this._logger.error(`Couldn't send the verification email to user ${user.id}`, error instanceof Error ? error.stack : error)
-    })
+    }
   }
 
   /** #endregion */
@@ -190,6 +198,18 @@ export class AuthService {
   /** #endregion */
 
   /** #region Tokens */
+
+  /**
+   * Checks that a user whose identity is proven may get tokens.
+   *
+   * @param user The user, read from the database.
+   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
+   */
+  private _assertCanSignIn(user: User): void {
+    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
+    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
+  }
 
   /**
    * Gives the user a new pair of tokens, and stores the refresh token.

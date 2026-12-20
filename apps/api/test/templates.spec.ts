@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { SafeHtml, emailVerificationPage, escapeHtml, html, verificationMail } from '@bookie/kit'
+import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, verificationMail } from '@bookie/kit'
 
 describe('Templates (@bookie/kit)', () => {
   describe('html', () => {
@@ -21,13 +21,25 @@ describe('Templates (@bookie/kit)', () => {
     })
   })
 
+  describe('formatDuration', () => {
+    it('writes the largest unit that divides the duration evenly', () => {
+      expect(formatDuration(86_400)).toBe('1 day')
+      expect(formatDuration(172_800)).toBe('2 days')
+      expect(formatDuration(3_600)).toBe('1 hour')
+      expect(formatDuration(5_400)).toBe('90 minutes')
+      expect(formatDuration(60)).toBe('1 minute')
+      expect(formatDuration(1)).toBe('1 second')
+      expect(formatDuration(61)).toBe('61 seconds')
+    })
+  })
+
   describe('verificationMail', () => {
-    const mail = verificationMail({ email: 'ada@example.com', firstName: '<b>Ada</b>' }, 'http://localhost:4000/auth/verify-email?token=a&b', 24)
+    const mail = verificationMail({ email: 'ada@example.com', firstName: '<b>Ada</b>' }, { link: 'http://localhost:4000/auth/verify-email?token=a&b', validFor: 86_400, supportEmail: 'support@bookie.tn' })
 
     it('writes to the user, with the link in both bodies', () => {
       expect(mail).toMatchObject({ to: 'ada@example.com', subject: 'Verify your email address' })
       expect(mail.text).toContain('http://localhost:4000/auth/verify-email?token=a&b')
-      expect(mail.text).toContain('24 hours')
+      expect(mail.text).toContain('works for 1 day.')
       expect(mail.html).toContain('href="http://localhost:4000/auth/verify-email?token=a&#38;b"')
     })
 
@@ -37,16 +49,31 @@ describe('Templates (@bookie/kit)', () => {
       expect(mail.text).toStartWith('Hi <b>Ada</b>,')
     })
 
-    it('says "1 hour", not "1 hours"', () => {
-      expect(verificationMail({ email: 'a@b.co', firstName: 'A' }, 'http://x', 1).text).toContain('works for 1 hour.')
+    it('writes how long the link works, even under an hour', () => {
+      expect(verificationMail({ email: 'a@b.co', firstName: 'A' }, { link: 'http://x', validFor: 3_600 }).text).toContain('works for 1 hour.')
+      expect(verificationMail({ email: 'a@b.co', firstName: 'A' }, { link: 'http://x', validFor: 900 }).text).toContain('works for 15 minutes.')
+    })
+
+    it('shows the support address at the bottom, only when there is one', () => {
+      expect(mail.text).toEndWith('Questions? Write to support@bookie.tn')
+      expect(mail.html).toContain('<a href="mailto:support@bookie.tn"')
+
+      const withoutSupport = verificationMail({ email: 'a@b.co', firstName: 'A' }, { link: 'http://x', validFor: 3_600, supportEmail: '' })
+      expect(withoutSupport.text).not.toContain('Questions?')
+      expect(withoutSupport.html).not.toContain('mailto:')
     })
   })
 
   describe('emailVerificationPage', () => {
     it('says whether the address was verified', () => {
-      expect(emailVerificationPage(true)).toContain('<title>Email verified · Bookie</title>')
-      expect(emailVerificationPage(false)).toContain('<h1 style="font-size:1.5rem">Link not valid</h1>')
-      expect(emailVerificationPage(true)).toStartWith('<!DOCTYPE html>')
+      expect(emailVerificationPage(true, 'http://localhost:3000')).toContain('<title>Email verified · Bookie</title>')
+      expect(emailVerificationPage(false, 'http://localhost:3000')).toContain('<h1 style="font-size:1.5rem">Link not valid</h1>')
+      expect(emailVerificationPage(true, 'http://localhost:3000')).toStartWith('<!DOCTYPE html>')
+    })
+
+    it('links back to the web app', () => {
+      expect(emailVerificationPage(true, 'http://localhost:3000')).toContain('href="http://localhost:3000"')
+      expect(emailVerificationPage(false, 'http://localhost:3000')).toContain('href="http://localhost:3000"')
     })
   })
 })

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import type { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import { ThrottlerStorageService, getStorageToken } from '@nestjs/throttler'
@@ -48,18 +49,38 @@ const mailbox = {
 }
 
 /**
- * The verification link in the last email sent to an address.
+ * The last email sent to an address, waiting for it: verification emails go out in the background.
+ *
+ * @param email The address.
+ * @returns The email.
+ * @throws Error if none arrives within 2 seconds.
+ */
+const mailTo = async (email: string): Promise<MailMessage> => {
+  for (let waited = 0; waited < 2000; waited += 10) {
+    const mail = mailbox.sent.findLast((sent) => sent.to === email)
+    if (mail) return mail
+    await Bun.sleep(10)
+  }
+  throw new Error(`No email to ${email}`)
+}
+
+/**
+ * The verification link in the last email sent to an address, waiting for the email.
  *
  * @param email The address.
  * @returns The link's path and query, e.g. `/auth/verify-email?token=…`.
  */
-const verificationLinkTo = (email: string): string => {
-  const mail = mailbox.sent.findLast((sent) => sent.to === email)
-  const link = mail?.text.match(/\S+\/auth\/verify-email\?token=\S+/)?.[0]
-  if (!link) throw new Error(`No verification email to ${email}`)
+const verificationLinkTo = async (email: string): Promise<string> => {
+  const link = (await mailTo(email)).text.match(/\S+\/auth\/verify-email\?token=\S+/)?.[0]
+  if (!link) throw new Error(`No verification link in the email to ${email}`)
   const { pathname, search } = new URL(link)
   return pathname + search
 }
+
+/**
+ * Gives background work (a verification email that shouldn't go out) the time to finish.
+ */
+const settle = () => Bun.sleep(200)
 
 /**
  * The error body the API answers with a code and its default message.
@@ -119,7 +140,7 @@ describe('Auth (e2e)', () => {
    */
   const registered = async (body: { email: string; password: string } & object = valid): Promise<AuthResponse> => {
     const { data: user } = (await register(body).expect(201)).body as ApiSuccess<User>
-    await open(verificationLinkTo(user.email)).expect(200)
+    await open(await verificationLinkTo(user.email)).expect(200)
     return ((await login({ email: user.email, password: body.password }).expect(200)).body as ApiSuccess<AuthResponse>).data
   }
 
@@ -145,6 +166,11 @@ describe('Auth (e2e)', () => {
     const rows: { token_hash: string }[] = await db.query('select token_hash from user_tokens where used_at is null order by id')
     return rows.map((row) => row.token_hash)
   }
+
+  /**
+   * Pretends the last verification emails went out long ago, so the cooldown is over.
+   */
+  const cooldownOver = () => db.query("update users set verification_email_sent_at = now() - interval '1 hour'")
 
   /**
    * Deactivates an account, straight in the database.
@@ -182,9 +208,10 @@ describe('Auth (e2e)', () => {
 
     it('emails a verification link, and refuses to sign in until it is opened', async () => {
       await register(valid).expect(201)
+      expect(await mailTo(valid.email)).toMatchObject({ to: valid.email, subject: 'Verify your email address' })
+      expect((await mailTo(valid.email)).html).toContain((await verificationLinkTo(valid.email)).replaceAll('&', '&#38;'))
+      await settle()
       expect(mailbox.sent).toHaveLength(1)
-      expect(mailbox.sent[0]).toMatchObject({ to: valid.email, subject: 'Verify your email address' })
-      expect(mailbox.sent[0]!.html).toContain(verificationLinkTo(valid.email).replaceAll('&', '&#38;'))
 
       const res = await login({ email: valid.email, password: valid.password }).expect(403)
       expect(res.body).toEqual(errorOf('EMAIL_NOT_VERIFIED'))
@@ -192,8 +219,9 @@ describe('Auth (e2e)', () => {
 
     it('escapes the name in the HTML email', async () => {
       await register({ ...valid, firstName: '<b>Ada</b>' }).expect(201)
-      expect(mailbox.sent[0]!.html).toContain('&#60;b&#62;Ada&#60;/b&#62;')
-      expect(mailbox.sent[0]!.html).not.toContain('<b>Ada')
+      const { html } = await mailTo(valid.email)
+      expect(html).toContain('&#60;b&#62;Ada&#60;/b&#62;')
+      expect(html).not.toContain('<b>Ada')
     })
 
     it('stores the password as an argon2id hash, never in clear', async () => {
@@ -230,6 +258,11 @@ describe('Auth (e2e)', () => {
       const res = await register({ email: 'nope', password: 'short', firstName: ' ', lastName: 'Lovelace' }).expect(400)
       const paths = res.body.error.issues.map((i: { path: string }) => i.path).sort()
       expect(paths).toEqual(['email', 'firstName', 'password'])
+    })
+
+    it('answers the 6th account within a minute with TOO_MANY_REQUESTS', async () => {
+      for (let i = 0; i < 5; i++) await register({ ...valid, email: `ada${i}@example.com` }).expect(201)
+      expect((await register({ ...valid, email: 'ada5@example.com' }).expect(429)).body.error.code).toBe('TOO_MANY_REQUESTS')
     })
 
     it('refuses unknown fields, so nobody can set their own abilities', async () => {
@@ -311,6 +344,21 @@ describe('Auth (e2e)', () => {
       expect(res.body).toEqual(errorOf('EMAIL_NOT_VERIFIED'))
     })
 
+    it('emails a new verification link to an unverified account, only once its password is right', async () => {
+      await register(valid).expect(201)
+      await mailTo(valid.email)
+      mailbox.sent = []
+      await cooldownOver()
+
+      await login({ email: valid.email, password: 'not the password' }).expect(401)
+      await settle()
+      expect(mailbox.sent).toEqual([])
+
+      await login(credentials).expect(403)
+      await open(await verificationLinkTo(valid.email)).expect(200)
+      await login(credentials).expect(200)
+    })
+
     it('refuses an invalid body', async () => {
       const res = await login({ email: 'nope', password: '' }).expect(400)
       expect(res.body.error.issues.map((i: { path: string }) => i.path).sort()).toEqual(['email', 'password'])
@@ -355,12 +403,14 @@ describe('Auth (e2e)', () => {
       await refresh(otherDevice.refreshToken).expect(401)
     })
 
-    it('refuses an access token, a forged token and garbage', async () => {
+    it('refuses an access token, a forged token, another algorithm and garbage', async () => {
       const { user, accessToken } = await registered()
       const forged = new JwtService({ secret: 'x'.repeat(32) }).sign({ sub: String(user.id), purpose: 'refresh' })
+      const otherAlgorithm = new JwtService({ secret: app.get(ConfigService).get('AUTH_JWT_REFRESH_SECRET') }).sign({ sub: String(user.id), purpose: 'refresh' }, { algorithm: 'HS512' })
 
       await refresh(accessToken).expect(401)
       await refresh(forged).expect(401)
+      await refresh(otherAlgorithm).expect(401)
       await refresh('not-a-token').expect(401)
     })
 
@@ -404,9 +454,10 @@ describe('Auth (e2e)', () => {
 
     it('verifies the address, answers with a page, and lets the user sign in', async () => {
       await register(valid).expect(201)
-      const res = await open(verificationLinkTo(valid.email)).expect(200)
+      const res = await open(await verificationLinkTo(valid.email)).expect(200)
 
       expect(res.headers['content-type']).toContain('text/html')
+      expect(res.headers['cache-control']).toBe('no-store')
       expect(res.text).toContain('Email verified')
       expect(await verifiedAt()).toBeInstanceOf(Date)
       await login({ email: valid.email, password: valid.password }).expect(200)
@@ -414,7 +465,7 @@ describe('Auth (e2e)', () => {
 
     it('accepts the link again, and keeps the first date', async () => {
       await register(valid).expect(201)
-      const link = verificationLinkTo(valid.email)
+      const link = await verificationLinkTo(valid.email)
       await open(link).expect(200)
       const first = await verifiedAt()
 
@@ -422,7 +473,7 @@ describe('Auth (e2e)', () => {
       expect(await verifiedAt()).toEqual(first)
     })
 
-    it('refuses an expired link, a forged one, an access token, garbage and no token, with a page', async () => {
+    it('refuses an expired link, a forged one, an access token, another algorithm, garbage and no token, with a page', async () => {
       const { data: user } = (await register(valid).expect(201)).body as ApiSuccess<User>
       const payload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
       const jwt = app.get(JwtService)
@@ -430,6 +481,7 @@ describe('Auth (e2e)', () => {
         jwt.sign(payload, { expiresIn: -10 }),
         new JwtService({ secret: 'x'.repeat(32) }).sign(payload),
         jwt.sign({ sub: String(user.id), role: 'client', abilities: [], purpose: 'access' }),
+        new JwtService({ secret: app.get(ConfigService).get('AUTH_JWT_SECRET') }).sign(payload, { algorithm: 'HS512' }),
         'not-a-token',
       ]
 
@@ -445,7 +497,7 @@ describe('Auth (e2e)', () => {
       await register(valid).expect(201)
       await db.query("update users set email = 'grace@example.com'")
 
-      await open(verificationLinkTo(valid.email)).expect(400)
+      await open(await verificationLinkTo(valid.email)).expect(400)
       expect(await verifiedAt()).toBeNull()
     })
   })
@@ -453,30 +505,54 @@ describe('Auth (e2e)', () => {
   describe('POST /auth/resend-verification', () => {
     it('emails a new link to an unverified account, and the link works', async () => {
       await register(valid).expect(201)
+      await mailTo(valid.email)
       mailbox.sent = []
+      await cooldownOver()
 
       const res = await resend('  ADA@example.com ').expect(200)
       expect(res.body).toEqual({ success: true, data: null })
+      await open(await verificationLinkTo(valid.email)).expect(200)
       expect(mailbox.sent.map((mail) => mail.to)).toEqual([valid.email])
-      await open(verificationLinkTo(valid.email)).expect(200)
+    })
+
+    it('sends at most one email per cooldown to an address, answering as usual', async () => {
+      await register(valid).expect(201)
+      await mailTo(valid.email)
+      mailbox.sent = []
+
+      await resend(valid.email).expect(200)
+      await resend(valid.email).expect(200)
+      await settle()
+      expect(mailbox.sent).toEqual([])
+
+      await cooldownOver()
+      await Promise.all([resend(valid.email).expect(200), resend(valid.email).expect(200)])
+      await mailTo(valid.email)
+      await settle()
+      expect(mailbox.sent).toHaveLength(1)
     })
 
     it('answers the same, and sends nothing, for a verified or unknown address', async () => {
       await registered()
       mailbox.sent = []
+      await cooldownOver()
 
       const verified = await resend(valid.email).expect(200)
       const unknown = await resend('nobody@example.com').expect(200)
       expect(verified.body).toEqual(unknown.body)
+      await settle()
       expect(mailbox.sent).toEqual([])
     })
 
     it('sends nothing to a deactivated account', async () => {
       const { data: user } = (await register(valid).expect(201)).body as ApiSuccess<User>
+      await mailTo(valid.email)
       await deactivate(user.id)
       mailbox.sent = []
+      await cooldownOver()
 
       await resend(valid.email).expect(200)
+      await settle()
       expect(mailbox.sent).toEqual([])
     })
 

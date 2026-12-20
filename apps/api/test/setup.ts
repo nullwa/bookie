@@ -3,6 +3,7 @@
  * - Points DATABASE_URL at `<dev database>_test` (e.g. bookie → bookie_test).
  * - Creates that database if it doesn't exist.
  * - Syncs its tables with the entities, so the schema always matches the code.
+ * - Empties `MAIL_HOST`, so tests never send real emails: they're written to the (silenced) log.
  */
 import 'reflect-metadata'
 
@@ -37,5 +38,6 @@ const dataSource = await new DataSource(
 ).initialize()
 await dataSource.destroy()
 
-// The one write: the app built by each test (ConfigModule) then reads the test database's URL.
+// The writes: the app built by each test (ConfigModule) then reads the test database's URL, and no SMTP server.
 process.env.DATABASE_URL = testUrl.toString()
+process.env.MAIL_HOST = ''

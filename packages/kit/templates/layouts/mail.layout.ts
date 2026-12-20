@@ -2,14 +2,15 @@ import { html } from '../html.template.ts'
 import type { SafeHtml } from '../html.template.ts'
 
 /**
- * The frame of every email: a narrow column, Bookie's name at the bottom.
+ * The frame of every email: a narrow column, Bookie's name and the support address at the bottom.
  * Styles are inline, since many mail clients drop `<style>` tags.
  *
  * @param title The email's subject, as the document title.
  * @param content The body of the email.
+ * @param supportEmail Where users can write for help; nothing is shown without it.
  * @returns A whole HTML document.
  */
-export function mailLayout(title: string, content: SafeHtml): string {
+export function mailLayout(title: string, content: SafeHtml, supportEmail?: string): string {
   return html`<!DOCTYPE html>
     <html lang="en">
       <head>
@@ -19,7 +20,7 @@ export function mailLayout(title: string, content: SafeHtml): string {
       </head>
       <body style="margin:0;padding:24px;background:#f9fafb;font-family:system-ui,sans-serif;color:#111827">
         <div style="max-width:32rem;margin:0 auto;padding:24px;border-radius:8px;background:#ffffff">${content}</div>
-        <p style="max-width:32rem;margin:16px auto 0;font-size:12px;color:#9ca3af;text-align:center">Bookie</p>
+        <p style="max-width:32rem;margin:16px auto 0;font-size:12px;color:#9ca3af;text-align:center">Bookie${supportEmail && html` · Questions? Write to <a href="mailto:${supportEmail}" style="color:#6b7280">${supportEmail}</a>`}</p>
       </body>
     </html> `.value
 }
@@ -33,4 +34,14 @@ export function mailLayout(title: string, content: SafeHtml): string {
  */
 export function mailButton(label: string, href: string): SafeHtml {
   return html`<a href="${href}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#111827;color:#ffffff;text-decoration:none">${label}</a>`
+}
+
+/**
+ * The plain-text version of the support line at the bottom of every email.
+ *
+ * @param supportEmail Where users can write for help.
+ * @returns The line, or an empty list without an address, to spread into the text's lines.
+ */
+export function mailSupportLines(supportEmail?: string): string[] {
+  return supportEmail ? ['', `Questions? Write to ${supportEmail}`] : []
 }

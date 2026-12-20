@@ -11,7 +11,8 @@ export type UserRole = (typeof USER_ROLES)[number]
 export type Ability = (typeof ABILITIES)[number]
 
 /**
- * A user as the API returns it: every column but the password, which the API never loads.
+ * A user as the API returns it: every column but the password (which the API never loads) and
+ * internal bookkeeping.
  * Dates are ISO 8601 strings.
  *
  * @example

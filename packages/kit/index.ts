@@ -33,6 +33,12 @@ export * from './validation/dtos/user.dto.ts'
 
 /** #endregion */
 
+/** #region Utils */
+
+export * from './utils/format-duration.util.ts'
+
+/** #endregion */
+
 /** #region Templates */
 
 export * from './templates/html.template.ts'

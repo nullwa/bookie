@@ -8,8 +8,9 @@ import type { MailMessage } from '@bookie/kit'
 import type { Env } from '@/config/env.config'
 
 /**
- * Sends the API's emails over SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`).
- * Without `SMTP_HOST`, which only happens outside production, each email is written to the log
+ * Sends the API's emails over SMTP (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`), from
+ * `MAIL_FROM_NAME <MAIL_FROM_EMAIL>`.
+ * Without `MAIL_HOST`, which only happens outside production, each email is written to the log
  * instead: in development, the links in it are copied from there.
  */
 @Injectable()
@@ -22,21 +23,21 @@ export class MailService {
   private readonly _transporter: Transporter | undefined
 
   /**
-   * The sender of every email (`MAIL_FROM`).
+   * The sender of every email.
    */
-  private readonly _from: string
+  private readonly _from: { name: string; address: string }
 
   constructor(configService: ConfigService<Env, true>) {
-    const host = configService.get('SMTP_HOST', { infer: true })
-    const user = configService.get('SMTP_USER', { infer: true })
-    this._from = configService.get('MAIL_FROM', { infer: true })
-    this._transporter =
-      host ?
-        createTransport({
+    const host = configService.get('MAIL_HOST', { infer: true })
+    const port = configService.get('MAIL_PORT', { infer: true })
+    const user = configService.get('MAIL_USER', { infer: true })
+    this._from = { name: configService.get('MAIL_FROM_NAME', { infer: true }), address: configService.get('MAIL_FROM_EMAIL', { infer: true }) }
+    this._transporter = host
+      ? createTransport({
           host,
-          port: configService.get('SMTP_PORT', { infer: true }),
-          secure: configService.get('SMTP_SECURE', { infer: true }),
-          auth: user ? { user, pass: configService.get('SMTP_PASSWORD', { infer: true }) } : undefined,
+          port,
+          secure: port === 465,
+          auth: user ? { user, pass: configService.get('MAIL_PASS', { infer: true }) } : undefined,
         })
       : undefined
   }

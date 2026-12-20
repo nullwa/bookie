@@ -1,31 +1,36 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Res } from '@nestjs/common'
-import { ApiOperation, ApiProduces, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger'
-import { Throttle } from '@nestjs/throttler'
-
+import { ConfigService } from '@nestjs/config'
+import { ApiTags } from '@nestjs/swagger'
 import type { Response } from 'express'
 
 import { LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
 import type { AuthResponse, AuthUser, User } from '@bookie/kit'
 
-import { ApiDoc } from '@/common/decorators/api-doc.decorator'
+import { ApiDoc, ApiPage } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
+import { StrictThrottle } from '@/common/decorators/strict-throttle.decorator'
+import type { Env } from '@/config/env.config'
 import { AuthService } from '@/modules/auth/auth.service'
 
 /**
  * Routes under `/auth`, all public but `logout-all` and `me`.
- * Each route's `@ApiDoc` (Swagger's own decorators for the HTML page) is what the docs show; the work is
- * done by {@link AuthService}.
+ * Each route's `@ApiDoc` (`@ApiPage` for the HTML page) is what the docs show; the work is done by
+ * {@link AuthService}.
  */
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly _authService: AuthService) {}
+  constructor(
+    private readonly _authService: AuthService,
+    private readonly _configService: ConfigService<Env, true>
+  ) {}
 
   /** #region Sign in */
 
   /**
    * `POST /auth/register`: creates an account and emails it a verification link ({@link AuthService#register}).
+   * Limited to 5 accounts a minute per IP address.
    *
    * @param dto The new account.
    * @returns The new user.
@@ -33,12 +38,13 @@ export class AuthController {
   @ApiDoc({
     summary: 'Register',
     description:
-      "Creates an account, as a client (the default) or a business owner, and emails it a link that verifies the address: returns the new user, without tokens. Signing in works once the address is verified. Managers, staff and admins can't register themselves. In development, without SMTP_HOST, the email is written to the API's log.",
+      "Creates an account, as a client (the default) or a business owner, and emails it a link that verifies the address: returns the new user, without tokens. Signing in works once the address is verified. Managers, staff and admins can't register themselves. In development without MAIL_HOST, the email is written to the API's log. Limited to 5 accounts a minute per IP address.",
     status: HttpStatus.CREATED,
     response: userSchema,
     errors: ['EMAIL_ALREADY_USED'],
   })
   @Public()
+  @StrictThrottle()
   @Post('register')
   register(@Body() dto: RegisterDto): Promise<User> {
     return this._authService.register(dto)
@@ -54,12 +60,12 @@ export class AuthController {
   @ApiDoc({
     summary: 'Sign in',
     description:
-      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. An account whose email address isn't verified yet gets EMAIL_NOT_VERIFIED. Limited to 5 attempts a minute per IP address.",
+      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. An account whose email address isn't verified yet gets EMAIL_NOT_VERIFIED, and a new verification link (at most one a minute). Limited to 5 attempts a minute per IP address.",
     response: authResponseSchema,
     errors: ['INVALID_CREDENTIALS', 'ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'],
   })
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @StrictThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('login')
   login(@Body() dto: LoginDto): Promise<AuthResponse> {
@@ -92,28 +98,27 @@ export class AuthController {
   /**
    * `GET /auth/verify-email`: the link in the verification email ({@link AuthService#verifyEmail}).
    * Opened in a browser, so it answers with an HTML page, not JSON: `200` when verified, `400` for a
-   * link that isn't valid.
+   * link that isn't valid. Never cached, since its address holds the token.
    *
    * @param token The token from the link.
    * @param response The Express response, to send the page.
    */
-  @ApiOperation({
+  @ApiPage({
     summary: 'Verify an email address',
     description:
-      'The link in the email sent at registration. Opened in a browser: verifies the address and answers with an HTML page that says whether it worked. Opening it again is fine. An expired link gets a page that asks to sign in for a new one.',
+      'The link in the verification email. Opened in a browser: verifies the address and answers with an HTML page that says whether it worked. Opening it again is fine. An expired link gets a page that asks to sign in, which sends a new one.',
+    query: { token: 'The token from the link in the email.' },
+    pages: { [HttpStatus.OK]: 'Verified: a page that says so.', [HttpStatus.BAD_REQUEST]: "The link isn't valid or has expired: a page that says so." },
   })
-  @ApiQuery({ name: 'token', description: 'The token from the link in the email.' })
-  @ApiProduces('text/html')
-  @ApiResponse({ status: HttpStatus.OK, description: 'Verified: a page that says so.' })
-  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: "The link isn't valid or has expired: a page that says so." })
   @Public()
   @Get('verify-email')
   async verifyEmail(@Query('token') token: unknown, @Res() response: Response): Promise<void> {
     const verified = typeof token === 'string' && (await this._authService.verifyEmail(token))
     response
       .status(verified ? HttpStatus.OK : HttpStatus.BAD_REQUEST)
+      .set('Cache-Control', 'no-store')
       .type('html')
-      .send(emailVerificationPage(verified))
+      .send(emailVerificationPage(verified, this._configService.get('MAIL_FRONTEND_URL', { infer: true })))
   }
 
   /**
@@ -125,10 +130,10 @@ export class AuthController {
   @ApiDoc({
     summary: 'Resend the verification email',
     description:
-      "Emails a new verification link to an account whose address isn't verified yet, e.g. after EMAIL_NOT_VERIFIED at sign-in or once the link has expired. Answers the same for any address, so it doesn't reveal which ones have an account. Limited to 5 requests a minute per IP address.",
+      "Emails a new verification link to an account whose address isn't verified yet, e.g. after EMAIL_NOT_VERIFIED at sign-in or once the link has expired. Answers the same for any address, so it doesn't reveal which ones have an account. An address gets at most one email a minute (AUTH_EMAIL_VERIFICATION_COOLDOWN): requests in between send nothing. Limited to 5 requests a minute per IP address.",
   })
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @StrictThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('resend-verification')
   resendVerification(@Body() dto: ResendVerificationDto): Promise<void> {

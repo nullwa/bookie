@@ -39,10 +39,14 @@ export const envSchema = z
      */
     API_CORS: z.url().default('http://localhost:3000'),
     /**
-     * The address the API is reached at from outside, without a trailing slash.
-     * Links in emails point to it (e.g. `<API_URL>/auth/verify-email?token=…`).
+     * The address the API is reached at from outside.
+     * Links in emails point to it (e.g. `<API_URL>/auth/verify-email?token=…`). `http://localhost:<API_PORT>`
+     * unless set; a trailing slash is dropped.
      */
-    API_URL: z.url().default('http://localhost:4000'),
+    API_URL: z
+      .url()
+      .transform((url) => url.replace(/\/+$/, ''))
+      .optional(),
     /**
      * How many proxies (load balancer, nginx...) sit in front of the API.
      * They pass the client's IP in `X-Forwarded-For`; the API reads it from there, so rate limits count
@@ -87,45 +91,68 @@ export const envSchema = z
      */
     AUTH_EMAIL_VERIFICATION_TTL: duration('24h'),
     /**
-     * The SMTP server that sends the emails, e.g. `smtp-relay.brevo.com`.
+     * The least time between two verification emails to the same address, in seconds once read.
+     * Requests in between are answered as usual but send nothing, so nobody can flood an inbox.
+     */
+    AUTH_EMAIL_VERIFICATION_COOLDOWN: duration('1m'),
+    /**
+     * The SMTP server that sends the emails, e.g. `sandbox.smtp.mailtrap.io`.
      * Empty outside production: the emails are then written to the log instead of sent. Required in
      * production.
      */
-    SMTP_HOST: z.string().default(''),
+    MAIL_HOST: z.string().default(''),
     /**
-     * The SMTP server's port: `587` (STARTTLS) unless set, `465` with `SMTP_SECURE=true`.
+     * The SMTP server's port, e.g. `587` or `2525`.
+     * Port `465` is encrypted from the start; any other is upgraded with STARTTLS.
      */
-    SMTP_PORT: z.coerce.number().int().positive().default(587),
-    /**
-     * Whether the connection is encrypted from the start (port 465).
-     * `false` upgrades it with STARTTLS instead (port 587).
-     */
-    SMTP_SECURE: z.stringbool().default(false),
+    MAIL_PORT: z.coerce.number().int().positive().default(587),
     /**
      * The SMTP account's user name; empty for a server without authentication.
      */
-    SMTP_USER: z.string().default(''),
+    MAIL_USER: z.string().default(''),
     /**
      * The SMTP account's password.
      */
-    SMTP_PASSWORD: z.string().default(''),
+    MAIL_PASS: z.string().default(''),
     /**
-     * Who the emails come from, e.g. `Bookie <no-reply@bookie.tn>`.
+     * The sender's name, as mail clients show it, e.g. `Bookie App`.
      */
-    MAIL_FROM: z.string().min(1).default('Bookie <no-reply@bookie.test>'),
+    MAIL_FROM_NAME: z.string().min(1).default('Bookie'),
+    /**
+     * The sender's address, e.g. `no-reply@bookie.tn`.
+     */
+    MAIL_FROM_EMAIL: z.email().default('no-reply@bookie.test'),
+    /**
+     * The web app's address.
+     * Emails and the pages they open link back to it. A trailing slash is dropped.
+     */
+    MAIL_FRONTEND_URL: z
+      .url()
+      .transform((url) => url.replace(/\/+$/, ''))
+      .default('http://localhost:3000'),
+    /**
+     * Where users can write for help, shown at the bottom of every email; empty to show nothing.
+     */
+    MAIL_SUPPORT_EMAIL: z.union([z.email(), z.literal('')]).default(''),
+    /**
+     * How long a password reset link works, in seconds once read (e.g. `1h`).
+     * For the password reset flow, not built yet.
+     */
+    MAIL_RESET_PASSWORD_VALIDITY: duration('1h'),
   })
   .refine((env) => !(env.APP_ENV === 'production' && env.DATABASE_SYNC), {
     path: ['DATABASE_SYNC'],
     error: 'must be false in production: syncing can drop columns and their data',
   })
-  .refine((env) => !(env.APP_ENV === 'production' && !env.SMTP_HOST), {
-    path: ['SMTP_HOST'],
+  .refine((env) => !(env.APP_ENV === 'production' && !env.MAIL_HOST), {
+    path: ['MAIL_HOST'],
     error: 'is required in production: without it, emails are only written to the log',
   })
   .refine((env) => env.AUTH_JWT_REFRESH_SECRET !== env.AUTH_JWT_SECRET, {
     path: ['AUTH_JWT_REFRESH_SECRET'],
     error: 'must differ from AUTH_JWT_SECRET',
   })
+  .transform((env) => ({ ...env, API_URL: env.API_URL ?? `http://localhost:${env.API_PORT}` }))
 
 /**
  * The validated environment, as `ConfigService<Env, true>` gives it.

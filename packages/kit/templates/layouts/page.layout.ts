@@ -24,3 +24,14 @@ export function pageLayout(title: string, content: SafeHtml): string {
       </body>
     </html> `.value
 }
+
+/**
+ * A button-styled link for a page's main action.
+ *
+ * @param label The button's text.
+ * @param href Where it leads.
+ * @returns The link's markup.
+ */
+export function pageButton(label: string, href: string): SafeHtml {
+  return html`<a href="${href}" style="display:inline-block;margin-top:0.5rem;padding:10px 18px;border-radius:6px;background:#111827;color:#ffffff;text-decoration:none">${label}</a>`
+}

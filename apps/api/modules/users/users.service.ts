@@ -95,6 +95,27 @@ export class UsersService {
     return Boolean(affected) || this._userRepository.existsBy({ id, email })
   }
 
+  /**
+   * Claims the right to send a user a verification email now, at most once per cooldown.
+   * Atomic: of two requests racing for the same user, only one gets `true`. Records the time of the
+   * claim, which starts the next cooldown.
+   *
+   * @param id The user's id.
+   * @param cooldown The least time between two emails, in seconds.
+   * @returns `true` if the email may be sent; `false` if the address is already verified, or the last
+   * email is more recent than the cooldown.
+   */
+  async claimVerificationEmail(id: number, cooldown: number): Promise<boolean> {
+    const { affected } = await this._userRepository
+      .createQueryBuilder()
+      .update()
+      .set({ verificationEmailSentAt: new Date() })
+      .where('id = :id AND email_verified_at IS NULL', { id })
+      .andWhere('(verification_email_sent_at IS NULL OR verification_email_sent_at <= :since)', { since: new Date(Date.now() - cooldown * 1000) })
+      .execute()
+    return Boolean(affected)
+  }
+
   /** #endregion */
 
   /** #region Refresh tokens */

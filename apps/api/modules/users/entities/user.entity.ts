@@ -78,6 +78,14 @@ export class UserEntity extends BaseEntity {
   emailVerifiedAt: Date | null
 
   /**
+   * When the last verification email was sent, or `null` if none was.
+   * Spaces the emails out (`AUTH_EMAIL_VERIFICATION_COOLDOWN`). Internal: not part of the {@link User}
+   * the API sends.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  verificationEmailSentAt: Date | null
+
+  /**
    * Whether the account is enabled; `false` for a disabled one.
    */
   @Column({ type: 'boolean', default: true })
@@ -160,7 +168,7 @@ export class UserEntity extends BaseEntity {
   /**
    * The user as the API sends it.
    *
-   * @returns A {@link User}: every column but the password, dates as ISO 8601 strings.
+   * @returns A {@link User}: every column but the password and `verificationEmailSentAt`, dates as ISO 8601 strings.
    */
   to(): User {
     return {

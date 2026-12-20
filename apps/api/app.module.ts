@@ -30,7 +30,7 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     // Development tools (POST /dev/seed): never loaded in production.
     ConditionalModule.registerWhen(DevModule, (env) => env.APP_ENV !== 'production'),
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
-    // (login, refresh) with @Throttle(), skip one with @SkipThrottle(). Counters live in memory, so
+    // (login, emails) with @StrictThrottle(), skip one with @SkipThrottle(). Counters live in memory, so
     // they are per instance: move them to Redis if the API ever runs on several instances.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 100 }],

@@ -1,5 +1,5 @@
 import { HttpStatus, applyDecorators } from '@nestjs/common'
-import { ApiExtension, ApiOperation, ApiResponse } from '@nestjs/swagger'
+import { ApiExtension, ApiOperation, ApiProduces, ApiQuery, ApiResponse } from '@nestjs/swagger'
 import { z } from 'zod'
 
 import { apiSuccessSchema } from '@bookie/kit'
@@ -22,3 +22,22 @@ import type { ApiErrorCode } from '@bookie/kit'
  */
 export const ApiDoc = ({ summary, description, status = HttpStatus.OK, response = z.null(), errors = [] }: { summary: string; description?: string; status?: HttpStatus; response?: z.ZodType; errors?: ApiErrorCode[] }) =>
   applyDecorators(ApiOperation({ summary, description }), ApiResponse({ status, description: 'Success', schema: z.toJSONSchema(apiSuccessSchema(response), { target: 'openapi-3.0' }) as object }), ApiExtension('x-api-errors', errors))
+
+/**
+ * Documents a route that answers with an HTML page instead of JSON, e.g. a link opened from an email.
+ * No `ApiSuccess` body and no error codes: every answer is a page.
+ *
+ * @param options.summary Short title of the route.
+ * @param options.description What the route does, for people reading the docs.
+ * @param options.query Each query parameter, with its description.
+ * @param options.pages What the page says, per status.
+ * @example
+ * @ApiPage({ summary: 'Verify an email address', query: { token: 'The token from the email.' }, pages: { 200: 'Verified.' } })
+ */
+export const ApiPage = ({ summary, description, query = {}, pages }: { summary: string; description: string; query?: Record<string, string>; pages: Partial<Record<HttpStatus, string>> }) =>
+  applyDecorators(
+    ApiOperation({ summary, description }),
+    ApiProduces('text/html'),
+    ...Object.entries(query).map(([name, description]) => ApiQuery({ name, description })),
+    ...Object.entries(pages).map(([status, description]) => ApiResponse({ status: Number(status), description }))
+  )
