@@ -1,13 +1,18 @@
 import type { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
 
-/** One of {@link USER_ROLES}, e.g. `'client'`. */
+/**
+ * One of {@link USER_ROLES}, e.g. `'client'`.
+ */
 export type UserRole = (typeof USER_ROLES)[number]
 
-/** One of {@link ABILITIES}, e.g. `'staff:view'`. */
+/**
+ * One of {@link ABILITIES}, e.g. `'staff:view'`.
+ */
 export type Ability = (typeof ABILITIES)[number]
 
 /**
  * A user as the API returns it: every column but the password, which the API never loads.
+ *
  * Dates are ISO 8601 strings.
  *
  * @example

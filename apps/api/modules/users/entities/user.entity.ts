@@ -6,9 +6,10 @@ import type { Ability, User, UserRole } from '@bookie/kit'
 import { BaseEntity } from '@/database/entities/base.entity'
 
 /**
- * Accounts of every kind: admin, business members (owner, manager, staff) and clients.
- * Column types are always given: TypeORM can't read `string | null` from decorator metadata.
- * Never sent as is: the API answers with a `User` (see `to()` below).
+ * An account of any kind: the admin, business members (owner, manager, staff) and clients.
+ * - Column types are always given: TypeORM can't read `string | null` from decorator metadata.
+ * - Never sent as is: the API answers with a {@link User}, made by {@link UserEntity | to()}.
+ * - Emails and Google ids are unique (`users_email_unique`, `users_google_id_unique`).
  */
 @Entity('users')
 @Unique('users_email_unique', ['email'])
@@ -16,39 +17,76 @@ import { BaseEntity } from '@/database/entities/base.entity'
 export class UserEntity extends BaseEntity {
   /** #region Properties */
 
+  /**
+   * Sign-in email, unique.
+   * Stored trimmed and lowercased by validation.
+   */
   @Column({ type: 'varchar' })
   email: string
 
+  /**
+   * The argon2id hash of the password, or `null` for an account that signs in with Google only.
+   * Not loaded by default (`select: false`): add `addSelect('u.password')` to a query that needs it.
+   */
   @Column({ type: 'varchar', nullable: true, select: false })
   password: string | null
 
+  /**
+   * Given name.
+   */
   @Column({ type: 'varchar' })
   firstName: string
 
+  /**
+   * Family name.
+   */
   @Column({ type: 'varchar' })
   lastName: string
 
+  /**
+   * What kind of account this is, one of {@link USER_ROLES}.
+   * `client` unless set.
+   */
   @Column({ type: 'enum', enum: USER_ROLES, enumName: 'user_role', default: 'client' })
   role: UserRole
 
+  /**
+   * What the user may do, named `resource:action`.
+   * Filled from the role on insert ({@link assignAbilitiesByRole}), then changed one by one with
+   * {@link addAbility} and {@link removeAbility}: a role change doesn't update them.
+   */
   @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   abilities: Ability[]
 
+  /**
+   * URL of the profile picture, or `null` for none.
+   */
   @Column({ type: 'varchar', nullable: true })
   avatarUrl: string | null
 
+  /**
+   * The Google account's id (`sub`) once linked, or `null`.
+   * Unique: one Google account signs in to one user.
+   */
   @Column({ type: 'varchar', nullable: true })
   googleId: string | null
 
+  /**
+   * When the email was confirmed, or `null` while it isn't.
+   */
   @Column({ type: 'timestamptz', nullable: true })
   emailVerifiedAt: Date | null
 
+  /**
+   * Whether the account is enabled; `false` for a disabled one.
+   */
   @Column({ type: 'boolean', default: true })
   isActive: boolean
 
   /** #endregion */
 
   /** #region Hooks */
+
   /**
    * Hashes the password (argon2id) before every insert or update that carries one.
    * Set `password` only to a new password in clear: a user saved with the hash it was loaded with
@@ -60,15 +98,25 @@ export class UserEntity extends BaseEntity {
     if (this.password) this.password = await Bun.password.hash(this.password, { algorithm: 'argon2id' })
   }
 
-  /** Gives the user their role's abilities (ROLE_ABILITIES in @bookie/kit) when the account is created. */
+  /**
+   * Gives the user their role's abilities when the account is created.
+   * Replaces any `abilities` set before the insert with {@link ROLE_ABILITIES} of the role.
+   */
   @BeforeInsert()
   assignAbilitiesByRole(): void {
     this.abilities = [...ROLE_ABILITIES[this.role ?? 'client']]
   }
+
   /** #endregion */
 
   /** #region Abilities */
-  /** Adds an ability. Returns false if the user already had it. */
+
+  /**
+   * Adds an ability, in memory: save the user to keep it.
+   *
+   * @param ability The ability to give.
+   * @returns `true` if it was added; `false` if the user already had it.
+   */
   addAbility(ability: Ability): boolean {
     if (!this.abilities) this.abilities = []
     if (this.abilities.includes(ability)) return false
@@ -76,27 +124,44 @@ export class UserEntity extends BaseEntity {
     return true
   }
 
-  /** Removes an ability. Returns false if the user didn't have it. */
+  /**
+   * Removes an ability, in memory: save the user to keep it.
+   *
+   * @param ability The ability to take away.
+   * @returns `true` if it was removed; `false` if the user didn't have it.
+   */
   removeAbility(ability: Ability): boolean {
     if (!this.abilities?.includes(ability)) return false
     this.abilities = this.abilities.filter((a) => a !== ability)
     return true
   }
+
   /** #endregion */
 
   /** #region Password */
+
   /**
-   * Checks a password in clear against the stored hash. False if the user has no password.
-   * The password isn't loaded by default (`select: false`): select it explicitly before calling this.
+   * Checks a password in clear against the stored hash.
+   * The password isn't loaded by default (`select: false`): select it explicitly before calling this,
+   * or every check fails.
+   *
+   * @param password The password in clear.
+   * @returns `true` if it matches; `false` otherwise, or if the user has no password.
    */
   async comparePassword(password: string): Promise<boolean> {
     if (!this.password) return false
     return Bun.password.verify(password, this.password)
   }
+
   /** #endregion */
 
   /** #region Serialization */
-  /** The user as the API sends it (User in @bookie/kit): no password, dates as ISO 8601 strings. */
+
+  /**
+   * The user as the API sends it.
+   *
+   * @returns A {@link User}: every column but the password, dates as ISO 8601 strings.
+   */
   to(): User {
     return {
       id: this.id,
@@ -113,5 +178,6 @@ export class UserEntity extends BaseEntity {
       updatedAt: this.updatedAt.toISOString(),
     }
   }
+
   /** #endregion */
 }

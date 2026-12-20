@@ -9,13 +9,11 @@ import type { CreateUserDto, User } from '@bookie/kit'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
-/** How a token is stored: its SHA-256. Enough for a signed JWT, which can't be guessed. */
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-
-/** A hash checked against when the email is unknown, made once, the first time it's needed. */
-let timingHashPromise: Promise<string> | undefined
-const timingHash = () => (timingHashPromise ??= Bun.password.hash(crypto.randomUUID(), { algorithm: 'argon2id' }))
-
+/**
+ * Reads and writes accounts (`users`) and their refresh tokens (`user_tokens`).
+ * Every method returns plain {@link User} objects, never entities, so a password hash can't leak into
+ * a response. Refresh tokens go in and out in clear: only their {@link hashToken | hash} is stored.
+ */
 @Injectable()
 export class UsersService {
   constructor(
@@ -23,12 +21,17 @@ export class UsersService {
     @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>
   ) {}
 
+  /** #region Users */
+
   /**
-   * Creates an account. The entity hashes the password and gives the role's abilities before the insert.
-   * A taken email fails on the users_email_unique constraint: the exception filter answers it as
-   * EMAIL_ALREADY_USED (PG_CONSTRAINT_ERRORS in @bookie/kit).
+   * Creates an account.
+   * The entity hashes the password and gives the role's abilities before the insert
+   * (see {@link UserEntity.hashPassword} and {@link UserEntity.assignAbilitiesByRole}).
    *
-   * Returns the user reloaded from the database, so every column (defaults included) is filled.
+   * @param dto The new account, already validated by `createUserSchema`.
+   * @returns The saved user, with its id, defaults and timestamps.
+   * @throws QueryFailedError on the `users_email_unique` constraint when the email is taken; the
+   * exception filter answers it as `EMAIL_ALREADY_USED` (`PG_CONSTRAINT_ERRORS` in `@bookie/kit`).
    */
   async create(dto: CreateUserDto): Promise<User> {
     const user: UserEntity = await this._userRepository.save(this._userRepository.create(dto))
@@ -36,9 +39,14 @@ export class UsersService {
   }
 
   /**
-   * The user with this email, if the password matches theirs; null for an unknown email, a wrong
-   * password, or an account without a password (Google only). An unknown email still costs one
-   * hash check, so the answer takes as long either way and its timing doesn't reveal the account.
+   * Checks an email and password pair, for sign-in.
+   * An unknown email still costs one hash check ({@link timingHash}), so the answer takes as long
+   * either way and its timing doesn't reveal whether the account exists.
+   *
+   * @param email The email, already trimmed and lowercased by validation.
+   * @param password The password in clear.
+   * @returns The user if the password matches; `null` for an unknown email, a wrong password, or an
+   * account without a password (Google only).
    */
   async checkPassword(email: string, password: string): Promise<User | null> {
     const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.email = :email', { email }).getOne()
@@ -50,25 +58,45 @@ export class UsersService {
     return (await user.comparePassword(password)) ? user.to() : null
   }
 
-  /** The user with this id, or null if there is none. */
+  /**
+   * Finds a user by id, e.g. the `sub` of a token.
+   *
+   * @param id The user's id.
+   * @returns The user, or `null` if there is none.
+   */
   async findById(id: number): Promise<User | null> {
     const user = await this._userRepository.findOneBy({ id })
     return user?.to() ?? null
   }
 
-  /** Stores a refresh token of this user, as its hash, and clears their expired ones so the table doesn't grow forever. */
+  /** #endregion */
+
+  /** #region Refresh tokens */
+
+  /**
+   * Stores a refresh token given at sign-in or refresh.
+   * Also deletes the user's expired tokens, so the table doesn't grow forever.
+   *
+   * @param userId The user the token was given to.
+   * @param token The refresh token in clear; only its hash is stored.
+   * @param expiresAt When the token expires, the same as its `exp` claim.
+   */
   async addToken(userId: number, token: string, expiresAt: Date): Promise<void> {
     await this._userTokenRepository.delete({ userId, expiresAt: LessThan(new Date()) })
     await this._userTokenRepository.insert({ userId, tokenHash: hashToken(token), expiresAt })
   }
 
   /**
-   * Marks a stored refresh token as used. True the first time; false if it isn't stored (signed out,
-   * expired and cleared, or never given) or was already used. Only one of two requests racing with the
-   * same token gets true.
+   * Marks a stored refresh token as used, so it can be swapped once and only once.
+   * The update is atomic: of two requests racing with the same token, only one gets `true`.
    *
    * A token used a second time was most likely stolen: the thief or the user already swapped it.
-   * Every refresh token of its user is then deleted, so both must sign in again.
+   * Every refresh token of its user is then deleted ({@link revokeAllTokens}), so both must sign in
+   * again.
+   *
+   * @param token The refresh token in clear.
+   * @returns `true` the first time; `false` if the token isn't stored (signed out, expired and
+   * cleared, or never given) or was already used.
    */
   async consumeToken(token: string): Promise<boolean> {
     const tokenHash = hashToken(token)
@@ -81,16 +109,56 @@ export class UsersService {
   }
 
   /**
-   * Deletes every refresh token of this user: they're signed out of every device once their access
-   * tokens expire (AUTH_ACCESS_TTL). Returns how many tokens were deleted.
+   * Deletes every refresh token of a user (sign out everywhere, or a detected theft).
+   * Their devices are signed out once their access tokens expire (`AUTH_ACCESS_TTL`): access tokens
+   * aren't stored, so they can't be revoked earlier.
+   *
+   * @param userId The user to sign out.
+   * @returns How many tokens were deleted.
    */
   async revokeAllTokens(userId: number): Promise<number> {
     const { affected } = await this._userTokenRepository.delete({ userId })
     return affected ?? 0
   }
 
-  /** Deletes a stored refresh token (sign out). An unknown token is ignored. */
+  /**
+   * Deletes one stored refresh token (sign out on this device).
+   * An unknown token is ignored.
+   *
+   * @param token The refresh token in clear.
+   */
   async deleteToken(token: string): Promise<void> {
     await this._userTokenRepository.delete({ tokenHash: hashToken(token) })
   }
+
+  /** #endregion */
 }
+
+/** #region Helpers */
+
+/**
+ * How a refresh token is stored and looked up: its SHA-256, in hex.
+ * A fast hash is enough here, unlike for passwords: a signed JWT is long and random, so it can't be
+ * guessed from its hash.
+ *
+ * @param token The refresh token in clear.
+ * @returns The 64-character hex digest stored in `user_tokens.token_hash`.
+ */
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+
+/**
+ * Cache of {@link timingHash}.
+ * Created on first use, then shared by every call.
+ */
+let timingHashPromise: Promise<string> | undefined
+
+/**
+ * An argon2id hash of a random value, checked against when the email is unknown.
+ * It makes {@link UsersService.checkPassword} take as long as for a real account. Made once, the
+ * first time it's needed, so startup doesn't pay for it.
+ *
+ * @returns The hash, the same on every call.
+ */
+const timingHash = () => (timingHashPromise ??= Bun.password.hash(crypto.randomUUID(), { algorithm: 'argon2id' }))
+
+/** #endregion */
