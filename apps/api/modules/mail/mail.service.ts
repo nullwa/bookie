@@ -32,8 +32,9 @@ export class MailService {
     const port = configService.get('MAIL_PORT', { infer: true })
     const user = configService.get('MAIL_USER', { infer: true })
     this._from = { name: configService.get('MAIL_FROM_NAME', { infer: true }), address: configService.get('MAIL_FROM_EMAIL', { infer: true }) }
-    this._transporter = host
-      ? createTransport({
+    this._transporter =
+      host ?
+        createTransport({
           host,
           port,
           secure: port === 465,
