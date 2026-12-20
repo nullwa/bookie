@@ -105,13 +105,71 @@ export class UsersService {
    * @returns `true` if the email may be sent; `false` if the address is already verified, or the last
    * email is more recent than the cooldown.
    */
-  async claimVerificationEmail(id: number, cooldown: number): Promise<boolean> {
+  claimVerificationEmail(id: number, cooldown: number): Promise<boolean> {
+    return this._claimEmail(id, 'verification_email_sent_at', cooldown, 'email_verified_at IS NULL')
+  }
+
+  /**
+   * Claims the right to send a user a password reset email now, at most once per cooldown.
+   * Atomic, like {@link UsersService#claimVerificationEmail}.
+   *
+   * @param id The user's id.
+   * @param cooldown The least time between two emails, in seconds.
+   * @returns `true` if the email may be sent; `false` for a deactivated account, or if the last email is
+   * more recent than the cooldown.
+   */
+  claimPasswordResetEmail(id: number, cooldown: number): Promise<boolean> {
+    return this._claimEmail(id, 'password_reset_email_sent_at', cooldown, 'is_active')
+  }
+
+  /**
+   * The stamp of a user's current password, which a password reset token carries.
+   *
+   * @param id The user's id.
+   * @returns The stamp (see {@link passwordStamp}), or `null` if there is no such user.
+   */
+  async passwordStampOf(id: number): Promise<string | null> {
+    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+    return user ? passwordStamp(user.password) : null
+  }
+
+  /**
+   * Sets a new password with a reset token's stamp, which must match the current password's.
+   * Also marks the address verified: the reset link proved the user reads it. The entity hashes the
+   * new password ({@link UserEntity#hashPassword}), which changes the stamp, so the token works once.
+   *
+   * @param id The user's id.
+   * @param stamp The stamp the reset token carries.
+   * @param password The new password in clear.
+   * @returns The user, or `null` if there is none or the stamp doesn't match (the password has changed
+   * since the link was sent).
+   */
+  async resetPassword(id: number, stamp: string, password: string): Promise<User | null> {
+    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+    if (!user || passwordStamp(user.password) !== stamp) return null
+
+    user.password = password
+    user.emailVerifiedAt ??= new Date()
+    return (await this._userRepository.save(user)).to()
+  }
+
+  /**
+   * Records an email of some kind as sent now, unless the last one is more recent than the cooldown.
+   * One atomic update, so of two requests racing for the same user, only one wins.
+   *
+   * @param id The user's id.
+   * @param column The column that keeps when this kind of email was last sent.
+   * @param cooldown The least time between two emails, in seconds.
+   * @param condition SQL the user must also match, e.g. `email_verified_at IS NULL`.
+   * @returns `true` if the email may be sent.
+   */
+  private async _claimEmail(id: number, column: 'verification_email_sent_at' | 'password_reset_email_sent_at', cooldown: number, condition: string): Promise<boolean> {
     const { affected } = await this._userRepository
       .createQueryBuilder()
       .update()
-      .set({ verificationEmailSentAt: new Date() })
-      .where('id = :id AND email_verified_at IS NULL', { id })
-      .andWhere('(verification_email_sent_at IS NULL OR verification_email_sent_at <= :since)', { since: new Date(Date.now() - cooldown * 1000) })
+      .set({ [column === 'verification_email_sent_at' ? 'verificationEmailSentAt' : 'passwordResetEmailSentAt']: new Date() })
+      .where(`id = :id AND ${condition}`, { id })
+      .andWhere(`(${column} IS NULL OR ${column} <= :since)`, { since: new Date(Date.now() - cooldown * 1000) })
       .execute()
     return Boolean(affected)
   }
@@ -192,6 +250,20 @@ export class UsersService {
  * @returns The 64-character hex digest stored in `user_tokens.token_hash`.
  */
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+
+/**
+ * A short fingerprint of a password hash, carried by password reset tokens.
+ * It changes whenever the password does, so a reset token works once and older ones stop working.
+ * It reveals nothing usable: 16 hex characters of the SHA-256 of an argon2id hash.
+ *
+ * @param hash The stored password hash, or `null` for an account without a password.
+ * @returns The stamp.
+ */
+const passwordStamp = (hash: string | null) =>
+  createHash('sha256')
+    .update(hash ?? '')
+    .digest('hex')
+    .slice(0, 16)
 
 /**
  * Cache of {@link timingHash}.

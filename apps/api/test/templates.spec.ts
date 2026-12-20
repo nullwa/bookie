@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, verificationMail } from '@bookie/kit'
+import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, passwordResetMail, verificationMail } from '@bookie/kit'
 
 describe('Templates (@bookie/kit)', () => {
   describe('html', () => {
@@ -61,6 +61,17 @@ describe('Templates (@bookie/kit)', () => {
       const withoutSupport = verificationMail({ email: 'a@b.co', firstName: 'A' }, { link: 'http://x', validFor: 3_600, supportEmail: '' })
       expect(withoutSupport.text).not.toContain('Questions?')
       expect(withoutSupport.html).not.toContain('mailto:')
+    })
+  })
+
+  describe('passwordResetMail', () => {
+    it('writes to the user, with the link, its validity and the support address', () => {
+      const mail = passwordResetMail({ email: 'ada@example.com', firstName: 'Ada' }, { link: 'http://localhost:3000/reset-password?token=t', validFor: 3_600, supportEmail: 'support@bookie.tn' })
+      expect(mail).toMatchObject({ to: 'ada@example.com', subject: 'Reset your password' })
+      expect(mail.text).toContain('http://localhost:3000/reset-password?token=t')
+      expect(mail.text).toContain('works for 1 hour. The link works once.')
+      expect(mail.html).toContain('>Choose a new password</a>')
+      expect(mail.html).toContain('mailto:support@bookie.tn')
     })
   })
 

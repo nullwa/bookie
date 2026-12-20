@@ -20,6 +20,7 @@ export const API_ERRORS = {
   TOKEN_EXPIRED: { status: 401, message: 'Your sign-in has expired.' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
   ACCOUNT_DEACTIVATED: { status: 403, message: 'This account has been deactivated.' },
+  RESET_TOKEN_INVALID: { status: 400, message: 'This password reset link has expired or was already used. Ask for a new one.' },
   EMAIL_NOT_VERIFIED: { status: 403, message: 'Verify your email address before signing in: check your inbox for the link.' },
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },

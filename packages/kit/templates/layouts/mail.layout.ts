@@ -1,3 +1,6 @@
+import type { ActionMailContent, LinkMailOptions, MailMessage } from '../../types/mail.type.ts'
+import type { User } from '../../types/user.type.ts'
+import { formatDuration } from '../../utils/format-duration.util.ts'
 import { html } from '../html.template.ts'
 import type { SafeHtml } from '../html.template.ts'
 
@@ -44,4 +47,30 @@ export function mailButton(label: string, href: string): SafeHtml {
  */
 export function mailSupportLines(supportEmail?: string): string[] {
   return supportEmail ? ['', `Questions? Write to ${supportEmail}`] : []
+}
+
+/**
+ * An email whose point is one link, in plain text and HTML: a greeting, the intro, a button, how long
+ * the link works, and what to do if the user didn't ask for it.
+ *
+ * @param user Who to write to.
+ * @param content The wording: subject, intro, button text, and the line for those who didn't ask.
+ * @param options The link, how long it works (in seconds), and the support address.
+ * @returns The email.
+ */
+export function actionMail(user: Pick<User, 'email' | 'firstName'>, { subject, intro, action, ignore }: ActionMailContent, { link, validFor, supportEmail }: LinkMailOptions): MailMessage {
+  const footnote = `The link works for ${formatDuration(validFor)}. ${ignore}`
+  return {
+    to: user.email,
+    subject,
+    text: [`Hi ${user.firstName},`, '', intro, link, '', footnote, ...mailSupportLines(supportEmail)].join('\n'),
+    html: mailLayout(
+      subject,
+      html`<p>Hi ${user.firstName},</p>
+<p>${intro}</p>
+<p>${mailButton(action, link)}</p>
+<p style="color:#6b7280">${footnote}</p>`,
+      supportEmail
+    ),
+  }
 }

@@ -49,15 +49,16 @@ const mailbox = {
 }
 
 /**
- * The last email sent to an address, waiting for it: verification emails go out in the background.
+ * The last email sent to an address, waiting for it: emails go out in the background.
  *
  * @param email The address.
+ * @param subject Only an email with this subject, if given.
  * @returns The email.
  * @throws Error if none arrives within 2 seconds.
  */
-const mailTo = async (email: string): Promise<MailMessage> => {
+const mailTo = async (email: string, subject?: string): Promise<MailMessage> => {
   for (let waited = 0; waited < 2000; waited += 10) {
-    const mail = mailbox.sent.findLast((sent) => sent.to === email)
+    const mail = mailbox.sent.findLast((sent) => sent.to === email && (!subject || sent.subject === subject))
     if (mail) return mail
     await Bun.sleep(10)
   }
@@ -75,6 +76,19 @@ const verificationLinkTo = async (email: string): Promise<string> => {
   if (!link) throw new Error(`No verification link in the email to ${email}`)
   const { pathname, search } = new URL(link)
   return pathname + search
+}
+
+/**
+ * The token of the password reset link in the last reset email sent to an address, waiting for it.
+ *
+ * @param email The address.
+ * @returns The token, as the web app's form would send it.
+ */
+const resetTokenTo = async (email: string): Promise<string> => {
+  const link = (await mailTo(email, 'Reset your password')).text.match(/\S+\/reset-password\?token=\S+/)?.[0]
+  if (!link) throw new Error(`No reset link in the email to ${email}`)
+  expect(link).toStartWith('http://localhost:3000/reset-password?token=')
+  return new URL(link).searchParams.get('token')!
 }
 
 /**
@@ -126,6 +140,8 @@ describe('Auth (e2e)', () => {
   const refresh = (refreshToken: string) => post('/auth/refresh', { refreshToken })
   const logout = (refreshToken: string) => post('/auth/logout', { refreshToken })
   const resend = (email: string) => post('/auth/resend-verification', { email })
+  const forgot = (email: string) => post('/auth/forgot-password', { email })
+  const reset = (token: string, password: string) => post('/auth/reset-password', { token, password })
   const open = (path: string) => request(app.getHttpServer()).get(path)
   const me = (accessToken?: string) => {
     const req = request(app.getHttpServer()).get('/auth/me')
@@ -168,9 +184,9 @@ describe('Auth (e2e)', () => {
   }
 
   /**
-   * Pretends the last verification emails went out long ago, so the cooldown is over.
+   * Pretends the last emails went out long ago, so the cooldowns are over.
    */
-  const cooldownOver = () => db.query("update users set verification_email_sent_at = now() - interval '1 hour'")
+  const cooldownOver = () => db.query("update users set verification_email_sent_at = now() - interval '1 hour', password_reset_email_sent_at = now() - interval '1 hour'")
 
   /**
    * Deactivates an account, straight in the database.
@@ -564,6 +580,103 @@ describe('Auth (e2e)', () => {
     it('answers the 6th request within a minute with TOO_MANY_REQUESTS', async () => {
       for (let i = 0; i < 5; i++) await resend(valid.email).expect(200)
       expect((await resend(valid.email).expect(429)).body.error.code).toBe('TOO_MANY_REQUESTS')
+    })
+  })
+
+  describe('Password reset', () => {
+    const newPassword = 'a brand new passphrase'
+
+    it('emails a link to the web app, whose token sets a new password once', async () => {
+      await registered()
+      const res = await forgot('  ADA@example.com ').expect(200)
+      expect(res.body).toEqual({ success: true, data: null })
+      const token = await resetTokenTo(valid.email)
+
+      expect((await reset(token, newPassword).expect(200)).body).toEqual({ success: true, data: null })
+      await login({ email: valid.email, password: valid.password }).expect(401)
+      await login({ email: valid.email, password: newPassword }).expect(200)
+
+      expect((await reset(token, 'yet another passphrase').expect(400)).body).toEqual(errorOf('RESET_TOKEN_INVALID'))
+      await login({ email: valid.email, password: newPassword }).expect(200)
+    })
+
+    it('signs the user out of every device', async () => {
+      const { refreshToken } = await registered()
+      await forgot(valid.email).expect(200)
+      await reset(await resetTokenTo(valid.email), newPassword).expect(200)
+
+      await refresh(refreshToken).expect(401)
+      expect(await storedTokens()).toEqual([])
+    })
+
+    it('makes older links stop working once the password changes', async () => {
+      await registered()
+      await forgot(valid.email).expect(200)
+      const older = await resetTokenTo(valid.email)
+      mailbox.sent = []
+      await cooldownOver()
+      await forgot(valid.email).expect(200)
+
+      await reset(await resetTokenTo(valid.email), newPassword).expect(200)
+      await reset(older, 'yet another passphrase').expect(400)
+    })
+
+    it('verifies the address of an account that never did, so the real owner gets it back', async () => {
+      await register(valid).expect(201)
+      await forgot(valid.email).expect(200)
+      await reset(await resetTokenTo(valid.email), newPassword).expect(200)
+
+      expect(await savedUser()).toMatchObject({ email_verified_at: expect.any(Date) })
+      await login({ email: valid.email, password: newPassword }).expect(200)
+    })
+
+    it('answers the same, and sends nothing, for an unknown or deactivated address', async () => {
+      const { user } = await registered()
+      await deactivate(user.id)
+      mailbox.sent = []
+
+      const deactivated = await forgot(valid.email).expect(200)
+      const unknown = await forgot('nobody@example.com').expect(200)
+      expect(deactivated.body).toEqual(unknown.body)
+      await settle()
+      expect(mailbox.sent).toEqual([])
+    })
+
+    it('sends at most one email per cooldown to an address', async () => {
+      await registered()
+      mailbox.sent = []
+
+      await Promise.all([forgot(valid.email).expect(200), forgot(valid.email).expect(200)])
+      await forgot(valid.email).expect(200)
+      await resetTokenTo(valid.email)
+      await settle()
+      expect(mailbox.sent).toHaveLength(1)
+    })
+
+    it('refuses an expired token, a forged one, a verification token and garbage, and keeps the password', async () => {
+      const { user } = await registered()
+      const jwt = app.get(JwtService)
+      const payload = { sub: String(user.id), stamp: '0'.repeat(16), purpose: 'password-reset' }
+      await forgot(valid.email).expect(200)
+      const { sub, stamp, purpose } = jwt.decode<typeof payload>(await resetTokenTo(valid.email))
+      const real = { sub, stamp, purpose }
+
+      const tokens = [
+        jwt.sign(real, { expiresIn: -10 }),
+        new JwtService({ secret: 'x'.repeat(32) }).sign(real),
+        jwt.sign(payload),
+        jwt.sign({ sub: String(user.id), email: user.email, purpose: 'email-verification' }),
+        'not-a-token',
+      ]
+      for (const token of tokens) expect((await reset(token, newPassword).expect(400)).body).toEqual(errorOf('RESET_TOKEN_INVALID'))
+      await login({ email: valid.email, password: valid.password }).expect(200)
+    })
+
+    it('refuses a new password that breaks the rules', async () => {
+      await registered()
+      await forgot(valid.email).expect(200)
+      const res = await reset(await resetTokenTo(valid.email), 'short').expect(400)
+      expect(res.body.error.issues.map((i: { path: string }) => i.path)).toEqual(['password'])
     })
   })
 

@@ -3,9 +3,9 @@ import type { Ability, User, UserRole } from './user.type.ts'
 /**
  * What a token is for.
  * Only an access token opens routes; a refresh token only gets new tokens; an email verification
- * token only confirms an email address.
+ * token only confirms an email address; a password reset token only sets a new password, once.
  */
-export type TokenPurpose = 'access' | 'refresh' | 'email-verification'
+export type TokenPurpose = 'access' | 'refresh' | 'email-verification' | 'password-reset'
 
 /**
  * What an access token carries (its JWT payload).
@@ -42,6 +42,18 @@ export interface EmailVerificationTokenPayload {
   sub: string
   email: string
   purpose: 'email-verification'
+}
+
+/**
+ * What the token in a password reset link carries: who it's for, and a stamp of their password.
+ * The stamp changes with the password, so the token works once, and older links stop working too.
+ *
+ * @example { sub: '1', stamp: '3f2a9c0d1e4b5a67', purpose: 'password-reset' }
+ */
+export interface PasswordResetTokenPayload {
+  sub: string
+  stamp: string
+  purpose: 'password-reset'
 }
 
 /**

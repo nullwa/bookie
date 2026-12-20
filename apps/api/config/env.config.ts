@@ -91,10 +91,11 @@ export const envSchema = z
      */
     AUTH_EMAIL_VERIFICATION_TTL: duration('24h'),
     /**
-     * The least time between two verification emails to the same address, in seconds once read.
+     * The least time between two emails of the same kind (verification, password reset) to the same
+     * address, in seconds once read.
      * Requests in between are answered as usual but send nothing, so nobody can flood an inbox.
      */
-    AUTH_EMAIL_VERIFICATION_COOLDOWN: duration('1m'),
+    AUTH_EMAIL_COOLDOWN: duration('1m'),
     /**
      * The SMTP server that sends the emails, e.g. `sandbox.smtp.mailtrap.io`.
      * Empty outside production: the emails are then written to the log instead of sent. Required in
@@ -136,7 +137,7 @@ export const envSchema = z
     MAIL_SUPPORT_EMAIL: z.union([z.email(), z.literal('')]).default(''),
     /**
      * How long a password reset link works, in seconds once read (e.g. `1h`).
-     * For the password reset flow, not built yet.
+     * Short: whoever reads the email can change the password.
      */
     MAIL_RESET_PASSWORD_VALIDITY: duration('1h'),
   })

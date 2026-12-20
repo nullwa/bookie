@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config'
 import { ApiTags } from '@nestjs/swagger'
 import type { Response } from 'express'
 
-import { LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
+import { ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
 import type { AuthResponse, AuthUser, User } from '@bookie/kit'
 
 import { ApiDoc, ApiPage } from '@/common/decorators/api-doc.decorator'
@@ -138,6 +138,49 @@ export class AuthController {
   @Post('resend-verification')
   resendVerification(@Body() dto: ResendVerificationDto): Promise<void> {
     return this._authService.resendVerification(dto)
+  }
+
+  /** #endregion */
+
+  /** #region Password reset */
+
+  /**
+   * `POST /auth/forgot-password`: emails a password reset link ({@link AuthService#forgotPassword}).
+   * Limited to 5 requests a minute per IP address.
+   *
+   * @param dto The email address.
+   */
+  @ApiDoc({
+    summary: 'Forgot password',
+    description:
+      "Emails a link to choose a new password. The link opens the web app (MAIL_FRONTEND_URL/reset-password?token=…), whose form sends the token to POST /auth/reset-password. Answers the same for any address, so it doesn't reveal which ones have an account. An address gets at most one email a minute (AUTH_EMAIL_COOLDOWN). Limited to 5 requests a minute per IP address.",
+  })
+  @Public()
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    return this._authService.forgotPassword(dto)
+  }
+
+  /**
+   * `POST /auth/reset-password`: sets a new password with the token of a reset link ({@link AuthService#resetPassword}).
+   * Limited to 5 requests a minute per IP address.
+   *
+   * @param dto The token and the new password.
+   */
+  @ApiDoc({
+    summary: 'Reset the password',
+    description:
+      'Sets a new password with the token from the reset link, then signs the user out of every device: they sign in again with the new password. The link works once, and marks the email address verified. Limited to 5 requests a minute per IP address.',
+    errors: ['RESET_TOKEN_INVALID'],
+  })
+  @Public()
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    return this._authService.resetPassword(dto)
   }
 
   /** #endregion */

@@ -48,6 +48,27 @@ export const resendVerificationSchema = z.strictObject({
 })
 
 /**
+ * Body of `POST /auth/forgot-password`.
+ * The address of the account whose password is forgotten, normalized like at registration.
+ *
+ * @example { email: 'ada@example.com' }
+ */
+export const forgotPasswordSchema = z.strictObject({
+  email: createUserSchema.shape.email,
+})
+
+/**
+ * Body of `POST /auth/reset-password`.
+ * The token from the reset link, and the new password, with the same rules as at registration.
+ *
+ * @example { token: 'eyJhbGciOi...', password: 'correct horse battery' }
+ */
+export const resetPasswordSchema = z.strictObject({
+  token: z.string().min(1).max(2048),
+  password: createUserSchema.shape.password,
+})
+
+/**
  * A pair of tokens ({@link AuthTokens}).
  */
 export const authTokensSchema = z.object({

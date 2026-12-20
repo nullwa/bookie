@@ -12,13 +12,27 @@ export interface MailMessage {
 }
 
 /**
- * What the verification email needs besides the user.
- * `validFor` is in seconds, as `AUTH_EMAIL_VERIFICATION_TTL` gives it.
+ * What an email with a link needs besides the user: the link, how long it works, the support address.
+ * `validFor` is in seconds, as the duration variables give it (e.g. `AUTH_EMAIL_VERIFICATION_TTL`).
  *
  * @example { link: 'http://localhost:4000/auth/verify-email?token=eyJhbGciOi...', validFor: 86400, supportEmail: 'support@bookie.tn' }
  */
-export interface VerificationMailOptions {
+export interface LinkMailOptions {
   link: string
   validFor: number
   supportEmail?: string
+}
+
+/**
+ * The wording of an email whose point is one link (verify an address, reset a password).
+ * `intro` leads to the button, `action` is the button's text, `ignore` says what to do if the user
+ * didn't ask for the email.
+ *
+ * @example { subject: 'Reset your password', intro: 'Choose a new password for your Bookie account:', action: 'Choose a new password', ignore: "If you didn't ask for it, ignore this email: your password stays the same." }
+ */
+export interface ActionMailContent {
+  subject: string
+  intro: string
+  action: string
+  ignore: string
 }

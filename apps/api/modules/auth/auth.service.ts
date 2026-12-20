@@ -4,8 +4,8 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
-import { verificationMail } from '@bookie/kit'
-import type { AccessTokenPayload, AuthResponse, AuthTokens, EmailVerificationTokenPayload, LoginDto, RefreshTokenPayload, RegisterDto, ResendVerificationDto, User } from '@bookie/kit'
+import { passwordResetMail, verificationMail } from '@bookie/kit'
+import type { AccessTokenPayload, AuthResponse, AuthTokens, EmailVerificationTokenPayload, ForgotPasswordDto, LoginDto, MailMessage, PasswordResetTokenPayload, RefreshTokenPayload, RegisterDto, ResendVerificationDto, ResetPasswordDto, User } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import type { Env } from '@/config/env.config'
@@ -13,7 +13,8 @@ import { MailService } from '@/modules/mail/mail.service'
 import { UsersService } from '@/modules/users/users.service'
 
 /**
- * Signs users in and out, verifies their email address, and gives and swaps their tokens.
+ * Signs users in and out, verifies their email address, resets forgotten passwords, and gives and
+ * swaps their tokens.
  * Accounts and stored refresh tokens are read and written through {@link UsersService}, and emails sent
  * through {@link MailService}; this service only decides who gets tokens and answers the failures with
  * an {@link ApiException}.
@@ -112,7 +113,7 @@ export class AuthService {
   /**
    * Emails a new verification link, for a user who lost theirs or let it expire.
    * Only to an active account whose address isn't verified yet, and at most once per
-   * `AUTH_EMAIL_VERIFICATION_COOLDOWN`. The answer is the same whatever the email, and everything after
+   * `AUTH_EMAIL_COOLDOWN`. The answer is the same whatever the email, and everything after
    * the lookup happens in the background, so neither the answer nor its timing reveals whether an
    * account exists.
    *
@@ -124,30 +125,77 @@ export class AuthService {
   }
 
   /**
-   * Sends a user the verification link, unless one was sent within `AUTH_EMAIL_VERIFICATION_COOLDOWN`.
+   * Sends a user the verification link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
    * The link carries a token signed with `AUTH_JWT_SECRET`, valid for `AUTH_EMAIL_VERIFICATION_TTL`,
-   * that only verifies this address ({@link EmailVerificationTokenPayload}).
-   *
-   * Meant to run in the background (`void`): it never throws. A failure is logged, and the user can ask
-   * for a new link once the cooldown is over.
+   * that only verifies this address ({@link EmailVerificationTokenPayload}). Runs in the background
+   * (see {@link AuthService#_sendSafely}).
    *
    * @param user The user to write to.
    */
-  private async _sendVerificationMail(user: User): Promise<void> {
-    try {
-      const cooldown = this._configService.get('AUTH_EMAIL_VERIFICATION_COOLDOWN', { infer: true })
-      if (!(await this._usersService.claimVerificationEmail(user.id, cooldown))) return
+  private _sendVerificationMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'verification', async () => {
+      if (!(await this._usersService.claimVerificationEmail(user.id, this._configService.get('AUTH_EMAIL_COOLDOWN', { infer: true })))) return
 
-      const ttl = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
+      const validFor = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
       const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
-      const token = this._jwtService.sign(payload, { expiresIn: ttl })
-      const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${token}`
-      const supportEmail = this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true })
+      const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
+      return verificationMail(user, { link, validFor, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
+    })
+  }
 
-      await this._mailService.send(verificationMail(user, { link, validFor: ttl, supportEmail }))
-    } catch (error) {
-      this._logger.error(`Couldn't send the verification email to user ${user.id}`, error instanceof Error ? error.stack : error)
-    }
+  /** #endregion */
+
+  /** #region Password reset */
+
+  /**
+   * Emails a password reset link, for a user who forgot their password.
+   * Only to an active account, and at most once per `AUTH_EMAIL_COOLDOWN`. The answer is the same
+   * whatever the email, and everything after the lookup happens in the background, so neither the
+   * answer nor its timing reveals whether an account exists.
+   *
+   * @param dto The email address, already validated by `forgotPasswordSchema`.
+   */
+  async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
+    const user = await this._usersService.findByEmail(dto.email)
+    if (user?.isActive) void this._sendPasswordResetMail(user)
+  }
+
+  /**
+   * Sets a new password with the token of a reset link, then signs the user out of every device.
+   * The token works once: setting the password changes the stamp it carries
+   * ({@link PasswordResetTokenPayload}). The address is marked verified too, since the link proved the
+   * user reads it.
+   *
+   * @param dto The token and the new password, already validated by `resetPasswordSchema`.
+   * @throws ApiException `RESET_TOKEN_INVALID` (400) for a token that is invalid, expired, not a reset
+   * token, or already used.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const payload = await this._jwtService.verifyAsync<PasswordResetTokenPayload>(dto.token).catch(() => null)
+    const user = payload?.purpose === 'password-reset' ? await this._usersService.resetPassword(Number(payload.sub), payload.stamp, dto.password) : null
+    if (!user) throw new ApiException('RESET_TOKEN_INVALID')
+    await this._usersService.revokeAllTokens(user.id)
+  }
+
+  /**
+   * Sends a user the password reset link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
+   * The link opens the web app (`MAIL_FRONTEND_URL/reset-password?token=…`), whose form sends the token
+   * and the new password to `POST /auth/reset-password`. The token is signed with `AUTH_JWT_SECRET` and
+   * valid for `MAIL_RESET_PASSWORD_VALIDITY`. Runs in the background (see {@link AuthService#_sendSafely}).
+   *
+   * @param user The user to write to.
+   */
+  private _sendPasswordResetMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'password reset', async () => {
+      if (!(await this._usersService.claimPasswordResetEmail(user.id, this._configService.get('AUTH_EMAIL_COOLDOWN', { infer: true })))) return
+      const stamp = await this._usersService.passwordStampOf(user.id)
+      if (stamp === null) return
+
+      const validFor = this._configService.get('MAIL_RESET_PASSWORD_VALIDITY', { infer: true })
+      const payload: PasswordResetTokenPayload = { sub: String(user.id), stamp, purpose: 'password-reset' }
+      const link = `${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/reset-password?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
+      return passwordResetMail(user, { link, validFor, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
+    })
   }
 
   /** #endregion */
@@ -234,6 +282,27 @@ export class AuthService {
     const { exp } = this._jwtService.decode<{ exp: number }>(refreshToken)
     await this._usersService.addToken(user.id, refreshToken, new Date(exp * 1000))
     return { accessToken, refreshToken }
+  }
+
+  /** #endregion */
+
+  /** #region Helpers */
+
+  /**
+   * Builds and sends an email in the background: meant to be called with `void`, so it never throws.
+   * A failure is logged; the user can ask again once the cooldown is over.
+   *
+   * @param user Who the email is for, to name them in the log.
+   * @param kind What the email is, for the log (e.g. `verification`).
+   * @param build Builds the email, or gives nothing when it shouldn't be sent (e.g. within the cooldown).
+   */
+  private async _sendSafely(user: User, kind: string, build: () => Promise<MailMessage | undefined>): Promise<void> {
+    try {
+      const mail = await build()
+      if (mail) await this._mailService.send(mail)
+    } catch (error) {
+      this._logger.error(`Couldn't send the ${kind} email to user ${user.id}`, error instanceof Error ? error.stack : error)
+    }
   }
 
   /** #endregion */

@@ -26,7 +26,7 @@ describe('Environment', () => {
   it('reads the durations as seconds', () => {
     const env = validateEnv({ ...required, AUTH_EMAIL_VERIFICATION_TTL: '30m' })
     expect(env.AUTH_EMAIL_VERIFICATION_TTL).toBe(1_800)
-    expect(env.AUTH_EMAIL_VERIFICATION_COOLDOWN).toBe(60)
+    expect(env.AUTH_EMAIL_COOLDOWN).toBe(60)
     expect(validateEnv({ ...required, MAIL_RESET_PASSWORD_VALIDITY: '2h' }).MAIL_RESET_PASSWORD_VALIDITY).toBe(7_200)
     expect(() => validateEnv({ ...required, MAIL_RESET_PASSWORD_VALIDITY: '1' })).toThrow(/MAIL_RESET_PASSWORD_VALIDITY/)
   })

@@ -125,7 +125,7 @@ export function setupDocs(app: INestApplication): void {
     .setTitle('Bookie API')
     .setDescription(DESCRIPTION.trim())
     .setVersion(version)
-    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in, refresh, sign out, and the signed-in user.')
+    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in, reset a forgotten password, refresh, sign out, and the signed-in user.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')
