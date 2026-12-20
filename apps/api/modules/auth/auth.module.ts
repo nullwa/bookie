@@ -7,17 +7,20 @@ import { AuthJwtStrategy } from '@/common/strategies/auth-jwt.strategy'
 import type { Env } from '@/config/env.config'
 import { AuthController } from '@/modules/auth/auth.controller'
 import { AuthService } from '@/modules/auth/auth.service'
+import { MailModule } from '@/modules/mail/mail.module'
 import { UsersModule } from '@/modules/users/users.module'
 
 /**
- * Sign-in, sign-out and the signed-in user's profile, under `/auth`.
+ * Registration, email verification, sign-in, sign-out and the signed-in user's profile, under `/auth`.
  * {@link JwtModule} signs the tokens: access tokens with its defaults (`AUTH_JWT_SECRET`,
- * `AUTH_ACCESS_TTL`), refresh tokens with their own secret and lifetime (see {@link AuthService}).
+ * `AUTH_ACCESS_TTL`), refresh tokens with their own secret and lifetime, email verification tokens with
+ * their own lifetime (see {@link AuthService}). Each token's `purpose` keeps it from passing for another.
  * {@link AuthJwtStrategy} reads the access token on every request that isn't public.
  */
 @Module({
   imports: [
     UsersModule,
+    MailModule,
     PassportModule,
     JwtModule.registerAsync({
       inject: [ConfigService],

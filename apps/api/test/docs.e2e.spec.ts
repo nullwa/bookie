@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import type { App } from 'supertest/types'
+import { DataSource } from 'typeorm'
 
 import * as kit from '@bookie/kit'
 
@@ -35,7 +36,7 @@ describe('API docs (e2e)', () => {
 
   it('lists every route', async () => {
     const { paths } = await openapi()
-    expect(Object.keys(paths).sort()).toEqual(['/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/dev/seed'])
+    expect(Object.keys(paths).sort()).toEqual(['/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/verify-email', '/dev/seed'])
   })
 
   it('describes the request bodies from their Zod schemas', async () => {
@@ -109,7 +110,7 @@ describe('API docs (e2e)', () => {
 
     const login = paths['/auth/login'].post
     expect(codes(login, 401)).toEqual(['INVALID_CREDENTIALS'])
-    expect(codes(login, 403)).toEqual(['ACCOUNT_DEACTIVATED'])
+    expect(codes(login, 403)).toEqual(['ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'])
     expect(codes(login, 400)).toEqual(['VALIDATION_FAILED'])
     expect(login.responses['401'].content['application/json'].examples.INVALID_CREDENTIALS.value).toEqual({
       success: false,
@@ -130,10 +131,15 @@ describe('API docs (e2e)', () => {
 
   it('answers with what the docs describe', async () => {
     const server = app.getHttpServer()
-    const register = await request(server).post('/auth/register').send({ email: `docs-${Date.now()}@example.com`, password: SEED_PASSWORD, firstName: 'Ada', lastName: 'Lovelace' }).expect(201)
-    expect(kit.apiSuccessSchema(kit.authResponseSchema).strict().safeParse(register.body).success).toBe(true)
+    const email = `docs-${Date.now()}@example.com`
+    const register = await request(server).post('/auth/register').send({ email, password: SEED_PASSWORD, firstName: 'Ada', lastName: 'Lovelace' }).expect(201)
+    expect(kit.apiSuccessSchema(kit.userSchema).strict().safeParse(register.body).success).toBe(true)
 
-    const me = await request(server).get('/auth/me').set('Authorization', `Bearer ${register.body.data.accessToken}`).expect(200)
+    await app.get(DataSource).query('update users set email_verified_at = now() where email = $1', [email])
+    const login = await request(server).post('/auth/login').send({ email, password: SEED_PASSWORD }).expect(200)
+    expect(kit.apiSuccessSchema(kit.authResponseSchema).strict().safeParse(login.body).success).toBe(true)
+
+    const me = await request(server).get('/auth/me').set('Authorization', `Bearer ${login.body.data.accessToken}`).expect(200)
     expect(kit.apiSuccessSchema(kit.userSchema).safeParse(me.body).success).toBe(true)
 
     const error = await request(server).post('/auth/login').send({ email: 'nope' }).expect(400)

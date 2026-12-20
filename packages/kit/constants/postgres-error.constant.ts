@@ -2,7 +2,7 @@ import type { ApiErrorCode } from '../types/api.type.ts'
 
 /**
  * The Postgres errors the API answers as a client error.
- * Each has its SQLSTATE code and the {@link API_ERRORS} code the client gets instead. The client never
+ * Each has its SQLSTATE code and the `API_ERRORS` code the client gets instead. The client never
  * sees the Postgres code, nor the table or constraint names: they stay in the API's logs. Any other
  * Postgres error (connection lost, syntax error in our SQL...) is a server fault: `INTERNAL_ERROR`.
  *
@@ -24,7 +24,7 @@ export const PG_ERRORS = {
 } as const satisfies Record<string, { code: string; apiError: ApiErrorCode }>
 
 /**
- * Constraints whose violation gets a more precise {@link API_ERRORS} code than {@link PG_ERRORS} gives.
+ * Constraints whose violation gets a more precise `API_ERRORS` code than {@link PG_ERRORS} gives.
  * Keyed by the constraint name in the database. Name the constraint in the entity
  * (`@Unique('users_email_unique', ['email'])`), then add it here.
  *

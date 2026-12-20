@@ -1,4 +1,4 @@
-import { loginSchema, refreshTokenSchema, registerSchema } from '../../schemas/auth.schema.ts'
+import { loginSchema, refreshTokenSchema, registerSchema, resendVerificationSchema } from '../../schemas/auth.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -19,3 +19,9 @@ export class LoginDto extends createZodDto(loginSchema) {}
  * Validated by {@link refreshTokenSchema}.
  */
 export class RefreshTokenDto extends createZodDto(refreshTokenSchema) {}
+
+/**
+ * Body of `POST /auth/resend-verification`.
+ * Validated by {@link resendVerificationSchema}.
+ */
+export class ResendVerificationDto extends createZodDto(resendVerificationSchema) {}

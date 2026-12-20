@@ -1,24 +1,30 @@
 import { randomUUID } from 'node:crypto'
 
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
-import type { AccessTokenPayload, AuthResponse, AuthTokens, LoginDto, RefreshTokenPayload, RegisterDto, User } from '@bookie/kit'
+import { verificationMail } from '@bookie/kit'
+import type { AccessTokenPayload, AuthResponse, AuthTokens, EmailVerificationTokenPayload, LoginDto, RefreshTokenPayload, RegisterDto, ResendVerificationDto, User } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import type { Env } from '@/config/env.config'
+import { MailService } from '@/modules/mail/mail.service'
 import { UsersService } from '@/modules/users/users.service'
 
 /**
- * Signs users in and out, and gives and swaps their tokens.
- * Accounts and stored refresh tokens are read and written through {@link UsersService}; this service
- * only decides who gets tokens and answers the failures with an {@link ApiException}.
+ * Signs users in and out, verifies their email address, and gives and swaps their tokens.
+ * Accounts and stored refresh tokens are read and written through {@link UsersService}, and emails sent
+ * through {@link MailService}; this service only decides who gets tokens and answers the failures with
+ * an {@link ApiException}.
  */
 @Injectable()
 export class AuthService {
+  private readonly _logger = new Logger(AuthService.name)
+
   constructor(
     private readonly _usersService: UsersService,
+    private readonly _mailService: MailService,
     private readonly _jwtService: JwtService,
     private readonly _configService: ConfigService<Env, true>
   ) {}
@@ -26,33 +32,37 @@ export class AuthService {
   /** #region Sign in */
 
   /**
-   * Creates a client or owner account, and signs it in.
+   * Creates a client or owner account, and emails it a verification link.
+   * No tokens yet: the user signs in once the address is verified.
    *
    * @param dto The new account, already validated by `registerSchema`.
-   * @returns A new pair of tokens and the user, without its password.
+   * @returns The new user, without its password.
    * @throws QueryFailedError when the email is taken; the exception filter answers it as
-   * `EMAIL_ALREADY_USED` (see {@link UsersService.create}).
+   * `EMAIL_ALREADY_USED` (see {@link UsersService#create}).
    */
-  async register(dto: RegisterDto): Promise<AuthResponse> {
+  async register(dto: RegisterDto): Promise<User> {
     const user = await this._usersService.create(dto)
-    const tokens = await this._generateTokens(user)
-    return { ...tokens, user }
+    this._sendVerificationMail(user)
+    return user
   }
 
   /**
    * Checks the email and password, then gives the user their tokens.
-   * An unknown email and a wrong password get the same answer. A deactivated account is only told so
-   * once the password is right, so the answer reveals nothing to someone who doesn't know it.
+   * An unknown email and a wrong password get the same answer. A deactivated account or an unverified
+   * address is only told so once the password is right, so the answer reveals nothing to someone who
+   * doesn't know it.
    *
    * @param dto The email and password, already validated by `loginSchema`.
    * @returns A new pair of tokens and the user.
    * @throws ApiException `INVALID_CREDENTIALS` (401) for an unknown email or a wrong password.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
    */
   async login(dto: LoginDto): Promise<AuthResponse> {
     const user = await this._usersService.checkPassword(dto.email, dto.password)
     if (!user) throw new ApiException('INVALID_CREDENTIALS')
     if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
+    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
     const tokens = await this._generateTokens(user)
     return { ...tokens, user }
   }
@@ -60,7 +70,7 @@ export class AuthService {
   /**
    * Swaps a refresh token for a new pair.
    * The refresh token works once: it's marked used here, and a second use signs the user out of every
-   * device, since a reused token means a stolen one (see {@link UsersService.consumeToken}). The user
+   * device, since a reused token means a stolen one (see {@link UsersService#consumeToken}). The user
    * is read again, so a role change applies now.
    *
    * @param refreshToken The refresh token sign-in or the last refresh gave.
@@ -68,6 +78,7 @@ export class AuthService {
    * @throws ApiException `UNAUTHORIZED` (401) for a token that is invalid, expired, not a refresh
    * token, already used or signed out, or whose user was deleted.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified.
    */
   async refresh(refreshToken: string): Promise<AuthResponse> {
     const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
@@ -76,8 +87,59 @@ export class AuthService {
     const user = await this._usersService.findById(Number(payload.sub))
     if (!user) throw new ApiException('UNAUTHORIZED')
     if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
+    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
     const tokens = await this._generateTokens(user)
     return { ...tokens, user }
+  }
+
+  /** #endregion */
+
+  /** #region Email verification */
+
+  /**
+   * Verifies an email address with the token of a verification link.
+   * The token must be valid, unexpired, meant for email verification, and for the address the account
+   * has now. Opening the link again is fine.
+   *
+   * @param token The token from the link.
+   * @returns `true` if the address is verified; `false` for a token that isn't valid (any reason).
+   */
+  async verifyEmail(token: string): Promise<boolean> {
+    const payload = await this._jwtService.verifyAsync<EmailVerificationTokenPayload>(token).catch(() => null)
+    if (payload?.purpose !== 'email-verification') return false
+    return this._usersService.verifyEmail(Number(payload.sub), payload.email)
+  }
+
+  /**
+   * Emails a new verification link, for a user who lost theirs or let it expire.
+   * Only to an active account whose address isn't verified yet. The answer is the same whatever the
+   * email, and the email is sent in the background, so neither the answer nor its timing reveals
+   * whether an account exists.
+   *
+   * @param dto The email address, already validated by `resendVerificationSchema`.
+   */
+  async resendVerification(dto: ResendVerificationDto): Promise<void> {
+    const user = await this._usersService.findByEmail(dto.email)
+    if (user?.isActive && !user.emailVerifiedAt) this._sendVerificationMail(user)
+  }
+
+  /**
+   * Sends a user the verification link, in the background.
+   * The link carries a token signed with `AUTH_JWT_SECRET`, valid for `AUTH_EMAIL_VERIFICATION_TTL`,
+   * that only verifies this address ({@link EmailVerificationTokenPayload}). A failure to send is logged,
+   * not thrown: the user can ask for a new link.
+   *
+   * @param user The user to write to.
+   */
+  private _sendVerificationMail(user: User): void {
+    const ttl = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
+    const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
+    const token = this._jwtService.sign(payload, { expiresIn: ttl })
+    const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${token}`
+
+    this._mailService.send(verificationMail(user, link, Math.round(ttl / 3600))).catch((error: unknown) => {
+      this._logger.error(`Couldn't send the verification email to user ${user.id}`, error instanceof Error ? error.stack : error)
+    })
   }
 
   /** #endregion */

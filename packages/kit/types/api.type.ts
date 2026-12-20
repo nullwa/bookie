@@ -9,7 +9,7 @@ import type { API_ERRORS } from '../constants/api-error.constant.ts'
 export type ApiErrorCode = keyof typeof API_ERRORS
 
 /**
- * One invalid field of a request, sent in {@link ApiErrorDetail.issues} when validation fails.
+ * One invalid field of a request, sent in {@link ApiErrorDetail#issues} when validation fails.
  *
  * @example { path: 'email', message: 'Invalid email address' }
  */

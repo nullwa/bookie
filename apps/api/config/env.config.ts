@@ -39,6 +39,11 @@ export const envSchema = z
      */
     API_CORS: z.url().default('http://localhost:3000'),
     /**
+     * The address the API is reached at from outside, without a trailing slash.
+     * Links in emails point to it (e.g. `<API_URL>/auth/verify-email?token=…`).
+     */
+    API_URL: z.url().default('http://localhost:4000'),
+    /**
      * How many proxies (load balancer, nginx...) sit in front of the API.
      * They pass the client's IP in `X-Forwarded-For`; the API reads it from there, so rate limits count
      * per client, not per proxy. `0`: the API is reached directly, and `X-Forwarded-For` is ignored (a
@@ -76,10 +81,46 @@ export const envSchema = z
      * How long a user stays signed in without using the app.
      */
     AUTH_REFRESH_TTL: duration('30d'),
+    /**
+     * Lifetime of an email verification link, in seconds once read.
+     * After it, the user asks for a new one.
+     */
+    AUTH_EMAIL_VERIFICATION_TTL: duration('24h'),
+    /**
+     * The SMTP server that sends the emails, e.g. `smtp-relay.brevo.com`.
+     * Empty outside production: the emails are then written to the log instead of sent. Required in
+     * production.
+     */
+    SMTP_HOST: z.string().default(''),
+    /**
+     * The SMTP server's port: `587` (STARTTLS) unless set, `465` with `SMTP_SECURE=true`.
+     */
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    /**
+     * Whether the connection is encrypted from the start (port 465).
+     * `false` upgrades it with STARTTLS instead (port 587).
+     */
+    SMTP_SECURE: z.stringbool().default(false),
+    /**
+     * The SMTP account's user name; empty for a server without authentication.
+     */
+    SMTP_USER: z.string().default(''),
+    /**
+     * The SMTP account's password.
+     */
+    SMTP_PASSWORD: z.string().default(''),
+    /**
+     * Who the emails come from, e.g. `Bookie <no-reply@bookie.tn>`.
+     */
+    MAIL_FROM: z.string().min(1).default('Bookie <no-reply@bookie.test>'),
   })
   .refine((env) => !(env.APP_ENV === 'production' && env.DATABASE_SYNC), {
     path: ['DATABASE_SYNC'],
     error: 'must be false in production: syncing can drop columns and their data',
+  })
+  .refine((env) => !(env.APP_ENV === 'production' && !env.SMTP_HOST), {
+    path: ['SMTP_HOST'],
+    error: 'is required in production: without it, emails are only written to the log',
   })
   .refine((env) => env.AUTH_JWT_REFRESH_SECRET !== env.AUTH_JWT_SECRET, {
     path: ['AUTH_JWT_REFRESH_SECRET'],

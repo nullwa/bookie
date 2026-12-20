@@ -38,6 +38,16 @@ export const refreshTokenSchema = z.strictObject({
 })
 
 /**
+ * Body of `POST /auth/resend-verification`.
+ * The address to send a new verification link to, normalized like at registration.
+ *
+ * @example { email: 'ada@example.com' }
+ */
+export const resendVerificationSchema = z.strictObject({
+  email: createUserSchema.shape.email,
+})
+
+/**
  * A pair of tokens ({@link AuthTokens}).
  */
 export const authTokensSchema = z.object({
@@ -46,7 +56,7 @@ export const authTokensSchema = z.object({
 }) satisfies z.ZodType<AuthTokens>
 
 /**
- * What register, login and refresh return ({@link AuthResponse}).
+ * What login and refresh return ({@link AuthResponse}).
  * A new pair of tokens, and the signed-in user.
  */
 export const authResponseSchema = authTokensSchema.extend({ user: userSchema }) satisfies z.ZodType<AuthResponse>

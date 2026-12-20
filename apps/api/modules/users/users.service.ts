@@ -26,7 +26,7 @@ export class UsersService {
   /**
    * Creates an account.
    * The entity hashes the password and gives the role's abilities before the insert
-   * (see {@link UserEntity.hashPassword} and {@link UserEntity.assignAbilitiesByRole}).
+   * (see {@link UserEntity#hashPassword} and {@link UserEntity#assignAbilitiesByRole}).
    *
    * @param dto The new account, already validated by `createUserSchema`.
    * @returns The saved user, with its id, defaults and timestamps.
@@ -69,6 +69,32 @@ export class UsersService {
     return user?.to() ?? null
   }
 
+  /**
+   * Finds a user by email.
+   *
+   * @param email The email, already trimmed and lowercased by validation.
+   * @returns The user, or `null` if there is none.
+   */
+  async findByEmail(email: string): Promise<User | null> {
+    const user = await this._userRepository.findOneBy({ email })
+    return user?.to() ?? null
+  }
+
+  /**
+   * Marks a user's email address as verified, now.
+   * Only while the account still has that address, so a link sent to an old address confirms nothing.
+   * Verifying twice is fine: the first date is kept.
+   *
+   * @param id The user's id.
+   * @param email The address the link was sent to.
+   * @returns `true` if the account has this address (now verified); `false` if there is no such
+   * account, or its address has changed.
+   */
+  async verifyEmail(id: number, email: string): Promise<boolean> {
+    const { affected } = await this._userRepository.update({ id, email, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() })
+    return Boolean(affected) || this._userRepository.existsBy({ id, email })
+  }
+
   /** #endregion */
 
   /** #region Refresh tokens */
@@ -91,7 +117,7 @@ export class UsersService {
    * The update is atomic: of two requests racing with the same token, only one gets `true`.
    *
    * A token used a second time was most likely stolen: the thief or the user already swapped it.
-   * Every refresh token of its user is then deleted ({@link revokeAllTokens}), so both must sign in
+   * Every refresh token of its user is then deleted ({@link UsersService#revokeAllTokens}), so both must sign in
    * again.
    *
    * @param token The refresh token in clear.
@@ -154,7 +180,7 @@ let timingHashPromise: Promise<string> | undefined
 
 /**
  * An argon2id hash of a random value, checked against when the email is unknown.
- * It makes {@link UsersService.checkPassword} take as long as for a real account. Made once, the
+ * It makes {@link UsersService#checkPassword} take as long as for a real account. Made once, the
  * first time it's needed, so startup doesn't pay for it.
  *
  * @returns The hash, the same on every call.

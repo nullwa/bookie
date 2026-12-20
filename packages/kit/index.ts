@@ -11,6 +11,7 @@ export * from './constants/user.constant.ts'
 export * from './types/api.type.ts'
 export * from './types/auth.type.ts'
 export * from './types/dev.type.ts'
+export * from './types/mail.type.ts'
 export * from './types/user.type.ts'
 
 /** #endregion */
@@ -29,5 +30,15 @@ export * from './schemas/user.schema.ts'
 export * from './validation/create-zod-dto.ts'
 export * from './validation/dtos/auth.dto.ts'
 export * from './validation/dtos/user.dto.ts'
+
+/** #endregion */
+
+/** #region Templates */
+
+export * from './templates/html.template.ts'
+export * from './templates/layouts/mail.layout.ts'
+export * from './templates/layouts/page.layout.ts'
+export * from './templates/mails/verification.mail.ts'
+export * from './templates/pages/email-verification.page.ts'
 
 /** #endregion */

@@ -5,7 +5,7 @@
  * - The web app switches on the code. It can show the message as is, or its own text per code
  *   (e.g. to translate it).
  *
- * To add a business case, add one entry with both fields; {@link ApiErrorCode} picks it up.
+ * To add a business case, add one entry with both fields; `ApiErrorCode` picks it up.
  *
  * @example
  * SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
@@ -20,6 +20,7 @@ export const API_ERRORS = {
   TOKEN_EXPIRED: { status: 401, message: 'Your sign-in has expired.' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },
   ACCOUNT_DEACTIVATED: { status: 403, message: 'This account has been deactivated.' },
+  EMAIL_NOT_VERIFIED: { status: 403, message: 'Verify your email address before signing in.' },
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
   EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },

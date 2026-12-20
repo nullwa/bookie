@@ -19,12 +19,14 @@ export const SEED_PASSWORD = 'password123'
 
 /**
  * How many accounts of each role.
- * The first of each has a known email: `<role>@bookie.test` (e.g. `owner@bookie.test`).
+ * The first of each has a known email, always verified so it can sign in: `<role>@bookie.test` (e.g.
+ * `owner@bookie.test`).
  */
 export const SEED_COUNTS = { admin: 1, owner: 3, manager: 3, staff: 6, client: 20 } as const satisfies Record<UserRole, number>
 
 /**
  * Replaces the seeded accounts with fresh fake ones (Faker): names, avatars, most emails verified.
+ * The known accounts (`<role>@bookie.test`) are always verified.
  * Accounts outside {@link SEED_EMAIL_DOMAIN} are left alone. The entity hashes the password and gives
  * each role its abilities, as for a real sign-up.
  *
@@ -47,7 +49,7 @@ export async function seedUsers(dataSource: DataSource): Promise<number> {
         lastName,
         role: role as UserRole,
         avatarUrl: faker.image.avatar(),
-        emailVerifiedAt: faker.datatype.boolean(0.8) ? faker.date.past() : null,
+        emailVerifiedAt: index === 0 || faker.datatype.boolean(0.8) ? faker.date.past() : null,
       })
     })
   )

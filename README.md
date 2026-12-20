@@ -53,6 +53,8 @@ bookie/
 
    The API validates these at startup and lists any that are missing or invalid. Behind a load balancer or reverse proxy, set `API_TRUST_PROXY` to the number of proxies, so rate limits count each client's IP rather than the proxy's.
 
+   Emails (the verification link sent at registration) go through the SMTP server in `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD`, from `MAIL_FROM`; the links in them point to `API_URL`. In development, leave `SMTP_HOST` empty: each email is then written to the API's log, link included. Production refuses to start without it.
+
 3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To fill the database with fake users of every role, send **POST /dev/seed** from there, or run `bun run db:seed`.
 
 4. Start the API, from the repository root:

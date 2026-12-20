@@ -2,9 +2,10 @@ import type { Ability, User, UserRole } from './user.type.ts'
 
 /**
  * What a token is for.
- * Only an access token opens routes; a refresh token only gets new tokens.
+ * Only an access token opens routes; a refresh token only gets new tokens; an email verification
+ * token only confirms an email address.
  */
-export type TokenPurpose = 'access' | 'refresh'
+export type TokenPurpose = 'access' | 'refresh' | 'email-verification'
 
 /**
  * What an access token carries (its JWT payload).
@@ -29,6 +30,18 @@ export interface AccessTokenPayload {
 export interface RefreshTokenPayload {
   sub: string
   purpose: 'refresh'
+}
+
+/**
+ * What the token in an email verification link carries: who it's for, and the address it confirms.
+ * A token for an address the user has since changed confirms nothing.
+ *
+ * @example { sub: '1', email: 'ada@example.com', purpose: 'email-verification' }
+ */
+export interface EmailVerificationTokenPayload {
+  sub: string
+  email: string
+  purpose: 'email-verification'
 }
 
 /**
@@ -65,7 +78,7 @@ export interface AuthTokens {
 }
 
 /**
- * What `POST /auth/register`, `/auth/login` and `/auth/refresh` return.
+ * What `POST /auth/login` and `POST /auth/refresh` return.
  * A new pair of tokens, and the signed-in user.
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...', user: { id: 1, email: 'ada@example.com', ... } }

@@ -19,7 +19,7 @@ The API of Bookie, the booking platform for service businesses.
 
 ## Getting started
 1. **Fill the database**: send \`POST /dev/seed\` (Development, below). It creates fake accounts of every role, all with the password \`${SEED_PASSWORD}\`.
-2. **Sign in**: send \`POST /auth/login\`, already filled with \`client@${SEED_EMAIL_DOMAIN}\`. Use \`admin@\`, \`owner@\`, \`manager@\` or \`staff@${SEED_EMAIL_DOMAIN}\` for the other roles.
+2. **Sign in**: send \`POST /auth/login\`, already filled with \`client@${SEED_EMAIL_DOMAIN}\`. Use \`admin@\`, \`owner@\`, \`manager@\` or \`staff@${SEED_EMAIL_DOMAIN}\` for the other roles. Their email addresses are already verified; an account you register needs the link from its verification email first (written to the API's log when \`SMTP_HOST\` isn't set).
 3. **Authenticate**: copy the \`accessToken\` from the answer into *Authentication › Bearer*. Every request then sends it as \`Authorization: Bearer <accessToken>\`. Routes marked as needing no authentication work without it.
 
 ## Responses
@@ -125,7 +125,7 @@ export function setupDocs(app: INestApplication): void {
     .setTitle('Bookie API')
     .setDescription(DESCRIPTION.trim())
     .setVersion(version)
-    .addTag('Auth', 'Accounts and tokens: register, sign in, refresh, sign out, and the signed-in user.')
+    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in, refresh, sign out, and the signed-in user.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

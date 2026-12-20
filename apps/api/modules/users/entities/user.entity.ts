@@ -52,8 +52,8 @@ export class UserEntity extends BaseEntity {
 
   /**
    * What the user may do, named `resource:action`.
-   * Filled from the role on insert ({@link assignAbilitiesByRole}), then changed one by one with
-   * {@link addAbility} and {@link removeAbility}: a role change doesn't update them.
+   * Filled from the role on insert ({@link UserEntity#assignAbilitiesByRole}), then changed one by one with
+   * {@link UserEntity#addAbility} and {@link UserEntity#removeAbility}: a role change doesn't update them.
    */
   @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   abilities: Ability[]
