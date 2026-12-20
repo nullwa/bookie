@@ -5,8 +5,9 @@ import type { AuthResponse, AuthTokens } from '../types/auth.type.ts'
 import { createUserSchema, userSchema } from './user.schema.ts'
 
 /**
- * Body of `POST /auth/register`: a new user (createUserSchema), whose role can only be one anyone
- * may pick. Unknown fields are rejected.
+ * Body of `POST /auth/register`.
+ * A new user ({@link createUserSchema}) whose role can only be one anyone may pick
+ * ({@link REGISTRABLE_ROLES}). Unknown fields are rejected.
  *
  * @example { email: 'ada@example.com', password: 'correct horse', firstName: 'Ada', lastName: 'Lovelace', role: 'client' }
  */
@@ -15,8 +16,9 @@ export const registerSchema = createUserSchema.extend({
 })
 
 /**
- * Body of `POST /auth/login`. The email is normalized like at registration; the password is only
- * bounded, since its rules are checked when it's set, not when it's typed.
+ * Body of `POST /auth/login`.
+ * The email is normalized like at registration; the password is only bounded, since its rules are
+ * checked when it's set, not when it's typed.
  *
  * @example { email: 'ada@example.com', password: 'correct horse' }
  */
@@ -26,7 +28,8 @@ export const loginSchema = z.strictObject({
 })
 
 /**
- * Body of `POST /auth/refresh` and `POST /auth/logout`: the refresh token login (or the last refresh) gave.
+ * Body of `POST /auth/refresh` and `POST /auth/logout`.
+ * The refresh token sign-in or the last refresh gave.
  *
  * @example { refreshToken: 'eyJhbGciOi...' }
  */
@@ -34,11 +37,16 @@ export const refreshTokenSchema = z.strictObject({
   refreshToken: z.string().min(1).max(2048),
 })
 
-/** A pair of tokens (AuthTokens). */
+/**
+ * A pair of tokens ({@link AuthTokens}).
+ */
 export const authTokensSchema = z.object({
   accessToken: z.string(),
   refreshToken: z.string(),
 }) satisfies z.ZodType<AuthTokens>
 
-/** What register, login and refresh return (AuthResponse): a new pair of tokens, and the signed-in user. */
+/**
+ * What register, login and refresh return ({@link AuthResponse}).
+ * A new pair of tokens, and the signed-in user.
+ */
 export const authResponseSchema = authTokensSchema.extend({ user: userSchema }) satisfies z.ZodType<AuthResponse>

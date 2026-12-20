@@ -9,11 +9,16 @@ import { AuthController } from '@/modules/auth/auth.controller'
 import { AuthService } from '@/modules/auth/auth.service'
 import { UsersModule } from '@/modules/users/users.module'
 
+/**
+ * Sign-in, sign-out and the signed-in user's profile, under `/auth`.
+ * {@link JwtModule} signs the tokens: access tokens with its defaults (`AUTH_JWT_SECRET`,
+ * `AUTH_ACCESS_TTL`), refresh tokens with their own secret and lifetime (see {@link AuthService}).
+ * {@link AuthJwtStrategy} reads the access token on every request that isn't public.
+ */
 @Module({
   imports: [
     UsersModule,
     PassportModule,
-    // Signs the tokens: access tokens with these defaults, refresh tokens with their own secret and lifetime.
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({

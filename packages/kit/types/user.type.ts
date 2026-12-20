@@ -12,7 +12,6 @@ export type Ability = (typeof ABILITIES)[number]
 
 /**
  * A user as the API returns it: every column but the password, which the API never loads.
- *
  * Dates are ISO 8601 strings.
  *
  * @example

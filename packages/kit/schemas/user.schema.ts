@@ -5,7 +5,6 @@ import type { User } from '../types/user.type.ts'
 
 /**
  * A new account of any role, as an administrator or a business creates it (staff invites, seeding).
- *
  * The field rules here are the ones every user form shares: `registerSchema` reuses them.
  * Unknown fields are rejected.
  *
@@ -21,7 +20,6 @@ export const createUserSchema = z.strictObject({
 
 /**
  * Changes to a user's profile: only the fields sent are changed.
- *
  * Email and password have their own flows (verification, reset); role and abilities are an
  * administrator's business. Unknown fields are rejected.
  *
@@ -37,7 +35,6 @@ export const updateUserSchema = z
 
 /**
  * A user as the API returns it ({@link User}): every column but the password.
- *
  * Dates are ISO 8601 strings.
  */
 export const userSchema = z.object({

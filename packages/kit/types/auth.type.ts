@@ -1,11 +1,15 @@
 import type { Ability, User, UserRole } from './user.type.ts'
 
-/** What a token is for. Only an access token opens routes; a refresh token only gets new tokens. */
+/**
+ * What a token is for.
+ * Only an access token opens routes; a refresh token only gets new tokens.
+ */
 export type TokenPurpose = 'access' | 'refresh'
 
 /**
- * What an access token carries (its JWT payload): the user id in `sub` (a string, as JWT wants), and
- * their role and abilities when it was given, so the API checks rights without reading the database.
+ * What an access token carries (its JWT payload).
+ * The user id in `sub` (a string, as JWT wants), and their role and abilities when it was given, so
+ * the API checks rights without reading the database.
  *
  * @example { sub: '1', role: 'owner', abilities: ['staff:view'], purpose: 'access' }
  */
@@ -17,8 +21,8 @@ export interface AccessTokenPayload {
 }
 
 /**
- * What a refresh token carries: only who it belongs to. Role and abilities are read from the
- * database when it's used, so a change of rights or a deactivation applies at the next refresh.
+ * What a refresh token carries: only who it belongs to.
+ * Role and abilities are read from the database when it's used, so a change of rights or a deactivation applies at the next refresh.
  *
  * @example { sub: '1', purpose: 'refresh' }
  */
@@ -28,7 +32,8 @@ export interface RefreshTokenPayload {
 }
 
 /**
- * The signed-in user, as the API reads it from the access token on each request (no database read).
+ * The signed-in user, as the API reads it from the access token on each request.
+ * No database read: role and abilities are the ones the token was given with.
  *
  * @example { id: 1, role: 'owner', abilities: ['staff:view'] }
  */
@@ -38,14 +43,18 @@ export interface AuthUser {
   abilities: Ability[]
 }
 
-/** A request the API has authenticated: `user` is set on every route but public ones. */
+/**
+ * A request the API has authenticated.
+ * `user` is set on every route but public ones.
+ */
 export interface AuthRequest {
   user?: AuthUser
 }
 
 /**
- * A pair of tokens. Send the access token on every request (`Authorization: Bearer <accessToken>`);
- * once it expires (TOKEN_EXPIRED), send the refresh token to `POST /auth/refresh` for a new pair.
+ * A pair of tokens.
+ * Send the access token on every request (`Authorization: Bearer <accessToken>`); once it expires
+ * (`TOKEN_EXPIRED`), send the refresh token to `POST /auth/refresh` for a new pair.
  * A refresh token works once.
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...' }
@@ -56,8 +65,8 @@ export interface AuthTokens {
 }
 
 /**
- * What `POST /auth/register`, `/auth/login` and `/auth/refresh` return: a new pair of tokens, and
- * the signed-in user.
+ * What `POST /auth/register`, `/auth/login` and `/auth/refresh` return.
+ * A new pair of tokens, and the signed-in user.
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...', user: { id: 1, email: 'ada@example.com', ... } }
  */
