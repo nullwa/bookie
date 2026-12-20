@@ -5,7 +5,21 @@ import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
 import { passwordResetMail, verificationMail } from '@bookie/kit'
-import type { AccessTokenPayload, AuthResponse, AuthTokens, EmailVerificationTokenPayload, ForgotPasswordDto, LoginDto, MailMessage, PasswordResetTokenPayload, RefreshTokenPayload, RegisterDto, ResendVerificationDto, ResetPasswordDto, User } from '@bookie/kit'
+import type {
+  AccessTokenPayload,
+  AuthResponse,
+  AuthTokens,
+  EmailVerificationTokenPayload,
+  ForgotPasswordDto,
+  LoginDto,
+  MailMessage,
+  PasswordResetTokenPayload,
+  RefreshTokenPayload,
+  RegisterDto,
+  ResendVerificationDto,
+  ResetPasswordDto,
+  User,
+} from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import type { Env } from '@/config/env.config'
