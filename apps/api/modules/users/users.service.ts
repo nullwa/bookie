@@ -129,7 +129,7 @@ export class UsersService {
    * @returns The stamp (see {@link passwordStamp}), or `null` if there is no such user.
    */
   async passwordStampOf(id: number): Promise<string | null> {
-    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+    const user = await this._withPassword(id)
     return user ? passwordStamp(user.password) : null
   }
 
@@ -145,12 +145,54 @@ export class UsersService {
    * since the link was sent).
    */
   async resetPassword(id: number, stamp: string, password: string): Promise<User | null> {
-    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+    const user = await this._withPassword(id)
     if (!user || passwordStamp(user.password) !== stamp) return null
 
     user.password = password
     user.emailVerifiedAt ??= new Date()
     return (await this._userRepository.save(user)).to()
+  }
+
+  /**
+   * Sets a new password, once the current one is checked.
+   * The entity hashes the new password ({@link UserEntity#hashPassword}).
+   *
+   * @param id The user's id.
+   * @param currentPassword The current password in clear.
+   * @param password The new password in clear.
+   * @returns The user, or `null` if there is none, the current password is wrong, or the account has
+   * no password (Google only).
+   */
+  async changePassword(id: number, currentPassword: string, password: string): Promise<User | null> {
+    const user = await this._withPassword(id)
+    if (!user || !(await user.comparePassword(currentPassword))) return null
+
+    user.password = password
+    return (await this._userRepository.save(user)).to()
+  }
+
+  /**
+   * Deactivates or reactivates an account.
+   * A deactivated user can't sign in, refresh their tokens or read their profile; sign them out
+   * everywhere too ({@link UsersService#revokeAllTokens}).
+   *
+   * @param id The user's id.
+   * @param isActive `false` to deactivate, `true` to reactivate.
+   * @returns The user as it is now, or `null` if there is none.
+   */
+  async setActive(id: number, isActive: boolean): Promise<User | null> {
+    await this._userRepository.update({ id }, { isActive })
+    return this.findById(id)
+  }
+
+  /**
+   * A user with their password hash, which isn't loaded by default (`select: false`).
+   *
+   * @param id The user's id.
+   * @returns The entity, password included, or `null` if there is none.
+   */
+  private _withPassword(id: number): Promise<UserEntity | null> {
+    return this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
   }
 
   /**
@@ -180,15 +222,26 @@ export class UsersService {
 
   /**
    * Stores a refresh token given at sign-in or refresh.
-   * Also deletes the user's expired tokens, so the table doesn't grow forever.
+   * Expired ones are deleted by {@link UsersService#deleteExpiredTokens}, every hour.
    *
    * @param userId The user the token was given to.
    * @param token The refresh token in clear; only its hash is stored.
    * @param expiresAt When the token expires, the same as its `exp` claim.
    */
   async addToken(userId: number, token: string, expiresAt: Date): Promise<void> {
-    await this._userTokenRepository.delete({ userId, expiresAt: LessThan(new Date()) })
     await this._userTokenRepository.insert({ userId, tokenHash: hashToken(token), expiresAt })
+  }
+
+  /**
+   * Deletes every expired refresh token, used or not, of every user.
+   * They can't be used anymore, and a used one no longer needs keeping for theft detection once it
+   * has expired.
+   *
+   * @returns How many tokens were deleted.
+   */
+  async deleteExpiredTokens(): Promise<number> {
+    const { affected } = await this._userTokenRepository.delete({ expiresAt: LessThan(new Date()) })
+    return affected ?? 0
   }
 
   /**

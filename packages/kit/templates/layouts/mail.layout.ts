@@ -51,7 +51,7 @@ export function mailSupportLines(supportEmail?: string): string[] {
 
 /**
  * An email whose point is one link, in plain text and HTML: a greeting, the intro, a button, how long
- * the link works, and what to do if the user didn't ask for it.
+ * the link works (when it expires), and what to do if the user didn't ask for it.
  *
  * @param user Who to write to.
  * @param content The wording: subject, intro, button text, and the line for those who didn't ask.
@@ -59,7 +59,7 @@ export function mailSupportLines(supportEmail?: string): string[] {
  * @returns The email.
  */
 export function actionMail(user: Pick<User, 'email' | 'firstName'>, { subject, intro, action, ignore }: ActionMailContent, { link, validFor, supportEmail }: LinkMailOptions): MailMessage {
-  const footnote = `The link works for ${formatDuration(validFor)}. ${ignore}`
+  const footnote = validFor === undefined ? ignore : `The link works for ${formatDuration(validFor)}. ${ignore}`
   return {
     to: user.email,
     subject,

@@ -69,6 +69,17 @@ export const resetPasswordSchema = z.strictObject({
 })
 
 /**
+ * Body of `POST /auth/change-password`.
+ * The current password, only bounded like at sign-in, and the new one, with the rules of registration.
+ *
+ * @example { currentPassword: 'correct horse battery', password: 'a brand new passphrase' }
+ */
+export const changePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(128),
+  password: createUserSchema.shape.password,
+})
+
+/**
  * A pair of tokens ({@link AuthTokens}).
  */
 export const authTokensSchema = z.object({

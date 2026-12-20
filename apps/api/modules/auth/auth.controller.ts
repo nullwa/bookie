@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config'
 import { ApiTags } from '@nestjs/swagger'
 import type { Response } from 'express'
 
-import { ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
+import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
 import type { AuthResponse, AuthUser, User } from '@bookie/kit'
 
 import { ApiDoc, ApiPage } from '@/common/decorators/api-doc.decorator'
@@ -142,7 +142,30 @@ export class AuthController {
 
   /** #endregion */
 
-  /** #region Password reset */
+  /** #region Password */
+
+  /**
+   * `POST /auth/change-password`: changes the signed-in user's password ({@link AuthService#changePassword}).
+   * Signs the other devices out and gives this one new tokens. Limited to 5 requests a minute per IP
+   * address.
+   *
+   * @param user The signed-in user.
+   * @param dto The current and the new password.
+   * @returns The user and a new pair of tokens for this device.
+   */
+  @ApiDoc({
+    summary: 'Change the password',
+    description:
+      'Changes the password of the signed-in user, who gives the current one. Every refresh token is revoked, so the other devices are signed out; this one gets a new pair of tokens, to use in place of the old. The user is emailed that their password was changed. Limited to 5 requests a minute per IP address.',
+    response: authResponseSchema,
+    errors: ['WRONG_PASSWORD', 'ACCOUNT_DEACTIVATED'],
+  })
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Post('change-password')
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto): Promise<AuthResponse> {
+    return this._authService.changePassword(user.id, dto)
+  }
 
   /**
    * `POST /auth/forgot-password`: emails a password reset link ({@link AuthService#forgotPassword}).
@@ -172,7 +195,7 @@ export class AuthController {
   @ApiDoc({
     summary: 'Reset the password',
     description:
-      'Sets a new password with the token from the reset link, then signs the user out of every device: they sign in again with the new password. The link works once, and marks the email address verified. Limited to 5 requests a minute per IP address.',
+      'Sets a new password with the token from the reset link, then signs the user out of every device: they sign in again with the new password. The user is emailed that their password was changed. The link works once, and marks the email address verified. Limited to 5 requests a minute per IP address.',
     errors: ['RESET_TOKEN_INVALID'],
   })
   @Public()

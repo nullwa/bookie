@@ -16,6 +16,7 @@ export const API_ERRORS = {
   BAD_REQUEST: { status: 400, message: 'The request is invalid.' },
   VALIDATION_FAILED: { status: 400, message: 'Some fields are invalid.' },
   UNAUTHORIZED: { status: 401, message: 'You need to sign in.' },
+  WRONG_PASSWORD: { status: 400, message: 'The current password is wrong.' },
   INVALID_CREDENTIALS: { status: 401, message: 'Invalid email or password.' },
   TOKEN_EXPIRED: { status: 401, message: 'Your sign-in has expired.' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to do this.' },

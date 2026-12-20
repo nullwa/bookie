@@ -15,6 +15,7 @@ import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, MailMessage, Use
 import { AppModule } from '@/app.module'
 import { MailService } from '@/modules/mail/mail.service'
 import { hashToken } from '@/modules/users/users.service'
+import { UsersTasks } from '@/modules/users/users.tasks'
 
 const valid = {
   email: 'ada@example.com',
@@ -143,6 +144,7 @@ describe('Auth (e2e)', () => {
   const forgot = (email: string) => post('/auth/forgot-password', { email })
   const reset = (token: string, password: string) => post('/auth/reset-password', { token, password })
   const open = (path: string) => request(app.getHttpServer()).get(path)
+  const signedIn = (accessToken: string, path: string, body: object = {}) => post(path, body).set('Authorization', `Bearer ${accessToken}`)
   const me = (accessToken?: string) => {
     const req = request(app.getHttpServer()).get('/auth/me')
     return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
@@ -308,15 +310,6 @@ describe('Auth (e2e)', () => {
 
       expect(await storedTokens()).toEqual([hashToken(first.refreshToken), hashToken(second.refreshToken)])
       expect(first.refreshToken).not.toBe(second.refreshToken)
-    })
-
-    it('clears the expired refresh tokens of the user', async () => {
-      const { user, refreshToken } = await registered()
-      await db.query("update user_tokens set expires_at = now() - interval '1 day' where token_hash = $1", [hashToken(refreshToken)])
-
-      const { data } = (await login(credentials).expect(200)).body as ApiSuccess<AuthResponse>
-      expect(await storedTokens()).toEqual([hashToken(data.refreshToken)])
-      expect(data.user.id).toBe(user.id)
     })
 
     it('puts only the user id in the refresh token, and their rights in the access token', async () => {
@@ -600,6 +593,16 @@ describe('Auth (e2e)', () => {
       await login({ email: valid.email, password: newPassword }).expect(200)
     })
 
+    it('emails the user that their password was changed, with a way back if it was not them', async () => {
+      await registered()
+      await forgot(valid.email).expect(200)
+      await reset(await resetTokenTo(valid.email), newPassword).expect(200)
+
+      const mail = await mailTo(valid.email, 'Your password was changed')
+      expect(mail.text).toContain('http://localhost:3000/forgot-password')
+      expect(mail.text).not.toContain('The link works for')
+    })
+
     it('signs the user out of every device', async () => {
       const { refreshToken } = await registered()
       await forgot(valid.email).expect(200)
@@ -677,6 +680,111 @@ describe('Auth (e2e)', () => {
       await forgot(valid.email).expect(200)
       const res = await reset(await resetTokenTo(valid.email), 'short').expect(400)
       expect(res.body.error.issues.map((i: { path: string }) => i.path)).toEqual(['password'])
+    })
+  })
+
+  describe('POST /auth/change-password', () => {
+    const newPassword = 'a brand new passphrase'
+    const change = (accessToken: string, currentPassword: string, password = newPassword) => signedIn(accessToken, '/auth/change-password', { currentPassword, password })
+
+    it('sets the new password and gives this device new tokens', async () => {
+      const { accessToken } = await registered()
+      const { data } = (await change(accessToken, valid.password).expect(200)).body as ApiSuccess<AuthResponse>
+
+      expect(data.user.email).toBe(valid.email)
+      await refresh(data.refreshToken).expect(200)
+      await login({ email: valid.email, password: valid.password }).expect(401)
+      await login({ email: valid.email, password: newPassword }).expect(200)
+    })
+
+    it('signs the other devices out', async () => {
+      const first = await registered()
+      const second = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
+      await change(first.accessToken, valid.password).expect(200)
+
+      await refresh(first.refreshToken).expect(401)
+      await refresh(second.refreshToken).expect(401)
+    })
+
+    it('emails the user that their password was changed', async () => {
+      const { accessToken } = await registered()
+      await change(accessToken, valid.password).expect(200)
+      await mailTo(valid.email, 'Your password was changed')
+    })
+
+    it('refuses a wrong current password, and keeps the password and the sessions', async () => {
+      const { accessToken, refreshToken } = await registered()
+      mailbox.sent = []
+
+      expect((await change(accessToken, 'not my password').expect(400)).body).toEqual(errorOf('WRONG_PASSWORD'))
+      await login({ email: valid.email, password: valid.password }).expect(200)
+      await refresh(refreshToken).expect(200)
+      await settle()
+      expect(mailbox.sent).toEqual([])
+    })
+
+    it('refuses a new password that breaks the rules, a deactivated account, and no token', async () => {
+      const { user, accessToken } = await registered()
+      const res = await change(accessToken, valid.password, 'short').expect(400)
+      expect(res.body.error.issues.map((i: { path: string }) => i.path)).toEqual(['password'])
+
+      await deactivate(user.id)
+      expect((await change(accessToken, valid.password).expect(403)).body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
+      await post('/auth/change-password', { currentPassword: valid.password, password: newPassword }).expect(401)
+    })
+  })
+
+  describe('Deactivation (/users/:id/deactivate, /users/:id/reactivate)', () => {
+    /**
+     * Registers an admin: registers, then gets the role straight in the database, and signs in again.
+     *
+     * @returns The admin's access token.
+     */
+    const admin = async (): Promise<string> => {
+      const { user } = await registered({ ...valid, email: 'grace@example.com' })
+      await db.query("update users set role = 'admin', abilities = $2 where id = $1", [user.id, ROLE_ABILITIES.admin])
+      return ((await login({ email: user.email, password: valid.password }).expect(200)).body as ApiSuccess<AuthResponse>).data.accessToken
+    }
+
+    it('deactivates an account and signs it out everywhere, then reactivates it', async () => {
+      const { user, refreshToken } = await registered()
+      const token = await admin()
+
+      const { data } = (await signedIn(token, `/users/${user.id}/deactivate`).expect(200)).body as ApiSuccess<User>
+      expect(data).toMatchObject({ id: user.id, isActive: false })
+      await refresh(refreshToken).expect(401)
+      expect((await login({ email: valid.email, password: valid.password }).expect(403)).body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
+
+      expect((await signedIn(token, `/users/${user.id}/reactivate`).expect(200)).body.data).toMatchObject({ id: user.id, isActive: true })
+      await login({ email: valid.email, password: valid.password }).expect(200)
+    })
+
+    it('needs the user:mod ability', async () => {
+      const { user, accessToken } = await registered()
+      expect((await signedIn(accessToken, `/users/${user.id}/deactivate`).expect(403)).body).toEqual(errorOf('FORBIDDEN'))
+      await post(`/users/${user.id}/deactivate`, {}).expect(401)
+    })
+
+    it("refuses the admin's own account, an unknown user and a bad id", async () => {
+      const token = await admin()
+      const { sub } = app.get(JwtService).decode<{ sub: string }>(token)
+
+      await signedIn(token, `/users/${sub}/deactivate`).expect(403)
+      expect((await signedIn(token, '/users/999999/deactivate').expect(404)).body.error.code).toBe('NOT_FOUND')
+      expect((await signedIn(token, '/users/999999/reactivate').expect(404)).body.error.code).toBe('NOT_FOUND')
+      await signedIn(token, '/users/abc/deactivate').expect(400)
+    })
+  })
+
+  describe('Expired refresh tokens', () => {
+    it('are deleted by the scheduled task, and only they', async () => {
+      const { refreshToken } = await registered()
+      await login({ email: valid.email, password: valid.password }).expect(200)
+      await db.query("update user_tokens set expires_at = now() - interval '1 minute' where token_hash = $1", [hashToken(refreshToken)])
+
+      await app.get(UsersTasks).deleteExpiredTokens()
+      expect(await storedTokens()).toHaveLength(1)
+      expect(await storedTokens()).not.toContain(hashToken(refreshToken))
     })
   })
 

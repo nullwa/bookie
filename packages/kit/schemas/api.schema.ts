@@ -4,6 +4,16 @@ import { API_ERRORS } from '../constants/api-error.constant.ts'
 import type { ApiError, ApiErrorCode } from '../types/api.type.ts'
 
 /**
+ * Route parameters of a route about one record, e.g. `/users/:id`.
+ * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
+ *
+ * @example { id: 7 }
+ */
+export const idParamsSchema = z.strictObject({
+  id: z.coerce.number().int().positive(),
+})
+
+/**
  * The body of every successful response (`ApiSuccess`), around the data a route returns.
  * Not checked against `ApiSuccess` with `satisfies`: TypeScript can't check it for a generic `data`.
  *

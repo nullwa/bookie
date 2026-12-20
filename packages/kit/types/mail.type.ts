@@ -13,13 +13,14 @@ export interface MailMessage {
 
 /**
  * What an email with a link needs besides the user: the link, how long it works, the support address.
- * `validFor` is in seconds, as the duration variables give it (e.g. `AUTH_EMAIL_VERIFICATION_TTL`).
+ * `validFor` is in seconds, as the duration variables give it (e.g. `AUTH_EMAIL_VERIFICATION_TTL`); leave
+ * it out for a link that doesn't expire.
  *
  * @example { link: 'http://localhost:4000/auth/verify-email?token=eyJhbGciOi...', validFor: 86400, supportEmail: 'support@bookie.tn' }
  */
 export interface LinkMailOptions {
   link: string
-  validFor: number
+  validFor?: number
   supportEmail?: string
 }
 

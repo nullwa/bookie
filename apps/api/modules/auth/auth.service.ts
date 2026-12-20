@@ -4,11 +4,12 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
-import { passwordResetMail, verificationMail } from '@bookie/kit'
+import { passwordChangedMail, passwordResetMail, verificationMail } from '@bookie/kit'
 import type {
   AccessTokenPayload,
   AuthResponse,
   AuthTokens,
+  ChangePasswordDto,
   EmailVerificationTokenPayload,
   ForgotPasswordDto,
   LoginDto,
@@ -159,7 +160,29 @@ export class AuthService {
 
   /** #endregion */
 
-  /** #region Password reset */
+  /** #region Password */
+
+  /**
+   * Changes the signed-in user's password, once the current one is checked.
+   * Every refresh token is revoked, so the other devices are signed out; this one gets a new pair of
+   * tokens. The user is emailed about it, in the background ({@link AuthService#_sendPasswordChangedMail}).
+   *
+   * @param userId The signed-in user.
+   * @param dto The current and the new password, already validated by `changePasswordSchema`.
+   * @returns The user and a new pair of tokens for this device.
+   * @throws ApiException `UNAUTHORIZED` (401) if the user was deleted since the token was given.
+   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `WRONG_PASSWORD` (400) if the current password is wrong.
+   */
+  async changePassword(userId: number, dto: ChangePasswordDto): Promise<AuthResponse> {
+    await this.profile(userId)
+    const user = await this._usersService.changePassword(userId, dto.currentPassword, dto.password)
+    if (!user) throw new ApiException('WRONG_PASSWORD')
+
+    await this._usersService.revokeAllTokens(user.id)
+    void this._sendPasswordChangedMail(user)
+    return { user, ...(await this._generateTokens(user)) }
+  }
 
   /**
    * Emails a password reset link, for a user who forgot their password.
@@ -189,6 +212,7 @@ export class AuthService {
     const user = payload?.purpose === 'password-reset' ? await this._usersService.resetPassword(Number(payload.sub), payload.stamp, dto.password) : null
     if (!user) throw new ApiException('RESET_TOKEN_INVALID')
     await this._usersService.revokeAllTokens(user.id)
+    void this._sendPasswordChangedMail(user)
   }
 
   /**
@@ -209,6 +233,21 @@ export class AuthService {
       const payload: PasswordResetTokenPayload = { sub: String(user.id), stamp, purpose: 'password-reset' }
       const link = `${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/reset-password?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
       return passwordResetMail(user, { link, validFor, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
+    })
+  }
+
+  /**
+   * Tells a user their password was just changed, with a link to reset it in case it wasn't them.
+   * The link opens the web app's "forgot password" page (`MAIL_FRONTEND_URL/forgot-password`). No
+   * cooldown: it follows a change that already needed the password or a reset link. Runs in the
+   * background (see {@link AuthService#_sendSafely}).
+   *
+   * @param user The user to write to.
+   */
+  private _sendPasswordChangedMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'password changed', async () => {
+      const link = `${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/forgot-password`
+      return passwordChangedMail(user, { link, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
     })
   }
 

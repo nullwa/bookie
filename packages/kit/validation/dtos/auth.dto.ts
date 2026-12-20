@@ -1,4 +1,4 @@
-import { forgotPasswordSchema, loginSchema, refreshTokenSchema, registerSchema, resendVerificationSchema, resetPasswordSchema } from '../../schemas/auth.schema.ts'
+import { changePasswordSchema, forgotPasswordSchema, loginSchema, refreshTokenSchema, registerSchema, resendVerificationSchema, resetPasswordSchema } from '../../schemas/auth.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -37,3 +37,9 @@ export class ForgotPasswordDto extends createZodDto(forgotPasswordSchema) {}
  * Validated by {@link resetPasswordSchema}.
  */
 export class ResetPasswordDto extends createZodDto(resetPasswordSchema) {}
+
+/**
+ * Body of `POST /auth/change-password`.
+ * Validated by {@link changePasswordSchema}.
+ */
+export class ChangePasswordDto extends createZodDto(changePasswordSchema) {}

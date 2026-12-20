@@ -36,7 +36,7 @@ describe('API docs (e2e)', () => {
 
   it('lists every route', async () => {
     const { paths } = await openapi()
-    expect(Object.keys(paths).sort()).toEqual(['/auth/forgot-password', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/verify-email', '/dev/seed'])
+    expect(Object.keys(paths).sort()).toEqual(['/auth/change-password', '/auth/forgot-password', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/verify-email', '/dev/seed', '/users/{id}/deactivate', '/users/{id}/reactivate'])
   })
 
   it('describes the request bodies from their Zod schemas', async () => {

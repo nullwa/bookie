@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConditionalModule, ConfigModule } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core'
+import { ScheduleModule } from '@nestjs/schedule'
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 
 import { API_ERRORS } from '@bookie/kit'
@@ -9,6 +10,7 @@ import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
 import { AuthModule } from '@/modules/auth/auth.module'
 import { DevModule } from '@/modules/dev/dev.module'
+import { UsersModule } from '@/modules/users/users.module'
 import { ApiExceptionFilter } from '@/common/filters/api-exception.filter'
 import { AbilitiesGuard } from '@/common/guards/abilities.guard'
 import { AuthJwtGuard } from '@/common/guards/auth-jwt.guard'
@@ -26,7 +28,10 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     // Bun already loads the root .env (`--env-file` in package.json), so ConfigModule only validates it.
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnv }),
     DatabaseModule,
+    // Runs the @Cron() tasks, e.g. deleting expired refresh tokens (UsersTasks).
+    ScheduleModule.forRoot(),
     AuthModule,
+    UsersModule,
     // Development tools (POST /dev/seed): never loaded in production.
     ConditionalModule.registerWhen(DevModule, (env) => env.APP_ENV !== 'production'),
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
