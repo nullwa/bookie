@@ -11,6 +11,9 @@ import type { ApiErrorCode } from '@bookie/kit'
 import { SEED_EMAIL_DOMAIN, SEED_PASSWORD } from '@/database/seeds/users.seed'
 import { version } from '@/package.json'
 
+/**
+ * The introduction at the top of the docs page, in Markdown.
+ */
 const DESCRIPTION = `
 The API of Bookie, the booking platform for service businesses.
 
@@ -28,7 +31,10 @@ The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send 
 
 /** #region Examples */
 
-/** Fake values for fields known by name. Any other field gets one from its type (see exampleOf). */
+/**
+ * Fake values for fields known by name.
+ * Any other field gets one from its type (see {@link exampleOf}).
+ */
 const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   email: () => faker.internet.email({ provider: SEED_EMAIL_DOMAIN }).toLowerCase(),
   password: () => SEED_PASSWORD,
@@ -40,14 +46,29 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   refreshToken: () => fakeJwt(),
 }
 
-/** Whole examples that replace the generated one: login is pre-filled with a seeded account. */
+/**
+ * Whole examples that replace the generated one, by DTO name.
+ * Login is pre-filled with a seeded account.
+ */
 const EXAMPLE_OVERRIDES: Record<string, object> = {
   LoginDto: { email: `client@${SEED_EMAIL_DOMAIN}`, password: SEED_PASSWORD },
 }
 
+/**
+ * A fake token, shaped like a real JWT.
+ *
+ * @returns A random string in the `header.payload.signature` form.
+ */
 const fakeJwt = () => `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${faker.string.alphanumeric(80)}.${faker.string.alphanumeric(43)}`
 
-/** A fake value that fits this JSON Schema: by field name when known, else by enum, format, type and bounds. */
+/**
+ * A fake value that fits a JSON Schema.
+ * By field name when known ({@link EXAMPLE_FIELDS}), else by enum, format, type and bounds.
+ *
+ * @param schema The JSON Schema to fit.
+ * @param field The name of the field it describes, if any.
+ * @returns The fake value.
+ */
 function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unknown {
   if (typeof schema !== 'object') return null
   if (field && EXAMPLE_FIELDS[field]) return EXAMPLE_FIELDS[field]()
@@ -70,10 +91,17 @@ function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unkno
   }
 }
 
-/** The JSON Schema of every error body (ApiError). */
+/**
+ * The JSON Schema of every error body (`ApiError`).
+ */
 const ERROR_SCHEMA = z.toJSONSchema(kit.apiErrorSchema, { target: 'openapi-3.0' })
 
-/** The error body the API answers with this code, as an example. */
+/**
+ * The error body the API answers with a code, as an example.
+ *
+ * @param code The error code.
+ * @returns An OpenAPI example: the code's message as summary, and the body as value.
+ */
 const errorExample = (code: ApiErrorCode) => {
   const { status, message } = kit.API_ERRORS[code]
   const issues = code === 'VALIDATION_FAILED' ? [{ path: 'email', message: 'Invalid email address' }] : undefined
@@ -85,9 +113,12 @@ const errorExample = (code: ApiErrorCode) => {
 /** #region Setup */
 
 /**
- * Serves the API documentation: the OpenAPI document at /docs/openapi.json (for tools and client
- * generators), and Scalar's reference page, built from it, at /docs.
- * Call it before helmet: the page loads Scalar from a CDN, which helmet's Content-Security-Policy blocks.
+ * Serves the API documentation.
+ * The OpenAPI document at `/docs/openapi.json` (for tools and client generators), and Scalar's
+ * reference page, built from it, at `/docs`. Call it before helmet: the page loads Scalar from a CDN,
+ * which helmet's Content-Security-Policy blocks.
+ *
+ * @param app The Nest app, before it listens.
  */
 export function setupDocs(app: INestApplication): void {
   const config = new DocumentBuilder()

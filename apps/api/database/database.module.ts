@@ -6,11 +6,13 @@ import type { Env } from '@/config/env.config'
 import { databaseConfig } from '@/config/database.config'
 
 /**
- * Connects to PostgreSQL once for the whole app. The app doesn't start if Postgres is down or the
- * credentials are wrong, and the connection closes on shutdown.
+ * Connects to PostgreSQL once for the whole app.
+ * The app doesn't start if Postgres is down or the credentials are wrong, and the connection closes
+ * on shutdown.
+ *
  * Feature modules then register their entities with `TypeOrmModule.forFeature([...])` and inject
- * repositories with `@InjectRepository(Entity)`.
- * Store instants as `timestamptz`; convert to a business's timezone in code.
+ * repositories with `@InjectRepository(Entity)`. Store instants as `timestamptz`; convert to a
+ * business's timezone in code.
  */
 @Module({
   imports: [

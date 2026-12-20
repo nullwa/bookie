@@ -21,7 +21,10 @@ const valid = {
   lastName: 'Lovelace',
 }
 
-/** Rate-limit storage the tests can reset: each test gets a fresh budget (login allows 5 a minute). */
+/**
+ * Rate-limit storage the tests can reset.
+ * Each test gets a fresh budget (login allows 5 a minute).
+ */
 const throttlerStorage = {
   current: new ThrottlerStorageService(),
   increment(...args: Parameters<ThrottlerStorage['increment']>) {
@@ -33,7 +36,12 @@ const throttlerStorage = {
   },
 }
 
-/** The error body the API answers with this code and its default message. */
+/**
+ * The error body the API answers with a code and its default message.
+ *
+ * @param code The error code.
+ * @returns The whole body, as the API sends it.
+ */
 const errorOf = (code: ApiErrorCode): ApiError => ({
   success: false,
   error: { status: API_ERRORS[code].status, code, message: API_ERRORS[code].message },
@@ -73,13 +81,22 @@ describe('Auth (e2e)', () => {
     return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
   }
 
-  /** Registers Ada (or someone else) and returns what the API answered: tokens and user. */
+  /**
+   * Registers Ada, or someone else.
+   *
+   * @param body The new account; Ada's unless given.
+   * @returns What the API answered: the tokens and the user.
+   */
   const registered = async (body: object = valid): Promise<AuthResponse> => {
     const res = await register(body).expect(201)
     return (res.body as ApiSuccess<AuthResponse>).data
   }
 
-  /** The saved user, read straight from the database. */
+  /**
+   * The saved user, read straight from the database.
+   *
+   * @returns The only row of `users`, with its snake_case columns.
+   */
   const savedUser = async () => {
     const rows: Record<string, unknown>[] = await db.query(
       'select id, email, first_name, last_name, role, abilities, avatar_url, email_verified_at from users'
@@ -88,12 +105,21 @@ describe('Auth (e2e)', () => {
     return rows[0]!
   }
 
-  /** The hashes of the stored refresh tokens that can still be used, oldest first. */
+  /**
+   * The stored refresh tokens that can still be used.
+   *
+   * @returns Their hashes, oldest first.
+   */
   const storedTokens = async () => {
     const rows: { token_hash: string }[] = await db.query('select token_hash from user_tokens where used_at is null order by id')
     return rows.map((row) => row.token_hash)
   }
 
+  /**
+   * Deactivates an account, straight in the database.
+   *
+   * @param id The user's id.
+   */
   const deactivate = (id: number) => db.query('update users set is_active = false where id = $1', [id])
 
   describe('POST /auth/register', () => {

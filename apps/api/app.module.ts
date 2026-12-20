@@ -16,6 +16,11 @@ import { RolesGuard } from '@/common/guards/roles.guard'
 import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
 
+/**
+ * The root module: config, database, feature modules, and what applies to every route.
+ * Guards, the validation pipe, the response interceptor and the exception filter are registered here
+ * rather than in `main.ts`, so they also apply in tests built from {@link AppModule}.
+ */
 @Module({
   imports: [
     // Bun already loads the root .env (`--env-file` in package.json), so ConfigModule only validates it.
@@ -33,7 +38,6 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
     }),
   ],
   providers: [
-    // Registered here rather than in main.ts so they also apply in tests built from AppModule.
     // Guards run in this order: rate limit, then who the user is, then what they may do.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthJwtGuard },

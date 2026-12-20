@@ -6,19 +6,30 @@ import type { UserRole } from '@bookie/kit'
 
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
-/** Every seeded account's email ends with it, so re-seeding replaces only those. `.test` is reserved: no real inbox. */
+/**
+ * Every seeded account's email ends with it, so re-seeding replaces only those.
+ * `.test` is reserved: no real inbox.
+ */
 export const SEED_EMAIL_DOMAIN = 'bookie.test'
 
-/** The password of every seeded account. */
+/**
+ * The password of every seeded account.
+ */
 export const SEED_PASSWORD = 'password123'
 
-/** How many accounts of each role. The first of each has a known email: `<role>@bookie.test` (e.g. owner@bookie.test). */
+/**
+ * How many accounts of each role.
+ * The first of each has a known email: `<role>@bookie.test` (e.g. `owner@bookie.test`).
+ */
 export const SEED_COUNTS = { admin: 1, owner: 3, manager: 3, staff: 6, client: 20 } as const satisfies Record<UserRole, number>
 
 /**
  * Replaces the seeded accounts with fresh fake ones (Faker): names, avatars, most emails verified.
- * Accounts outside SEED_EMAIL_DOMAIN are left alone. The entity hashes the password and gives each
- * role its abilities, as for a real sign-up. Returns how many accounts were created.
+ * Accounts outside {@link SEED_EMAIL_DOMAIN} are left alone. The entity hashes the password and gives
+ * each role its abilities, as for a real sign-up.
+ *
+ * @param dataSource The connection to seed through.
+ * @returns How many accounts were created.
  */
 export async function seedUsers(dataSource: DataSource): Promise<number> {
   const repository = dataSource.getRepository(UserEntity)

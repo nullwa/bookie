@@ -9,13 +9,22 @@ import { ROLES_KEY } from '@/common/decorators/roles.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 
 /**
- * Registered globally, after the AuthJwtGuard: on a route with @Roles(...), a user whose role isn't
- * listed gets 403 FORBIDDEN. Routes without @Roles, and @Public() ones, are left alone.
+ * Registered globally, after `AuthJwtGuard`: checks the roles `@Roles()` asks for.
+ * A user whose role isn't listed gets `FORBIDDEN` (403). Routes without `@Roles()`, and `@Public()`
+ * ones, are left alone.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly _reflector: Reflector) {}
 
+  /**
+   * Lets the request through if the route lists no roles, or the user has one of them.
+   *
+   * @param context The current request.
+   * @returns `true` when the request may go on.
+   * @throws ApiException `UNAUTHORIZED` (401) if no user is signed in.
+   * @throws ApiException `FORBIDDEN` (403) otherwise.
+   */
   canActivate(context: ExecutionContext): boolean {
     const roles = this._reflector.getAllAndOverride<UserRole[] | undefined>(ROLES_KEY, [context.getHandler(), context.getClass()])
     if (!roles?.length || isPublic(this._reflector, context)) return true

@@ -1,6 +1,6 @@
 /**
- * Fills the database of DATABASE_URL with fake data: `bun run db:seed`. Refuses to run in production.
- * Re-running replaces the seeded data and keeps everything else.
+ * Fills the database of `DATABASE_URL` with fake data: `bun run db:seed`.
+ * Refuses to run in production. Re-running replaces the seeded data and keeps everything else.
  */
 import 'reflect-metadata'
 
@@ -11,8 +11,16 @@ import { databaseConfig } from '@/config/database.config'
 import { validateEnv } from '@/config/env.config'
 import { SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
 
+/**
+ * Logs the result, or the failure.
+ */
 const logger = new Logger('Seed')
 
+/**
+ * Seeds every table, then closes the connection.
+ *
+ * @throws Error in production, before touching the database.
+ */
 async function seed() {
   const env = validateEnv(process.env)
   if (env.APP_ENV === 'production') throw new Error('Refusing to seed a production database.')

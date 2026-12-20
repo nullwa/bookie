@@ -14,11 +14,17 @@ import { AppModule } from '@/app.module'
 import { Public } from '@/common/decorators/public.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 
+/**
+ * A body to validate: a name and a positive age.
+ */
 class ProbeDto extends createZodDto(
   z.strictObject({ name: z.string().min(1), age: z.coerce.number().int().positive() })
 ) {}
 
-/** Test-only routes, mounted next to the real AppModule. Public: sessions are tested in guards.e2e.spec.ts. */
+/**
+ * Test-only routes, mounted next to the real `AppModule`.
+ * Public: sessions are tested in `guards.e2e.spec.ts`.
+ */
 @Public()
 @Controller('probe')
 class ProbeController {

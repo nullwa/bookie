@@ -2,7 +2,9 @@ import { z } from 'zod'
 
 import type { SeedResponse } from '../types/dev.type.ts'
 
-/** What `POST /dev/seed` returns (SeedResponse). */
+/**
+ * What `POST /dev/seed` returns ({@link SeedResponse}).
+ */
 export const seedResponseSchema = z.object({
   users: z.int().nonnegative(),
   password: z.string(),

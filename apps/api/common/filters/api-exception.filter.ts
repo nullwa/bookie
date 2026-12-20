@@ -11,22 +11,29 @@ import { ApiException } from '@/common/exceptions/api.exception'
 import { ValidationException } from '@/common/exceptions/validation.exception'
 
 /**
- * Registered globally: every error leaves the API as an ApiError (see @bookie/kit).
- * - ApiException (our code): its code, status and message; ValidationException adds the issues.
- * - Other HttpException (thrown by Nest or a library: 404 route, 429...): a code guessed from its
+ * Registered globally: every error leaves the API as an {@link ApiError}.
+ * - {@link ApiException} (our code): its code, status and message; {@link ValidationException} adds
+ *   the issues.
+ * - Other `HttpException` (thrown by Nest or a library: 404 route, 429...): a code guessed from its
  *   status, and its own message.
- * - Express's own errors (malformed JSON, body too large...): Nest wraps them in an HttpException;
+ * - Express's own errors (malformed JSON, body too large...): Nest wraps them in an `HttpException`;
  *   they get the default message of their code, since theirs are technical ("Unexpected EOF").
  * - Postgres rejecting bad data (duplicate, missing reference, invalid value): the code of the
- *   violated constraint in PG_CONSTRAINT_ERRORS (e.g. EMAIL_ALREADY_USED), else the one PG_ERRORS gives
- *   (e.g. CONFLICT), with its default message. Table and constraint names stay in the logs.
- *   So services don't catch database errors: they let the insert fail.
- * - Anything else is a bug: logged with its stack, answered as INTERNAL_ERROR that reveals nothing.
+ *   violated constraint in {@link PG_CONSTRAINT_ERRORS} (e.g. `EMAIL_ALREADY_USED`), else the one
+ *   {@link PG_ERRORS} gives (e.g. `CONFLICT`), with its default message. Table and constraint names
+ *   stay in the logs. So services don't catch database errors: they let the insert fail.
+ * - Anything else is a bug: logged with its stack, answered as `INTERNAL_ERROR` that reveals nothing.
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly _logger = new Logger(ApiExceptionFilter.name)
 
+  /**
+   * Answers the request with the error body, and logs what deserves a look.
+   *
+   * @param exception Whatever was thrown.
+   * @param host The current request and response.
+   */
   catch(exception: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>()
     const error = toErrorDetail(exception)
@@ -47,6 +54,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
 /** #region Parsers and helpers */
 
+/**
+ * The error body's `error` for whatever was thrown (see {@link ApiExceptionFilter} for the rules).
+ *
+ * @param exception Whatever was thrown.
+ * @returns Its status, code and message, and the issues of a {@link ValidationException}.
+ */
 function toErrorDetail(exception: unknown): ApiErrorDetail {
   if (exception instanceof ApiException) {
     const detail: ApiErrorDetail = { status: exception.getStatus(), code: exception.code, message: exception.message }
@@ -71,9 +84,12 @@ function toErrorDetail(exception: unknown): ApiErrorDetail {
 }
 
 /**
- * The Postgres error behind an exception, or undefined if there is none.
+ * The Postgres error behind an exception.
  * Follows the whole chain: TypeORM wraps it as `driverError`, other code as `cause`, and a raw pg query
  * throws it directly.
+ *
+ * @param exception Whatever was thrown.
+ * @returns The Postgres error, or `undefined` if there is none.
  */
 function postgresErrorOf(exception: unknown): DatabaseError | undefined {
   const seen = new Set<unknown>()
@@ -87,12 +103,22 @@ function postgresErrorOf(exception: unknown): DatabaseError | undefined {
   return undefined
 }
 
-/** The precise code of the violated constraint, if PG_CONSTRAINT_ERRORS has one. */
+/**
+ * The precise code of the violated constraint.
+ *
+ * @param pg The Postgres error.
+ * @returns Its code in {@link PG_CONSTRAINT_ERRORS}, or `undefined` if the constraint has none.
+ */
 function constraintCode(pg: DatabaseError): ApiErrorCode | undefined {
   return pg.constraint && pg.constraint in PG_CONSTRAINT_ERRORS ? PG_CONSTRAINT_ERRORS[pg.constraint as keyof typeof PG_CONSTRAINT_ERRORS] : undefined
 }
 
-/** Code for an HttpException that doesn't carry one (Nest's or a library's), from its status. */
+/**
+ * The code of an `HttpException` that doesn't carry one (Nest's or a library's), from its status.
+ *
+ * @param status The exception's HTTP status.
+ * @returns The matching code; `INTERNAL_ERROR` for any 5xx, `BAD_REQUEST` for any other 4xx.
+ */
 function codeFor(status: number): ApiErrorCode {
   switch (status) {
     case HttpStatus.UNAUTHORIZED:
@@ -110,7 +136,13 @@ function codeFor(status: number): ApiErrorCode {
   }
 }
 
-/** Nest's built-in exceptions respond with `{ message }`, where message can be a string or a list. */
+/**
+ * The message of an `HttpException`'s response.
+ * Nest's built-in exceptions respond with `{ message }`, where `message` can be a string or a list.
+ *
+ * @param response What `getResponse()` gave.
+ * @returns The message, a list joined with `; `, or `undefined` if there is none.
+ */
 function messageOf(response: string | object): string | undefined {
   if (typeof response === 'string') return response
   if ('message' in response) {
@@ -122,9 +154,13 @@ function messageOf(response: string | object): string | undefined {
 }
 
 /**
- * Nest keeps the Express error it wrapped as `cause`. Express's body parser errors carry a numeric
- * `status` and a string `type` (e.g. 'entity.parse.failed'); requiring both keeps other libraries'
- * errors that only have a `status` (HTTP clients) from losing their message.
+ * Whether Nest wrapped one of Express's own errors in this exception.
+ * Nest keeps the Express error as `cause`. Express's body parser errors carry a numeric `status` and a
+ * string `type` (e.g. `'entity.parse.failed'`); requiring both keeps other libraries' errors that only
+ * have a `status` (HTTP clients) from losing their message.
+ *
+ * @param exception The exception to check.
+ * @returns `true` for an Express error.
  */
 function isFromExpress(exception: HttpException): boolean {
   const { cause } = exception

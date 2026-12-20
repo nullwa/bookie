@@ -1,8 +1,8 @@
 import type { API_ERRORS } from '../constants/api-error.constant.ts'
 
 /**
- * Identifies what went wrong in a failed request. Stable: the web app can switch on it.
- * One of the keys of {@link API_ERRORS}; add a code there and this type follows.
+ * Identifies what went wrong in a failed request.
+ * Stable: the web app can switch on it. One of the keys of {@link API_ERRORS}; add a code there and this type follows.
  *
  * @example 'NOT_FOUND'
  */
@@ -10,7 +10,7 @@ export type ApiErrorCode = keyof typeof API_ERRORS
 
 /**
  * One invalid field of a request, sent in {@link ApiErrorDetail.issues} when validation fails.
-
+ *
  * @example { path: 'email', message: 'Invalid email address' }
  */
 export interface ApiValidationIssue {
@@ -49,8 +49,8 @@ export interface ApiSuccess<T = unknown> {
 }
 
 /**
- * Body of every error response, whatever the cause: invalid input, missing resource, rate limit,
- * server bug...
+ * Body of every error response.
+ * Whatever the cause: invalid input, missing resource, rate limit, server bug...
  *
  * @example { success: false, error: { status: 404, code: 'NOT_FOUND', message: 'Booking not found' } }
  */
@@ -60,8 +60,8 @@ export interface ApiError {
 }
 
 /**
- * Body of any response from the API. Check `success` to know which one you have: TypeScript then
- * knows whether `data` or `error` is there.
+ * Body of any response from the API.
+ * Check `success` to know which one you have: TypeScript then knows whether `data` or `error` is there.
  *
  * @template T Type of the data the endpoint returns on success.
  *

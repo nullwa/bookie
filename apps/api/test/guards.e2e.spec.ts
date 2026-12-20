@@ -15,7 +15,9 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { Roles } from '@/common/decorators/roles.decorator'
 
-/** Test-only routes, one per decorator. */
+/**
+ * Test-only routes, one per decorator.
+ */
 @Controller('guarded')
 class GuardedController {
   @Public()
@@ -42,7 +44,9 @@ class GuardedController {
   }
 }
 
-/** Every route of a controller under @Roles, one of them narrowed again. */
+/**
+ * Every route of a controller under `@Roles()`, one of them narrowed again.
+ */
 @Roles('admin')
 @Controller('admin')
 class AdminController {
@@ -76,15 +80,35 @@ describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
     await app.close()
   })
 
-  /** An access token of a user with this role and abilities, as login gives it. */
+  /**
+   * An access token, as sign-in gives it.
+   *
+   * @param role The user's role.
+   * @param abilities The user's abilities; none unless given.
+   * @param expiresIn Seconds until it expires; 15 minutes unless given.
+   * @returns The signed token.
+   */
   const token = (role: UserRole, abilities: Ability[] = [], expiresIn = 900) =>
     jwt.sign({ sub: '7', role, abilities, purpose: 'access' }, { expiresIn })
 
+  /**
+   * Sends a `GET` request.
+   *
+   * @param path The route.
+   * @param accessToken Sent as a Bearer token, if given.
+   * @returns The request, ready for `expect`.
+   */
   const get = (path: string, accessToken?: string) => {
     const req = request(app.getHttpServer()).get(path)
     return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
   }
 
+  /**
+   * The error body the API answers with a code and its default message.
+   *
+   * @param code The error code.
+   * @returns The whole body, as the API sends it.
+   */
   const errorOf = (code: 'UNAUTHORIZED' | 'TOKEN_EXPIRED' | 'FORBIDDEN'): ApiError => ({
     success: false,
     error: { status: API_ERRORS[code].status, code, message: API_ERRORS[code].message },

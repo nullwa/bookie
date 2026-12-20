@@ -8,8 +8,15 @@ import { AppModule } from '@/app.module'
 import { setupDocs } from '@/config/docs.config'
 import type { Env } from '@/config/env.config'
 
+/**
+ * Logs startup, and its failure.
+ */
 const logger = new Logger('Bootstrap')
 
+/**
+ * Starts the API: shutdown hooks, proxies, the docs outside production, security headers, CORS,
+ * then listens on `API_PORT`.
+ */
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule)
   const config = app.get<ConfigService<Env, true>>(ConfigService)
@@ -28,10 +35,7 @@ async function bootstrap() {
   // Validation, error format and rate limiting are registered in AppModule.
   app.use(helmet())
 
-  /**
-   * Restricts CORS to your frontend origin in production.
-   * API_CORS should be set per environment (see the root .env).
-   */
+  // Only the web app's origin (API_CORS, set per environment in the root .env) may call the API from a browser.
   const port = config.get('API_PORT', { infer: true })
   const cors = config.get('API_CORS', { infer: true })
   app.enableCors({ origin: cors, credentials: true })

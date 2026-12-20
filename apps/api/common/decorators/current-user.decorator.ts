@@ -4,7 +4,8 @@ import type { ExecutionContext } from '@nestjs/common'
 import type { AuthRequest } from '@bookie/kit'
 
 /**
- * The signed-in user (AuthUser in @bookie/kit), set by the AuthJwtGuard. Use it on routes that aren't @Public(): on those, it's undefined.
+ * The signed-in user (`AuthUser`), as `AuthJwtGuard` read it from the access token.
+ * Use it only on routes that aren't `@Public()`: on those, it's `undefined`.
  *
  * @example
  * @Get('me')

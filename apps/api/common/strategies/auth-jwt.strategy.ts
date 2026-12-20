@@ -9,9 +9,9 @@ import { ApiException } from '@/common/exceptions/api.exception'
 import type { Env } from '@/config/env.config'
 
 /**
- * Passport's 'jwt' strategy, run by the AuthJwtGuard on every route but @Public() ones: reads the
- * Bearer token from the Authorization header, checks its signature (HS256, AUTH_JWT_SECRET) and expiry,
- * then gives `request.user` from its content. No database read.
+ * Passport's `jwt` strategy, run by `AuthJwtGuard` on every route but `@Public()` ones.
+ * Reads the Bearer token from the `Authorization` header, checks its signature (HS256,
+ * `AUTH_JWT_SECRET`) and expiry, then gives `request.user` from its content. No database read.
  */
 @Injectable()
 export class AuthJwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -23,6 +23,13 @@ export class AuthJwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     })
   }
 
+  /**
+   * Turns a verified token's payload into the signed-in user.
+   *
+   * @param payload The token's content, signature and expiry already checked.
+   * @returns The user for `request.user`.
+   * @throws ApiException `UNAUTHORIZED` (401) for a token that isn't an access token.
+   */
   validate({ sub, role, abilities, purpose }: AccessTokenPayload): AuthUser {
     if (purpose !== 'access') throw new ApiException('UNAUTHORIZED')
     return { id: Number(sub), role, abilities }

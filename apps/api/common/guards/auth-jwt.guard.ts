@@ -7,10 +7,10 @@ import { isPublic } from '@/common/decorators/public.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 
 /**
- * Registered globally, after the ThrottlerGuard: every route requires an access token, except
- * @Public() ones. Passport's 'jwt' strategy (AuthJwtStrategy) checks it and sets `request.user`.
- * - no token, bad signature, refresh token: 401 UNAUTHORIZED
- * - expired: 401 TOKEN_EXPIRED, so the web app knows to refresh it
+ * Registered globally, after `ThrottlerGuard`: every route requires an access token, except `@Public()` ones.
+ * Passport's `jwt` strategy (`AuthJwtStrategy`) checks it and sets `request.user`.
+ * - No token, bad signature, refresh token: `UNAUTHORIZED` (401).
+ * - Expired: `TOKEN_EXPIRED` (401), so the web app knows to refresh it.
  */
 @Injectable()
 export class AuthJwtGuard extends AuthGuard('jwt') {
@@ -18,10 +18,26 @@ export class AuthJwtGuard extends AuthGuard('jwt') {
     super()
   }
 
+  /**
+   * Skips the token check on `@Public()` routes; elsewhere runs Passport's `jwt` strategy.
+   *
+   * @param context The current request.
+   * @returns `true` when the request may go on.
+   */
   override canActivate(context: ExecutionContext) {
     return isPublic(this._reflector, context) || super.canActivate(context)
   }
 
+  /**
+   * Turns Passport's outcome into the signed-in user, or an API error.
+   *
+   * @param error An error thrown while checking the token.
+   * @param user The user the strategy gave, or `false`.
+   * @param info Why there is no user, e.g. a `TokenExpiredError`.
+   * @returns The signed-in user.
+   * @throws ApiException `TOKEN_EXPIRED` (401) for an expired token.
+   * @throws ApiException `UNAUTHORIZED` (401) for a missing or invalid one.
+   */
   override handleRequest<TUser>(error: unknown, user: TUser | false, info: unknown): TUser {
     if (error) throw error
     if (user) return user

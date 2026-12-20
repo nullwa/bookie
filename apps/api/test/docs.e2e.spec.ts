@@ -74,7 +74,13 @@ describe('API docs (e2e)', () => {
     expect(paths['/auth/me'].get.security).toBeUndefined() // the document-wide requirement: a token
     expect(paths['/auth/login'].post.security).toEqual([{}]) // none
   })
-  /** Every operation of the document, with its method and path. */
+
+  /**
+   * Every operation of the document.
+   *
+   * @param paths The document's `paths`.
+   * @returns Each operation, with a name made of its method and path (e.g. `POST /auth/login`).
+   */
   const operations = (paths: Record<string, Record<string, any>>) =>
     Object.entries(paths).flatMap(([path, item]) => Object.entries(item).map(([method, operation]) => ({ name: `${method.toUpperCase()} ${path}`, operation })))
 
