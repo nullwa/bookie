@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 
 import { AuthJwtStrategy } from '@/common/strategies/auth-jwt.strategy'
+import { GoogleStrategy } from '@/common/strategies/google.strategy'
 import type { Env } from '@/config/env.config'
 import { AuthController } from '@/modules/auth/auth.controller'
 import { AuthService } from '@/modules/auth/auth.service'
@@ -11,13 +12,14 @@ import { MailModule } from '@/modules/mail/mail.module'
 import { UsersModule } from '@/modules/users/users.module'
 
 /**
- * Registration, email verification, sign-in, password reset, sign-out and the signed-in user's profile,
- * under `/auth`.
+ * Registration, email verification, sign-in (with a password or Google), password change and reset,
+ * sign-out and the signed-in user's profile, under `/auth`.
  * {@link JwtModule} signs the tokens: access tokens with its defaults (`AUTH_JWT_SECRET`,
  * `AUTH_ACCESS_TTL`), refresh tokens with their own secret and lifetime, email verification and password
  * reset tokens with their own lifetimes (see {@link AuthService}). Each token's `purpose` keeps it from passing for another,
  * and only HS256 signatures are accepted.
- * {@link AuthJwtStrategy} reads the access token on every request that isn't public.
+ * {@link AuthJwtStrategy} reads the access token on every request that isn't public, and
+ * {@link GoogleStrategy} runs Google sign-in (OAuth 2.0 with `GOOGLE_CLIENT` and `GOOGLE_SECRET`).
  */
 @Module({
   imports: [
@@ -34,6 +36,6 @@ import { UsersModule } from '@/modules/users/users.module'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthJwtStrategy],
+  providers: [AuthService, AuthJwtStrategy, GoogleStrategy],
 })
 export class AuthModule {}

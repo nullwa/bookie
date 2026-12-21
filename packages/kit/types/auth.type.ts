@@ -90,6 +90,21 @@ export interface AuthTokens {
 }
 
 /**
+ * What the API reads from the user's Google profile, at the end of Google sign-in.
+ * Names fall back on what Google has: `firstName` on the full name or the address, `lastName` on `''`.
+ *
+ * @example { sub: '1098…', email: 'ada@gmail.com', emailVerified: true, firstName: 'Ada', lastName: 'Lovelace', avatarUrl: 'https://lh3.googleusercontent.com/…' }
+ */
+export interface GoogleProfile {
+  sub: string
+  email: string
+  emailVerified: boolean
+  firstName: string
+  lastName: string
+  avatarUrl: string | null
+}
+
+/**
  * What `POST /auth/login` and `POST /auth/refresh` return.
  * A new pair of tokens, and the signed-in user.
  *

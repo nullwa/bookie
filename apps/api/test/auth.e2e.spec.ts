@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import type { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
@@ -10,9 +12,11 @@ import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
 import { API_ERRORS, ROLE_ABILITIES } from '@bookie/kit'
-import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, MailMessage, User } from '@bookie/kit'
+import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, GoogleProfile, MailMessage, User } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
+import { GOOGLE_STATE_COOKIE, GoogleStrategy } from '@/common/strategies/google.strategy'
+import { GOOGLE_HANDOFF_TTL } from '@/modules/auth/auth.service'
 import { MailService } from '@/modules/mail/mail.service'
 import { hashToken } from '@/modules/users/users.service'
 import { UsersTasks } from '@/modules/users/users.tasks'
@@ -50,6 +54,12 @@ const mailbox = {
 }
 
 /**
+ * Ada's Google account, as `GoogleStrategy` reads it.
+ * Each Google sign-in in the tests gets this profile, with the test's changes.
+ */
+const adaOnGoogle: GoogleProfile = { sub: 'google-ada', email: 'ada@example.com', emailVerified: true, firstName: 'Ada', lastName: 'Lovelace', avatarUrl: 'https://example.com/ada.png' }
+
+/**
  * The last email sent to an address, waiting for it: emails go out in the background.
  *
  * @param email The address.
@@ -83,10 +93,11 @@ const verificationLinkTo = async (email: string): Promise<string> => {
  * The token of the password reset link in the last reset email sent to an address, waiting for it.
  *
  * @param email The address.
+ * @param subject The email's subject: `Set your password` for an account without one.
  * @returns The token, as the web app's form would send it.
  */
-const resetTokenTo = async (email: string): Promise<string> => {
-  const link = (await mailTo(email, 'Reset your password')).text.match(/\S+\/reset-password\?token=\S+/)?.[0]
+const resetTokenTo = async (email: string, subject = 'Reset your password'): Promise<string> => {
+  const link = (await mailTo(email, subject)).text.match(/\S+\/reset-password\?token=\S+/)?.[0]
   if (!link) throw new Error(`No reset link in the email to ${email}`)
   expect(link).toStartWith('http://localhost:3000/reset-password?token=')
   return new URL(link).searchParams.get('token')!
@@ -680,6 +691,180 @@ describe('Auth (e2e)', () => {
       await forgot(valid.email).expect(200)
       const res = await reset(await resetTokenTo(valid.email), 'short').expect(400)
       expect(res.body.error.issues.map((i: { path: string }) => i.path)).toEqual(['password'])
+    })
+  })
+
+  describe('Google sign-in (/auth/google)', () => {
+    /**
+     * What the fake Google answers with, for the next sign-in.
+     * Ada's account ({@link adaOnGoogle}) unless a test changes it.
+     */
+    let googleAnswers: GoogleProfile
+    /**
+     * What the API sent to Google's token endpoint, last time.
+     * `undefined` until the API swaps a code, so a test can tell it never did.
+     */
+    let tokenRequest: Record<string, string> | undefined
+
+    beforeAll(() => {
+      // Google's side is faked where passport-oauth2 talks to it: the code swap and the profile.
+      const strategy = app.get(GoogleStrategy) as unknown as {
+        _oauth2: { getOAuthAccessToken: (code: string, params: Record<string, string>, callback: (...args: unknown[]) => void) => void }
+        userProfile: (accessToken: string, done: (error: unknown, profile?: object) => void) => void
+      }
+      strategy._oauth2.getOAuthAccessToken = (_code, params, callback) => {
+        tokenRequest = params
+        callback(null, 'google-access-token', 'google-refresh-token', {})
+      }
+      strategy.userProfile = (_accessToken, done) => {
+        const { sub, email, emailVerified, firstName, lastName, avatarUrl } = googleAnswers
+        done(null, { id: sub, displayName: `${firstName} ${lastName}`, name: { givenName: firstName, familyName: lastName }, emails: [{ value: email, verified: emailVerified }], photos: avatarUrl ? [{ value: avatarUrl }] : [] })
+      }
+    })
+
+    beforeEach(() => {
+      googleAnswers = adaOnGoogle
+      tokenRequest = undefined
+    })
+
+    /**
+     * Opens `GET /auth/google`, as the browser would.
+     *
+     * @returns Where it redirects (Google), and the state cookie it set.
+     */
+    const start = async () => {
+      const res = await open('/auth/google').expect(302)
+      const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith(`${GOOGLE_STATE_COOKIE}=`))!
+      return { google: new URL(res.headers.location!), cookie, pair: cookie.split(';')[0]! }
+    }
+
+    /**
+     * Opens `GET /auth/google/callback`, as Google would send the browser.
+     *
+     * @param query The callback's query.
+     * @param cookie The `name=value` cookie pair the browser sends, if any.
+     * @returns What the web app gets in the URL fragment.
+     */
+    const callback = async (query: Record<string, string>, cookie?: string) => {
+      const req = open(`/auth/google/callback?${new URLSearchParams(query).toString()}`)
+      const res = await (cookie ? req.set('Cookie', cookie) : req).expect(302)
+      const target = new URL(res.headers.location!)
+      expect(target.origin + target.pathname).toBe('http://localhost:3000/auth/google/callback')
+      return Object.fromEntries(new URLSearchParams(target.hash.slice(1)))
+    }
+
+    /**
+     * Signs in with Google from start to end, Google answering with Ada's profile and these changes.
+     *
+     * @param changes What differs from {@link adaOnGoogle}.
+     * @returns What the web app gets: `refreshToken`, or `error`.
+     */
+    const throughGoogle = async (changes: Partial<GoogleProfile> = {}) => {
+      googleAnswers = { ...adaOnGoogle, ...changes }
+      const { google, pair } = await start()
+      return callback({ code: 'google-code', state: google.searchParams.get('state')! }, pair)
+    }
+
+    /**
+     * Signs in with Google, then swaps the handed-off token like the web app does.
+     *
+     * @param changes What differs from {@link adaOnGoogle}.
+     * @returns What `POST /auth/refresh` answered.
+     */
+    const googleSignedIn = async (changes: Partial<GoogleProfile> = {}): Promise<AuthResponse> => {
+      const { refreshToken } = await throughGoogle(changes)
+      expect(refreshToken).toBeString()
+      return ((await refresh(refreshToken!).expect(200)).body as ApiSuccess<AuthResponse>).data
+    }
+
+    it('redirects to Google with a state and a PKCE challenge, tied to the browser by an httpOnly cookie', async () => {
+      const { google, cookie, pair } = await start()
+
+      expect(google.origin + google.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+      expect(Object.fromEntries(google.searchParams)).toMatchObject({ client_id: 'test-client.apps.googleusercontent.com', response_type: 'code', scope: 'openid email profile', code_challenge_method: 'S256' })
+      expect(google.searchParams.get('redirect_uri')).toEndWith('/auth/google/callback')
+      expect(cookie).toContain('HttpOnly')
+      expect(cookie).toContain('Path=/auth/google')
+      expect(cookie).toContain('SameSite=Lax')
+
+      await callback({ code: 'google-code', state: google.searchParams.get('state')! }, pair)
+      const verifier = tokenRequest!.code_verifier!
+      expect(createHash('sha256').update(verifier).digest('base64url')).toBe(google.searchParams.get('code_challenge')!)
+    })
+
+    it('creates a verified client account without a password, then signs in to the same one', async () => {
+      const { user } = await googleSignedIn()
+      expect(user).toMatchObject({ email: valid.email, firstName: 'Ada', lastName: 'Lovelace', role: 'client', googleId: 'google-ada', avatarUrl: 'https://example.com/ada.png', emailVerifiedAt: expect.any(String) })
+
+      const again = await googleSignedIn({ email: 'ada.new@example.com' })
+      expect(again.user.id).toBe(user.id)
+      expect(again.user.email).toBe(valid.email)
+    })
+
+    it('hands the web app a refresh token that lives 2 minutes and works once', async () => {
+      const { refreshToken } = await throughGoogle()
+      const { iat, exp } = app.get(JwtService).decode<{ iat: number; exp: number }>(refreshToken!)
+      expect(exp - iat).toBe(GOOGLE_HANDOFF_TTL)
+
+      const { data } = (await refresh(refreshToken!).expect(200)).body as ApiSuccess<AuthResponse>
+      await refresh(refreshToken!).expect(401)
+      expect(await storedTokens()).toEqual([])
+      expect(data.refreshToken).toBeString()
+    })
+
+    it('links an account with the same email, which keeps its password', async () => {
+      const { user } = await registered()
+      expect((await googleSignedIn()).user).toMatchObject({ id: user.id, googleId: 'google-ada' })
+      await login({ email: valid.email, password: valid.password }).expect(200)
+    })
+
+    it('takes over an account whose email was never verified: its password goes', async () => {
+      const { data: user } = (await register(valid).expect(201)).body as ApiSuccess<User>
+      expect((await googleSignedIn()).user).toMatchObject({ id: user.id, googleId: 'google-ada', emailVerifiedAt: expect.any(String) })
+      expect((await login({ email: valid.email, password: valid.password }).expect(401)).body).toEqual(errorOf('PASSWORD_NOT_SET'))
+    })
+
+    it('fails, back in the web app, when the sign-in did not start in this browser or the user said no', async () => {
+      const { google, pair } = await start()
+      const state = google.searchParams.get('state')!
+
+      expect(await callback({ code: 'google-code', state })).toEqual({ error: 'GOOGLE_SIGN_IN_FAILED' })
+      expect(await callback({ code: 'google-code', state: 'forged' }, pair)).toEqual({ error: 'GOOGLE_SIGN_IN_FAILED' })
+      expect(await callback({ error: 'access_denied', state }, pair)).toEqual({ error: 'GOOGLE_SIGN_IN_FAILED' })
+      expect(tokenRequest).toBeUndefined()
+    })
+
+    it('refuses an unverified Google address, an email linked to another Google account, and a deactivated account', async () => {
+      const { user } = await googleSignedIn()
+
+      expect(await throughGoogle({ sub: 'google-grace', email: 'grace@example.com', emailVerified: false })).toEqual({ error: 'GOOGLE_SIGN_IN_FAILED' })
+      expect(await throughGoogle({ sub: 'google-impostor' })).toEqual({ error: 'GOOGLE_ACCOUNT_CONFLICT' })
+      await deactivate(user.id)
+      expect(await throughGoogle()).toEqual({ error: 'ACCOUNT_DEACTIVATED' })
+    })
+
+    describe('an account without a password', () => {
+      it('is told to use Google at sign-in, and emailed a link to choose a password', async () => {
+        await googleSignedIn()
+
+        expect((await login({ email: valid.email, password: 'anything at all' }).expect(401)).body).toEqual(errorOf('PASSWORD_NOT_SET'))
+        await reset(await resetTokenTo(valid.email, 'Set your password'), valid.password).expect(200)
+
+        await login({ email: valid.email, password: valid.password }).expect(200)
+        await googleSignedIn()
+      })
+
+      it('gets the "set your password" email from forgot-password too', async () => {
+        await googleSignedIn()
+        await forgot(valid.email).expect(200)
+        await resetTokenTo(valid.email, 'Set your password')
+      })
+
+      it("can't change a password it doesn't have", async () => {
+        const { accessToken } = await googleSignedIn()
+        const res = await signedIn(accessToken, '/auth/change-password', { currentPassword: 'anything', password: 'a brand new passphrase' }).expect(401)
+        expect(res.body.error.code).toBe('PASSWORD_NOT_SET')
+      })
     })
   })
 

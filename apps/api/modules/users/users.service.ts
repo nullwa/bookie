@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, LessThan, Repository } from 'typeorm'
 
-import type { CreateUserDto, User } from '@bookie/kit'
+import type { CreateUserDto, GoogleProfile, User } from '@bookie/kit'
 
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
@@ -78,6 +78,18 @@ export class UsersService {
   async findByEmail(email: string): Promise<User | null> {
     const user = await this._userRepository.findOneBy({ email })
     return user?.to() ?? null
+  }
+
+  /**
+   * Whether a user can sign in with a password.
+   *
+   * @param id The user's id.
+   * @returns `true` if the account has a password; `false` if it signs in with Google only, or if
+   * there is no such user.
+   */
+  async hasPassword(id: number): Promise<boolean> {
+    const user = await this._withPassword(id)
+    return Boolean(user?.password)
   }
 
   /**
@@ -214,6 +226,49 @@ export class UsersService {
       .andWhere(`(${column} IS NULL OR ${column} <= :since)`, { since: new Date(Date.now() - cooldown * 1000) })
       .execute()
     return Boolean(affected)
+  }
+
+  /** #endregion */
+
+  /** #region Google */
+
+  /**
+   * Finds or makes the account a Google profile signs in to.
+   * - An account already linked to this Google account (`google_id`) is used, whatever its email now.
+   * - An account with the same email is linked to it. If its address was never verified, whoever
+   *   registered it never proved they own it: its password is removed and its sessions revoked, so
+   *   only the Google account's owner keeps access. The address is marked verified.
+   * - Otherwise a `client` account is created, verified, without a password.
+   *
+   * Only call it with a profile whose email Google verified (`emailVerified`).
+   *
+   * @param profile What the Google ID token says.
+   * @returns The user, or `null` if the email belongs to an account linked to another Google account.
+   */
+  async signInWithGoogle(profile: GoogleProfile): Promise<User | null> {
+    const linked = await this._userRepository.findOneBy({ googleId: profile.sub })
+    if (linked) return linked.to()
+
+    const user = await this._userRepository.findOneBy({ email: profile.email })
+    if (!user) {
+      const { sub: googleId, email, firstName, lastName, avatarUrl } = profile
+      return (await this._userRepository.save(this._userRepository.create({ email, firstName, lastName, avatarUrl, googleId, emailVerifiedAt: new Date() }))).to()
+    }
+    if (user.googleId) return null
+
+    const unproven = !user.emailVerifiedAt
+    await this._userRepository.update(
+      { id: user.id },
+      {
+        googleId: profile.sub,
+        emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+        avatarUrl: user.avatarUrl ?? profile.avatarUrl,
+        // `update` skips the entity hooks, so `null` is stored as is: no password.
+        ...(unproven && { password: null }),
+      }
+    )
+    if (unproven) await this.revokeAllTokens(user.id)
+    return this.findById(user.id)
   }
 
   /** #endregion */

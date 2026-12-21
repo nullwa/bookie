@@ -36,7 +36,7 @@ describe('API docs (e2e)', () => {
 
   it('lists every route', async () => {
     const { paths } = await openapi()
-    expect(Object.keys(paths).sort()).toEqual(['/auth/change-password', '/auth/forgot-password', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/verify-email', '/dev/seed', '/users/{id}/deactivate', '/users/{id}/reactivate'])
+    expect(Object.keys(paths).sort()).toEqual(['/auth/change-password', '/auth/forgot-password', '/auth/google', '/auth/google/callback', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/verify-email', '/dev/seed', '/users/{id}/deactivate', '/users/{id}/reactivate'])
   })
 
   it('describes the request bodies from their Zod schemas', async () => {
@@ -109,7 +109,7 @@ describe('API docs (e2e)', () => {
     const codes = (operation: any, status: number) => Object.keys(operation.responses[status]?.content['application/json'].examples ?? {}).sort()
 
     const login = paths['/auth/login'].post
-    expect(codes(login, 401)).toEqual(['INVALID_CREDENTIALS'])
+    expect(codes(login, 401)).toEqual(['INVALID_CREDENTIALS', 'PASSWORD_NOT_SET'])
     expect(codes(login, 403)).toEqual(['ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'])
     expect(codes(login, 400)).toEqual(['VALIDATION_FAILED'])
     expect(login.responses['401'].content['application/json'].examples.INVALID_CREDENTIALS.value).toEqual({

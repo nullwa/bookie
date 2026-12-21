@@ -97,6 +97,18 @@ export const envSchema = z
      */
     AUTH_EMAIL_COOLDOWN: duration('1m'),
     /**
+     * The OAuth client id in Google Cloud, e.g. `1234-abc.apps.googleusercontent.com`.
+     * Its authorized redirect URIs must include `<API_URL>/auth/google/callback`. Empty turns Google
+     * sign-in off: `GET /auth/google` then answers `NOT_FOUND`.
+     */
+    GOOGLE_CLIENT: z.string().trim().default(''),
+    /**
+     * The OAuth client secret that goes with `GOOGLE_CLIENT`.
+     * The API uses it to swap the code from Google's callback for the user's profile. Required when
+     * `GOOGLE_CLIENT` is set.
+     */
+    GOOGLE_SECRET: z.string().trim().default(''),
+    /**
      * The SMTP server that sends the emails, e.g. `sandbox.smtp.mailtrap.io`.
      * Empty outside production: the emails are then written to the log instead of sent. Required in
      * production.
@@ -148,6 +160,10 @@ export const envSchema = z
   .refine((env) => !(env.APP_ENV === 'production' && !env.MAIL_HOST), {
     path: ['MAIL_HOST'],
     error: 'is required in production: without it, emails are only written to the log',
+  })
+  .refine((env) => !env.GOOGLE_CLIENT || env.GOOGLE_SECRET, {
+    path: ['GOOGLE_SECRET'],
+    error: 'is required when GOOGLE_CLIENT is set',
   })
   .refine((env) => env.AUTH_JWT_REFRESH_SECRET !== env.AUTH_JWT_SECRET, {
     path: ['AUTH_JWT_REFRESH_SECRET'],

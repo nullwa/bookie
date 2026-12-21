@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, passwordResetMail, verificationMail } from '@bookie/kit'
+import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 
 describe('Templates (@bookie/kit)', () => {
   describe('html', () => {
@@ -72,6 +72,24 @@ describe('Templates (@bookie/kit)', () => {
       expect(mail.text).toContain('works for 1 hour. The link works once.')
       expect(mail.html).toContain('>Choose a new password</a>')
       expect(mail.html).toContain('mailto:support@bookie.tn')
+    })
+  })
+
+  describe('passwordSetupMail', () => {
+    it('asks a Google account to choose a first password, with the same link', () => {
+      const mail = passwordSetupMail({ email: 'ada@example.com', firstName: 'Ada' }, { link: 'http://localhost:3000/reset-password?token=t', validFor: 3_600 })
+      expect(mail).toMatchObject({ to: 'ada@example.com', subject: 'Set your password' })
+      expect(mail.text).toContain('http://localhost:3000/reset-password?token=t')
+      expect(mail.text).toContain('you still sign in with Google')
+    })
+  })
+
+  describe('passwordChangedMail', () => {
+    it("links to the forgot-password page, with no expiry since the link doesn't expire", () => {
+      const mail = passwordChangedMail({ email: 'ada@example.com', firstName: 'Ada' }, { link: 'http://localhost:3000/forgot-password' })
+      expect(mail.subject).toBe('Your password was changed')
+      expect(mail.text).toContain('http://localhost:3000/forgot-password')
+      expect(mail.text).not.toContain('works for')
     })
   })
 

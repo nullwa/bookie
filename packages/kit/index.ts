@@ -47,6 +47,7 @@ export * from './templates/layouts/mail.layout.ts'
 export * from './templates/layouts/page.layout.ts'
 export * from './templates/mails/password-changed.mail.ts'
 export * from './templates/mails/password-reset.mail.ts'
+export * from './templates/mails/password-setup.mail.ts'
 export * from './templates/mails/verification.mail.ts'
 export * from './templates/pages/email-verification.page.ts'
 

@@ -4,6 +4,7 @@
  * - Creates that database if it doesn't exist.
  * - Syncs its tables with the entities, so the schema always matches the code.
  * - Empties `MAIL_HOST`, so tests never send real emails: they're written to the (silenced) log.
+ * - Sets a fake Google client, so Google sign-in is on whatever `.env` says (Google itself is faked).
  */
 import 'reflect-metadata'
 
@@ -41,3 +42,5 @@ await dataSource.destroy()
 // The writes: the app built by each test (ConfigModule) then reads the test database's URL, and no SMTP server.
 process.env.DATABASE_URL = testUrl.toString()
 process.env.MAIL_HOST = ''
+process.env.GOOGLE_CLIENT = 'test-client.apps.googleusercontent.com'
+process.env.GOOGLE_SECRET = 'test-secret'

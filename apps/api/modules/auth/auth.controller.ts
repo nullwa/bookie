@@ -1,21 +1,23 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Res } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { ApiTags } from '@nestjs/swagger'
-import type { Response } from 'express'
+import type { Request, Response } from 'express'
 
 import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
-import type { AuthResponse, AuthUser, User } from '@bookie/kit'
+import type { ApiErrorCode, AuthResponse, AuthUser, GoogleProfile, User } from '@bookie/kit'
 
-import { ApiDoc, ApiPage } from '@/common/decorators/api-doc.decorator'
+import { ApiDoc, ApiPage, ApiRedirect } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { StrictThrottle } from '@/common/decorators/strict-throttle.decorator'
+import { ApiException } from '@/common/exceptions/api.exception'
+import { GoogleAuthGuard } from '@/common/guards/google-auth.guard'
 import type { Env } from '@/config/env.config'
 import { AuthService } from '@/modules/auth/auth.service'
 
 /**
- * Routes under `/auth`, all public but `logout-all` and `me`.
- * Each route's `@ApiDoc` (`@ApiPage` for the HTML page) is what the docs show; the work is done by
+ * Routes under `/auth`, all public but `change-password`, `logout-all` and `me`.
+ * Each route's `@ApiDoc` (`@ApiPage` for the HTML page, `@ApiRedirect` for Google sign-in) is what the docs show; the work is done by
  * {@link AuthService}.
  */
 @ApiTags('Auth')
@@ -60,9 +62,9 @@ export class AuthController {
   @ApiDoc({
     summary: 'Sign in',
     description:
-      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. An account whose email address isn't verified yet gets EMAIL_NOT_VERIFIED, and a new verification link (at most one a minute). Limited to 5 attempts a minute per IP address.",
+      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. An account whose email address isn't verified yet gets EMAIL_NOT_VERIFIED, and a new verification link (at most one a minute). An account that signs in with Google only gets PASSWORD_NOT_SET, and a link to choose a password (at most one a minute). Limited to 5 attempts a minute per IP address.",
     response: authResponseSchema,
-    errors: ['INVALID_CREDENTIALS', 'ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'],
+    errors: ['INVALID_CREDENTIALS', 'PASSWORD_NOT_SET', 'ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'],
   })
   @Public()
   @StrictThrottle()
@@ -71,7 +73,6 @@ export class AuthController {
   login(@Body() dto: LoginDto): Promise<AuthResponse> {
     return this._authService.login(dto)
   }
-
   /**
    * `POST /auth/refresh`: swaps a refresh token for a new pair ({@link AuthService#refresh}).
    *
@@ -89,6 +90,60 @@ export class AuthController {
   @Post('refresh')
   refresh(@Body() dto: RefreshTokenDto): Promise<AuthResponse> {
     return this._authService.refresh(dto.refreshToken)
+  }
+
+  /** #endregion */
+
+  /** #region Google sign-in */
+
+  /**
+   * `GET /auth/google`: starts Google sign-in, by redirecting to Google.
+   * {@link GoogleAuthGuard} does the work: the route itself only runs if Passport didn't redirect,
+   * and then sends the browser back to the web app with the error.
+   *
+   * @param res The response, to redirect.
+   */
+  @ApiRedirect({
+    summary: 'Sign in with Google',
+    description:
+      "Open it in the browser (a link or a full-page navigation, not fetch). Redirects to Google's consent screen; Google then sends the browser to GET /auth/google/callback. Sets a short-lived httpOnly cookie that ties the callback to this browser (OAuth state and PKCE). Answers NOT_FOUND while GOOGLE_CLIENT is empty.",
+    redirects: { [HttpStatus.FOUND]: "Google's consent screen." },
+  })
+  @Public()
+  @UseGuards(GoogleAuthGuard)
+  @Get('google')
+  googleStart(@Res() res: Response): void {
+    this._redirectFromGoogle(res, { error: 'GOOGLE_SIGN_IN_FAILED' })
+  }
+
+  /**
+   * `GET /auth/google/callback`: where Google sends the browser back, which ends Google sign-in.
+   * {@link GoogleAuthGuard} checks the `state` and reads the profile; {@link AuthService#googleSignIn}
+   * finds, links or creates the account. The browser then goes to the web app, with a short-lived
+   * refresh token or an error code in the URL fragment.
+   *
+   * @param req The request, whose `user` is the Google profile, or `null` if Google sign-in failed.
+   * @param res The response, to redirect.
+   */
+  @ApiRedirect({
+    summary: 'Google sign-in callback',
+    description:
+      "Google sends the browser here; don't call it yourself. Redirects to the web app at MAIL_FRONTEND_URL/auth/google/callback, with in the URL fragment either refreshToken=… (lives 2 minutes, works once: swap it at POST /auth/refresh for a normal pair) or error=<code>: GOOGLE_SIGN_IN_FAILED (the user said no, the sign-in didn't start in this browser, or Google hasn't verified the address), GOOGLE_ACCOUNT_CONFLICT or ACCOUNT_DEACTIVATED. The account is found by Google id, then by email, which links the Google account to it; otherwise a verified client account is created, without a password. Linking an account whose email was never verified removes its password and signs it out everywhere, since whoever registered it never proved they own the address.",
+    query: { code: 'Set by Google.', state: 'Set by Google; must match the cookie set by GET /auth/google.' },
+    redirects: { [HttpStatus.FOUND]: 'The web app, with `#refreshToken=…` or `#error=<code>`.' },
+  })
+  @Public()
+  @StrictThrottle()
+  @UseGuards(GoogleAuthGuard)
+  @Get('google/callback')
+  async googleCallback(@Req() req: Request & { user?: GoogleProfile | null }, @Res() res: Response): Promise<void> {
+    if (!req.user) return this._redirectFromGoogle(res, { error: 'GOOGLE_SIGN_IN_FAILED' })
+    try {
+      this._redirectFromGoogle(res, { refreshToken: await this._authService.googleSignIn(req.user) })
+    } catch (error) {
+      if (!(error instanceof ApiException)) throw error
+      this._redirectFromGoogle(res, { error: error.code })
+    }
   }
 
   /** #endregion */
@@ -158,7 +213,7 @@ export class AuthController {
     description:
       'Changes the password of the signed-in user, who gives the current one. Every refresh token is revoked, so the other devices are signed out; this one gets a new pair of tokens, to use in place of the old. The user is emailed that their password was changed. Limited to 5 requests a minute per IP address.',
     response: authResponseSchema,
-    errors: ['WRONG_PASSWORD', 'ACCOUNT_DEACTIVATED'],
+    errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET', 'ACCOUNT_DEACTIVATED'],
   })
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
@@ -260,6 +315,22 @@ export class AuthController {
   @Get('me')
   profile(@CurrentUser() user: AuthUser): Promise<User> {
     return this._authService.profile(user.id)
+  }
+
+  /** #endregion */
+
+  /** #region Helpers */
+
+  /**
+   * Ends Google sign-in by sending the browser to the web app (`MAIL_FRONTEND_URL/auth/google/callback`).
+   * The outcome goes in the URL fragment, which browsers never send to a server or in a `Referer`.
+   *
+   * @param res The response, to redirect.
+   * @param outcome The short-lived refresh token, or the error code.
+   */
+  private _redirectFromGoogle(res: Response, outcome: { refreshToken: string } | { error: ApiErrorCode }): void {
+    res.setHeader('Cache-Control', 'no-store')
+    res.redirect(`${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/auth/google/callback#${new URLSearchParams(outcome).toString()}`)
   }
 
   /** #endregion */

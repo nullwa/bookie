@@ -41,3 +41,21 @@ export const ApiPage = ({ summary, description, query = {}, pages }: { summary: 
     ...Object.entries(query).map(([name, description]) => ApiQuery({ name, description })),
     ...Object.entries(pages).map(([status, description]) => ApiResponse({ status: Number(status), description }))
   )
+
+/**
+ * Documents a route that answers with a redirect, for a browser to open (e.g. Google sign-in).
+ * No JSON body either way; errors go to where it redirects, not in the response.
+ *
+ * @param options.summary Short title of the route.
+ * @param options.description What the route does, and where it sends the browser.
+ * @param options.query Each query parameter, with its description.
+ * @param options.redirects Where each status sends the browser, e.g. `302`.
+ * @example
+ * @ApiRedirect({ summary: 'Sign in with Google', description: '…', redirects: { 302: "Google's consent screen." } })
+ */
+export const ApiRedirect = ({ summary, description, query = {}, redirects }: { summary: string; description: string; query?: Record<string, string>; redirects: Partial<Record<HttpStatus, string>> }) =>
+  applyDecorators(
+    ApiOperation({ summary, description }),
+    ...Object.entries(query).map(([name, description]) => ApiQuery({ name, description })),
+    ...Object.entries(redirects).map(([status, description]) => ApiResponse({ status: Number(status), description }))
+  )
