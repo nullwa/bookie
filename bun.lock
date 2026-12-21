@@ -68,6 +68,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "passport-oauth2@1.8.0": "patches/passport-oauth2@1.8.0.patch",
+  },
   "packages": {
     "@bookie/config-ts": ["@bookie/config-ts@workspace:packages/config-ts"],
 

@@ -1,0 +1,13 @@
+diff --git a/lib/strategy.js b/lib/strategy.js
+index 8575b7289e1e30d3edfce789eca896240b7120fc..2690897b6c740aef43f4538ca9c17afbbe457d3a 100644
+--- a/lib/strategy.js
++++ b/lib/strategy.js
+@@ -236,7 +236,7 @@ OAuth2Strategy.prototype.authenticate = function(req, options) {
+     var verifier, challenge;
+ 
+     if (this._pkceMethod) {
+-      verifier = base64url(crypto.pseudoRandomBytes(32))
++      verifier = base64url(crypto.randomBytes(32))
+       switch (this._pkceMethod) {
+       case 'plain':
+         challenge = verifier;
