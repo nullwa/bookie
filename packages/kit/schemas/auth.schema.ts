@@ -80,6 +80,16 @@ export const changePasswordSchema = z.strictObject({
 })
 
 /**
+ * Body of `POST /auth/delete-account`.
+ * The current password, only bounded like at sign-in, to prove it's the account's owner who asks.
+ *
+ * @example { password: 'correct horse battery' }
+ */
+export const deleteAccountSchema = z.strictObject({
+  password: z.string().min(1).max(128),
+})
+
+/**
  * A pair of tokens ({@link AuthTokens}).
  */
 export const authTokensSchema = z.object({

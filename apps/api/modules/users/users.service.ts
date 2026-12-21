@@ -4,14 +4,16 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 
-import type { ClientInfo, CreateUserDto, GoogleProfile, Session, User } from '@bookie/kit'
+import type { ClientInfo, CreateUserDto, GoogleProfile, RegistrableRole, Session, User } from '@bookie/kit'
 
+import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * Reads and writes accounts (`users`), their sessions (`user_sessions`) and refresh tokens (`user_tokens`).
+ * Reads and writes accounts (`users`), their sessions (`user_sessions`) and refresh tokens (`user_tokens`),
+ * and counts the sign-ins tried per address (`login_attempts`).
  * Every method returns plain {@link User} objects, never entities, so a password hash can't leak into
  * a response. Refresh tokens go in and out in clear: only their {@link hashToken | hash} is stored.
  */
@@ -20,7 +22,8 @@ export class UsersService {
   constructor(
     @InjectRepository(UserEntity) private readonly _userRepository: Repository<UserEntity>,
     @InjectRepository(UserSessionEntity) private readonly _userSessionRepository: Repository<UserSessionEntity>,
-    @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>
+    @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>,
+    @InjectRepository(LoginAttemptEntity) private readonly _loginAttemptRepository: Repository<LoginAttemptEntity>
   ) {}
 
   /** #region Users */
@@ -201,6 +204,24 @@ export class UsersService {
   }
 
   /**
+   * Deletes an account for good, once its password is checked.
+   * Its sessions and tokens go with it, so every device is signed out at once, and its address is free
+   * to register again.
+   *
+   * @param id The user's id.
+   * @param password The current password in clear.
+   * @returns The user as they were, or `null` if there is none, the password is wrong, or the account
+   * has no password (Google only).
+   */
+  async deleteAccount(id: number, password: string): Promise<User | null> {
+    const user = await this._withPassword(id)
+    if (!user || !(await user.comparePassword(password))) return null
+
+    await this._userRepository.delete({ id })
+    return user.to()
+  }
+
+  /**
    * Deletes the accounts whose email address was never verified, past a given age.
    * Whoever registered them never proved they own the address, which becomes free again. Their
    * sessions and tokens go with them.
@@ -254,21 +275,22 @@ export class UsersService {
    * - An account with the same email is linked to it. If its address was never verified, whoever
    *   registered it never proved they own it: its password is removed and its sessions revoked, so
    *   only the Google account's owner keeps access. The address is marked verified.
-   * - Otherwise a `client` account is created, verified, without a password.
+   * - Otherwise an account is created with the role asked for, verified, without a password.
    *
    * Only call it with a profile whose email Google verified (`emailVerified`).
    *
    * @param profile What Google's profile says.
+   * @param role The role of a new account; an existing one keeps its own.
    * @returns The user, or `null` if the email belongs to an account linked to another Google account.
    */
-  async signInWithGoogle(profile: GoogleProfile): Promise<User | null> {
+  async signInWithGoogle(profile: GoogleProfile, role: RegistrableRole): Promise<User | null> {
     const linked = await this._userRepository.findOneBy({ googleId: profile.sub })
     if (linked) return linked.to()
 
     const user = await this._userRepository.findOneBy({ email: profile.email })
     if (!user) {
       const { sub: googleId, email, firstName, lastName, avatarUrl } = profile
-      return (await this._userRepository.save(this._userRepository.create({ email, firstName, lastName, avatarUrl, googleId, emailVerifiedAt: new Date() }))).to()
+      return (await this._userRepository.save(this._userRepository.create({ email, firstName, lastName, avatarUrl, googleId, role, emailVerifiedAt: new Date() }))).to()
     }
     if (user.googleId) return null
 
@@ -351,25 +373,37 @@ export class UsersService {
   }
 
   /**
-   * Marks a stored refresh token as used, so it can be swapped once and only once.
-   * The update is atomic: of two requests racing with the same token, only one gets the session.
+   * Marks a stored refresh token as used, so it can be swapped once.
+   * The update is atomic: without a grace period, of two requests racing with the same token, only one
+   * gets the session.
    *
-   * A token used a second time was most likely stolen: the thief or the user already swapped it.
-   * Every session of its user is then deleted ({@link UsersService#revokeAllSessions}), so both must
-   * sign in again.
+   * With a grace period, the token still works for that long after its first use: two tabs refreshing
+   * together, or a retry after a lost answer, are not a theft. The first use is kept, so using the
+   * token again doesn't extend the period.
+   *
+   * Past it, a token used again was most likely stolen: the thief or the user already swapped it. Its
+   * session is then deleted, so both must sign in again on that device; the others aren't concerned.
    *
    * @param token The refresh token in clear.
-   * @returns The user and the session the token belongs to the first time; `null` if the token isn't
-   * stored (signed out, expired and deleted, or never given) or was already used.
+   * @param grace How long after its first use the token still works, in seconds; `0` for strictly once.
+   * @returns The user and the session the token belongs to; `null` if the token isn't stored (signed
+   * out, expired and deleted, or never given) or was already used, past the grace period.
    */
-  async consumeToken(token: string): Promise<{ userId: number; sessionId: number } | null> {
+  async consumeToken(token: string, grace: number): Promise<{ userId: number; sessionId: number } | null> {
     const tokenHash = hashToken(token)
-    const { raw } = await this._userTokenRepository.createQueryBuilder().update().set({ usedAt: new Date() }).where('token_hash = :tokenHash AND used_at IS NULL', { tokenHash }).returning(['userId', 'sessionId']).execute()
+    const usable = grace > 0 ? '(used_at IS NULL OR used_at > now() - make_interval(secs => :grace))' : 'used_at IS NULL'
+    const { raw } = await this._userTokenRepository
+      .createQueryBuilder()
+      .update()
+      .set({ usedAt: () => 'coalesce(used_at, now())' })
+      .where(`token_hash = :tokenHash AND ${usable}`, { tokenHash, grace })
+      .returning(['userId', 'sessionId'])
+      .execute()
     const [consumed] = raw as { user_id: number; session_id: number }[]
     if (consumed) return { userId: consumed.user_id, sessionId: consumed.session_id }
 
     const reused = await this._userTokenRepository.findOneBy({ tokenHash })
-    if (reused) await this.revokeAllSessions(reused.userId)
+    if (reused) await this._userSessionRepository.delete({ id: reused.sessionId })
     return null
   }
 
@@ -432,7 +466,7 @@ export class UsersService {
 
   /**
    * Ends every session of a user, or every one but one: those devices are signed out at once.
-   * For signing out everywhere, a detected theft, a password change or reset, or a deactivation.
+   * For signing out everywhere, a password change or reset, or a deactivation.
    *
    * @param userId The user to sign out.
    * @param keepSessionId A session to keep, e.g. the device that changed the password.
@@ -458,9 +492,64 @@ export class UsersService {
   }
 
   /** #endregion */
+
+  /** #region Login attempts */
+
+  /**
+   * Counts a sign-in about to be tried on an address, and says whether it may go on.
+   * Counted before the password is checked, in one atomic statement, so requests sent all at once can't
+   * slip past the limit. The count starts again {@link LOGIN_ATTEMPTS_WINDOW} after its first attempt;
+   * attempts refused in between don't extend it. The address needs no account.
+   *
+   * @param email The email, already trimmed and lowercased by validation.
+   * @returns `true` if the password may be checked; `false` once {@link LOGIN_ATTEMPTS_MAX} were tried.
+   */
+  async claimLoginAttempt(email: string): Promise<boolean> {
+    const [attempt] = await this._loginAttemptRepository.query<{ count: number }[]>(
+      `INSERT INTO login_attempts AS a (email, count, expires_at)
+      VALUES ($1, 1, now() + make_interval(secs => $2))
+      ON CONFLICT (email) DO UPDATE SET
+        count = CASE WHEN a.expires_at <= now() THEN 1 ELSE a.count + 1 END,
+        expires_at = CASE WHEN a.expires_at <= now() THEN excluded.expires_at ELSE a.expires_at END,
+        updated_at = now()
+      RETURNING count`,
+      [email, LOGIN_ATTEMPTS_WINDOW]
+    )
+    return attempt!.count <= LOGIN_ATTEMPTS_MAX
+  }
+
+  /**
+   * Forgets the sign-ins tried on an address, once its owner proved who they are (the right password, or
+   * a reset link).
+   *
+   * @param email The address.
+   */
+  async clearLoginAttempts(email: string): Promise<void> {
+    await this._loginAttemptRepository.delete({ email })
+  }
+
+  /**
+   * Deletes the counts that have expired, of every address.
+   */
+  async deleteExpiredLoginAttempts(): Promise<void> {
+    await this._loginAttemptRepository.delete({ expiresAt: LessThan(new Date()) })
+  }
+
+  /** #endregion */
 }
 
 /** #region Helpers */
+
+/**
+ * How many sign-ins may be tried on one address per {@link LOGIN_ATTEMPTS_WINDOW}, from any IP address.
+ * High enough for someone who hesitates between passwords, far too low to guess one.
+ */
+export const LOGIN_ATTEMPTS_MAX = 10
+
+/**
+ * How long sign-ins tried on an address are counted together, in seconds, from the first one.
+ */
+export const LOGIN_ATTEMPTS_WINDOW = 15 * 60
 
 /**
  * The session columns for where a request comes from.

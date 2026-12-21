@@ -12,7 +12,8 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "dev:api": "turbo run dev --filter=api",
-    "db:seed": "bun run --filter=api db:seed"
+    "db:seed": "bun run --filter=api db:seed",
+    "db:admin": "bun run --cwd=apps/api db:admin"
   },
   "workspaces": [
     "apps/*",

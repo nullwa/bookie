@@ -10,6 +10,7 @@
     "start": "APP_ENV=production bun --env-file=../../.env main.ts",
     "build": "tsc --noEmit -p tsconfig.build.json",
     "db:seed": "bun --env-file=../../.env database/seed.ts",
+    "db:admin": "bun --env-file=../../.env database/create-admin.ts",
     "lint": "oxlint --type-aware",
     "test": "bun --env-file=../../.env test --preload ./test/setup.ts",
     "test:watch": "bun --env-file=../../.env test --preload ./test/setup.ts --watch",

@@ -29,11 +29,15 @@ export interface AccessTokenPayload {
  * Its session is found from the stored token, and the role and abilities are read from the database
  * when it's used.
  *
+ * `handoff` marks the short-lived one Google sign-in puts in a URL: it works strictly once, without the
+ * grace period other refresh tokens get, since the URL stays in the browser's history.
+ *
  * @example { sub: '1', purpose: 'refresh' }
  */
 export interface RefreshTokenPayload {
   sub: string
   purpose: 'refresh'
+  handoff?: true
 }
 
 /**
@@ -86,7 +90,7 @@ export interface AuthRequest {
  * A pair of tokens.
  * Send the access token on every request (`Authorization: Bearer <accessToken>`); once it expires
  * (`TOKEN_EXPIRED`), send the refresh token to `POST /auth/refresh` for a new pair.
- * A refresh token works once.
+ * A refresh token works once (sent again within 30 seconds, e.g. by a second tab, it still gets a pair).
  *
  * @example { accessToken: 'eyJhbGciOi...', refreshToken: 'eyJhbGciOi...' }
  */

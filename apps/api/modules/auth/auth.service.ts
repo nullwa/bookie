@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
-import { passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
+import { accountDeletedMail, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 import type {
   AccessTokenPayload,
   AuthResponse,
@@ -12,6 +12,7 @@ import type {
   AuthUser,
   ChangePasswordDto,
   ClientInfo,
+  DeleteAccountDto,
   EmailVerificationTokenPayload,
   ForgotPasswordDto,
   GoogleLinkTokenPayload,
@@ -21,6 +22,7 @@ import type {
   PasswordResetTokenPayload,
   RefreshTokenPayload,
   RegisterDto,
+  RegistrableRole,
   ResendVerificationDto,
   ResetPasswordDto,
   Session,
@@ -35,7 +37,7 @@ import { UsersService } from '@/modules/users/users.service'
 
 /**
  * Signs users in (with a password or Google) and out, verifies their email address, changes and resets
- * passwords, links Google accounts, lists and ends sessions, and gives and swaps their tokens.
+ * passwords, links Google accounts, lists and ends sessions, deletes accounts, and gives and swaps their tokens.
  * Accounts, sessions and stored refresh tokens are read and written through {@link UsersService},
  * emails sent through {@link MailService}; Google's side of Google sign-in is Passport's
  * (`GoogleStrategy`). This service only decides who gets tokens and answers the failures with an
@@ -75,18 +77,24 @@ export class AuthService {
    * address is only told so once the password is right, so the answer reveals nothing to someone who
    * doesn't know it. An unverified address also gets a new verification link (within the cooldown).
    *
+   * Sign-ins are counted per address, with an account or not ({@link UsersService#claimLoginAttempt}):
+   * past the limit even the right password is refused, until the count expires or a reset link is used.
+   *
    * An active account that signs in with Google only has no password to check: it's told so, and
    * emailed a link to choose one (within the cooldown), the same link as a password reset.
    *
    * @param dto The email and password, already validated by `loginSchema`.
    * @param client Where the sign-in comes from, kept on the new session.
    * @returns A new pair of tokens and the user.
+   * @throws ApiException `TOO_MANY_REQUESTS` (429) after too many attempts on this address.
    * @throws ApiException `INVALID_CREDENTIALS` (401) for an unknown email or a wrong password.
    * @throws ApiException `PASSWORD_NOT_SET` (401) for an active account without a password.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
    * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
    */
   async login(dto: LoginDto, client: ClientInfo): Promise<AuthResponse> {
+    if (!(await this._usersService.claimLoginAttempt(dto.email))) throw new ApiException('TOO_MANY_REQUESTS', 'Too many sign-in attempts for this email. Try again in 15 minutes, or reset your password.')
+
     const user = await this._usersService.checkPassword(dto.email, dto.password)
     if (!user) {
       const passwordless = await this._usersService.findByEmail(dto.email)
@@ -96,6 +104,7 @@ export class AuthService {
       }
       throw new ApiException('INVALID_CREDENTIALS')
     }
+    await this._usersService.clearLoginAttempts(user.email)
     if (user.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
     this._assertCanSignIn(user)
     const ttl = this._configService.get('AUTH_REFRESH_TTL', { infer: true })
@@ -105,36 +114,38 @@ export class AuthService {
 
   /**
    * Signs in the user Google vouched for, creating or linking the account if needed.
-   * The account is found by Google id, then by email, which links it; or a verified `client` account
+   * The account is found by Google id, then by email, which links it; or a verified account
    * is created (see {@link UsersService#signInWithGoogle}). Google must have verified the address.
    *
    * The sign-in ends with a browser redirect, not a JSON answer, so the web app gets a refresh token
    * that lives 120 seconds and swaps it at `POST /auth/refresh` for a normal pair, in the same session.
-   * Like every refresh token it works once, so a copy left in the browser's history is worthless.
+   * It works strictly once ({@link RefreshTokenPayload}), so a copy left in the browser's history is worthless.
    *
    * @param profile What Google's profile says, from `GoogleStrategy`.
    * @param client Where the sign-in comes from, kept on the new session.
+   * @param role The role of a new account; an existing one keeps its own.
    * @returns The short-lived refresh token to hand to the web app.
    * @throws ApiException `GOOGLE_SIGN_IN_FAILED` (401) for an address Google hasn't verified.
    * @throws ApiException `GOOGLE_ACCOUNT_CONFLICT` (409) for an email already linked to another
    * Google account.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
    */
-  async googleSignIn(profile: GoogleProfile, client: ClientInfo): Promise<string> {
+  async googleSignIn(profile: GoogleProfile, client: ClientInfo, role: RegistrableRole): Promise<string> {
     if (!profile.emailVerified) throw new ApiException('GOOGLE_SIGN_IN_FAILED', "Your Google account's email address isn't verified.")
 
-    const user = await this._usersService.signInWithGoogle(profile)
+    const user = await this._usersService.signInWithGoogle(profile, role)
     if (!user) throw new ApiException('GOOGLE_ACCOUNT_CONFLICT')
     this._assertCanSignIn(user)
     const sessionId = await this._usersService.startSession(user.id, client, new Date(Date.now() + 120_000))
-    return this._issueRefreshToken(user, sessionId, 120, client)
+    return this._issueRefreshToken(user, sessionId, 120, client, true)
   }
 
   /**
    * Swaps a refresh token for a new pair, in the same session.
-   * The refresh token works once: it's marked used here, and a second use signs the user out of every
-   * device, since a reused token means a stolen one (see {@link UsersService#consumeToken}). The user
-   * is read again, so a role change applies now.
+   * The refresh token works once: it's marked used here, and a second use ends the session, since a
+   * reused token means a stolen one (see {@link UsersService#consumeToken}). Within
+   * {@link REFRESH_GRACE} of the first use it still gets a pair, for tabs that refresh together. The
+   * user is read again, so a role change applies now.
    *
    * @param refreshToken The refresh token sign-in or the last refresh gave.
    * @param client Where the request comes from, recorded on the session.
@@ -146,7 +157,7 @@ export class AuthService {
    */
   async refresh(refreshToken: string, client: ClientInfo): Promise<AuthResponse> {
     const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
-    const consumed = payload?.purpose === 'refresh' ? await this._usersService.consumeToken(refreshToken) : null
+    const consumed = payload?.purpose === 'refresh' ? await this._usersService.consumeToken(refreshToken, payload.handoff ? 0 : REFRESH_GRACE) : null
     if (!consumed) throw new ApiException('UNAUTHORIZED')
 
     const user = await this._usersService.findById(consumed.userId)
@@ -253,7 +264,7 @@ export class AuthService {
    * Sets a new password with the token of a reset link, then signs the user out of every device.
    * The token works once: setting the password changes the stamp it carries
    * ({@link PasswordResetTokenPayload}). The address is marked verified too, since the link proved the
-   * user reads it.
+   * user reads it, and the sign-ins tried on it are forgotten, so the user can sign in at once.
    *
    * @param dto The token and the new password, already validated by `resetPasswordSchema`.
    * @throws ApiException `RESET_TOKEN_INVALID` (400) for a token that is invalid, expired, not a reset
@@ -264,6 +275,7 @@ export class AuthService {
     const user = payload?.purpose === 'password-reset' ? await this._usersService.resetPassword(Number(payload.sub), payload.stamp, dto.password) : null
     if (!user) throw new ApiException('RESET_TOKEN_INVALID')
     await this._usersService.revokeAllSessions(user.id)
+    await this._usersService.clearLoginAttempts(user.email)
     void this._sendPasswordChangedMail(user)
   }
 
@@ -429,6 +441,48 @@ export class AuthService {
 
   /** #endregion */
 
+  /** #region Account deletion */
+
+  /**
+   * Deletes the signed-in user's account for good, once their password is checked.
+   * Every device is signed out at once, and the address is free to register again. The user is emailed
+   * about it, in the background.
+   *
+   * An admin can't delete their own account, like they can't deactivate it, so the platform can't end
+   * up without one.
+   *
+   * @param me The signed-in user.
+   * @param dto The current password, already validated by `deleteAccountSchema`.
+   * @throws ApiException `FORBIDDEN` (403) for an admin.
+   * @throws ApiException `WRONG_PASSWORD` (400) if the password is wrong.
+   * @throws ApiException `PASSWORD_NOT_SET` (401) for an account that signs in with Google only: it
+   * chooses a first password with a reset link (`POST /auth/forgot-password`).
+   */
+  async deleteAccount(me: AuthUser, dto: DeleteAccountDto): Promise<void> {
+    if (me.role === 'admin') throw new ApiException('FORBIDDEN', "An admin can't delete their own account.")
+
+    const user = await this._usersService.deleteAccount(me.id, dto.password)
+    if (!user) {
+      if (await this._usersService.hasPassword(me.id)) throw new ApiException('WRONG_PASSWORD')
+      throw new ApiException('PASSWORD_NOT_SET', 'This account signs in with Google: choose a password with "Forgot password" before deleting it.')
+    }
+    void this._sendAccountDeletedMail(user)
+  }
+
+  /**
+   * Tells a user their account was just deleted.
+   * Runs in the background (see {@link AuthService#_sendSafely}).
+   *
+   * @param user The user, as they were before the deletion.
+   */
+  private _sendAccountDeletedMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'account deleted', async () =>
+      accountDeletedMail(user, { link: this._configService.get('MAIL_FRONTEND_URL', { infer: true }), supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
+    )
+  }
+
+  /** #endregion */
+
   /** #region Tokens */
 
   /**
@@ -470,10 +524,11 @@ export class AuthService {
    * @param sessionId The session it belongs to.
    * @param expiresIn How long it lives, in seconds.
    * @param client Where the request comes from, recorded on the session.
+   * @param handoff `true` for the one Google sign-in puts in a URL, which works strictly once.
    * @returns The refresh token.
    */
-  private async _issueRefreshToken(user: User, sessionId: number, expiresIn: number, client: ClientInfo): Promise<string> {
-    const payload: RefreshTokenPayload = { sub: String(user.id), purpose: 'refresh' }
+  private async _issueRefreshToken(user: User, sessionId: number, expiresIn: number, client: ClientInfo, handoff = false): Promise<string> {
+    const payload: RefreshTokenPayload = { sub: String(user.id), purpose: 'refresh', ...(handoff && { handoff }) }
     const refreshToken = this._jwtService.sign(payload, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }), expiresIn, jwtid: randomUUID() })
 
     const { exp } = this._jwtService.decode<{ exp: number }>(refreshToken)
@@ -504,3 +559,14 @@ export class AuthService {
 
   /** #endregion */
 }
+
+/** #region Helpers */
+
+/**
+ * How long after its first use a refresh token still gets a new pair, in seconds.
+ * Two tabs that refresh together, or a retry after a lost answer, send the same token twice: without it
+ * they would pass for a theft. Short, since a stolen token could be swapped unnoticed meanwhile.
+ */
+const REFRESH_GRACE = 30
+
+/** #endregion */

@@ -26,7 +26,7 @@ The API of Bookie, the booking platform for service businesses.
 Every answer has the same shape. A success is \`{ "success": true, "data": ... }\`. An error is \`{ "success": false, "error": { "status", "code", "message", "issues"? } }\`: switch on \`code\`, which is stable, and show \`message\`, which is written for people. \`issues\` lists the invalid fields of a \`VALIDATION_FAILED\`.
 
 ## Tokens
-The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one. Sending a used one again counts as a theft and signs the user out of every device.
+The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one. Sending a used one again still works for 30 seconds (two tabs refreshing together, a retry); after that it counts as a theft and ends the session.
 `
 
 /** #region Examples */
@@ -125,7 +125,7 @@ export function setupDocs(app: INestApplication): void {
     .setTitle('Bookie API')
     .setDescription(DESCRIPTION.trim())
     .setVersion(version)
-    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, and the signed-in user.')
+    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.')
     .addTag('Users', 'Managing accounts: deactivate and reactivate. Needs the user:mod ability (admins have it).')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()

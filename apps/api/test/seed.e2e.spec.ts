@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm'
 import { ROLE_ABILITIES, seedResponseSchema } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
+import { createAdmin } from '@/database/seeds/admin.seed'
 import { SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
 
 describe('Seed (e2e)', () => {
@@ -60,6 +61,15 @@ describe('Seed (e2e)', () => {
     expect(seedResponseSchema.safeParse(res.body.data).success).toBe(true)
     expect(res.body.data).toEqual({ users: total, password: SEED_PASSWORD, accounts: Object.keys(SEED_COUNTS).map((role) => `${role}@${SEED_EMAIL_DOMAIN}`) })
     expect(await countByRole()).toEqual(SEED_COUNTS)
+  })
+
+  it('creates an admin who can sign in right away (db:admin), and never promotes an existing account', async () => {
+    const dto = { email: 'root@example.com', password: 'correct horse battery', firstName: 'Root', lastName: 'Admin', role: 'admin' as const }
+    await createAdmin(db, dto)
+
+    const res = await request(app.getHttpServer()).post('/auth/login').send({ email: dto.email, password: dto.password }).expect(200)
+    expect(res.body.data.user).toMatchObject({ role: 'admin', abilities: [...ROLE_ABILITIES.admin] })
+    expect(await createAdmin(db, dto).catch((error: Error) => error.message)).toContain('already exists')
   })
 
   it('lets you sign in as a seeded account, with the example the docs pre-fill', async () => {

@@ -8,7 +8,8 @@ import { Strategy } from 'passport-google-oauth20'
 import type { Profile } from 'passport-google-oauth20'
 import type { StateStore } from 'passport-oauth2'
 
-import type { GoogleProfile } from '@bookie/kit'
+import { REGISTRABLE_ROLES } from '@bookie/kit'
+import type { GoogleProfile, RegistrableRole } from '@bookie/kit'
 
 import { readCookie } from '@/common/utils/cookie.util'
 import type { Env } from '@/config/env.config'
@@ -21,6 +22,8 @@ import type { Env } from '@/config/env.config'
  *   with `GOOGLE_SECRET` and the PKCE verifier, reads the profile, and gives it as `request.user`.
  * - The same flow links a Google account from the settings, when `POST /auth/google/link` set
  *   {@link GOOGLE_LINK_COOKIE} and the browser opens `GET /auth/google?link=1`.
+ * - `GET /auth/google?role=owner` asks for an owner account if the sign-in creates one
+ *   ({@link googleRoleOf}).
  *
  * With `GOOGLE_CLIENT` empty it's built with placeholders, and `GoogleAuthGuard` keeps it from running.
  */
@@ -72,8 +75,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
 /** #region Helpers */
 
 /**
- * The cookie that keeps the `state` and the PKCE verifier between the redirect to Google and the
- * callback.
+ * The cookie that keeps the `state`, the PKCE verifier and the role asked for between the redirect to
+ * Google and the callback, as `<state>.<verifier>.<role>`.
  * Set with {@link googleCookie}, so it goes to the `/auth/google` routes only.
  */
 export const GOOGLE_STATE_COOKIE = 'google_oauth'
@@ -103,6 +106,24 @@ export const GOOGLE_FLOW_TTL = 10 * 60
 export const googleCookie = (secure: boolean): CookieOptions => ({ httpOnly: true, secure, sameSite: 'lax', path: '/auth/google', maxAge: GOOGLE_FLOW_TTL * 1000 })
 
 /**
+ * The role a Google sign-in was started with, for the account it may create.
+ * Read from {@link GOOGLE_STATE_COOKIE}, which the user could edit: only a role they may pick at
+ * registration counts.
+ *
+ * @param req The request to `GET /auth/google/callback`.
+ * @returns The role, `client` unless the cookie has another of {@link REGISTRABLE_ROLES}.
+ */
+export const googleRoleOf = (req: Request): RegistrableRole => registrableRole(readCookie(req, GOOGLE_STATE_COOKIE)?.split('.')[2])
+
+/**
+ * Reads a role that comes from the browser.
+ *
+ * @param value The value to read.
+ * @returns The role if it's one of {@link REGISTRABLE_ROLES}, `client` for anything else.
+ */
+const registrableRole = (value: unknown): RegistrableRole => REGISTRABLE_ROLES.find((role) => role === value) ?? 'client'
+
+/**
  * Keeps the OAuth `state` and the PKCE verifier in an `httpOnly` cookie, so no session is needed.
  * The callback is only accepted in the browser that started the sign-in, with the same `state`: a
  * link with someone else's code can't sign a victim in to the wrong account (login CSRF). The cookie
@@ -119,7 +140,7 @@ class CookieStateStore {
   constructor(private readonly _secure: boolean) {}
 
   /**
-   * Makes a new `state`, and sets the cookie with it and the PKCE verifier.
+   * Makes a new `state`, and sets the cookie with it, the PKCE verifier and the role in `?role=`.
    * Clears {@link GOOGLE_LINK_COOKIE} unless the sign-in was started to link an account (`?link=1`).
    *
    * @param req The request to `GET /auth/google`.
@@ -130,7 +151,7 @@ class CookieStateStore {
    */
   store(req: Request, verifier: string, _state: unknown, _meta: unknown, callback: (error: Error | null, state?: string) => void): void {
     const state = randomBytes(16).toString('base64url')
-    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}`, googleCookie(this._secure))
+    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}.${registrableRole(req.query.role)}`, googleCookie(this._secure))
     if (req.query.link !== '1') req.res!.clearCookie(GOOGLE_LINK_COOKIE, { ...googleCookie(this._secure), maxAge: undefined })
     callback(null, state)
   }

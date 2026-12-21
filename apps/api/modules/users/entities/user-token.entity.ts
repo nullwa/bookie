@@ -8,8 +8,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  * A refresh token given at sign-in or refresh, one row per token.
  * - Only its SHA-256 hash is stored, so a database leak gives no usable token.
  * - Each belongs to a session (a device); deleting the session or the user deletes its tokens.
- * - A used token keeps its row (with `usedAt`) until it expires, so a second use is recognised as a
- *   theft (see `UsersService.consumeToken`).
+ * - A used token keeps its row (with `usedAt`) until it expires, so a second use, past a short
+ *   grace period, is recognised as a theft (see `UsersService.consumeToken`).
  */
 @Entity('user_tokens')
 @Unique('user_tokens_token_hash_unique', ['tokenHash'])
@@ -59,7 +59,7 @@ export class UserTokenEntity extends BaseEntity {
   expiresAt: Date
 
   /**
-   * When the token was swapped for a new pair, or `null` while it's unused.
+   * When the token was first swapped for a new pair, or `null` while it's unused.
    */
   @Column({ type: 'timestamptz', nullable: true })
   usedAt: Date | null

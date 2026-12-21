@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { SafeHtml, emailVerificationPage, escapeHtml, formatDuration, html, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
+import { SafeHtml, accountDeletedMail, emailVerificationPage, escapeHtml, formatDuration, html, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 
 describe('Templates (@bookie/kit)', () => {
   describe('html', () => {
@@ -89,6 +89,15 @@ describe('Templates (@bookie/kit)', () => {
       const mail = passwordChangedMail({ email: 'ada@example.com', firstName: 'Ada' }, { link: 'http://localhost:3000/forgot-password' })
       expect(mail.subject).toBe('Your password was changed')
       expect(mail.text).toContain('http://localhost:3000/forgot-password')
+      expect(mail.text).not.toContain('works for')
+    })
+  })
+
+  describe('accountDeletedMail', () => {
+    it('tells the user, with a link to the web app that does not expire', () => {
+      const mail = accountDeletedMail({ email: 'ada@example.com', firstName: 'Ada' }, { link: 'http://localhost:3000' })
+      expect(mail).toMatchObject({ to: 'ada@example.com', subject: 'Your account was deleted' })
+      expect(mail.text).toContain('http://localhost:3000')
       expect(mail.text).not.toContain('works for')
     })
   })

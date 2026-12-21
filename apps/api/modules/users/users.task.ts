@@ -33,6 +33,18 @@ export class UsersTasks {
   }
 
   /**
+   * Deletes the expired counts of sign-ins tried, every hour: anyone can add rows by typing addresses.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async deleteExpiredLoginAttempts(): Promise<void> {
+    try {
+      await this._usersService.deleteExpiredLoginAttempts()
+    } catch (error) {
+      this._logger.error("Couldn't delete the expired sign-in attempts", error instanceof Error ? error.stack : error)
+    }
+  }
+
+  /**
    * Deletes the accounts left unverified longer than `AUTH_UNVERIFIED_TTL`, every day at 3 AM.
    */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)

@@ -17,7 +17,7 @@ import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, GoogleProfile, M
 import { AppModule } from '@/app.module'
 import { GOOGLE_LINK_COOKIE, GOOGLE_STATE_COOKIE, GoogleStrategy } from '@/common/strategies/google.strategy'
 import { MailService } from '@/modules/mail/mail.service'
-import { hashToken } from '@/modules/users/users.service'
+import { LOGIN_ATTEMPTS_MAX, hashToken } from '@/modules/users/users.service'
 import { UsersTasks } from '@/modules/users/users.task'
 
 const valid = {
@@ -135,7 +135,7 @@ describe('Auth (e2e)', () => {
   })
 
   beforeEach(async () => {
-    await db.query('truncate table users cascade')
+    await db.query('truncate table users, login_attempts cascade')
     throttlerStorage.reset()
     mailbox.sent = []
   })
@@ -199,6 +199,11 @@ describe('Auth (e2e)', () => {
    * Pretends the last emails went out long ago, so the cooldowns are over.
    */
   const cooldownOver = () => db.query("update users set verification_email_sent_at = now() - interval '1 hour', password_reset_email_sent_at = now() - interval '1 hour'")
+
+  /**
+   * Pretends the used refresh tokens were first used long ago, so their grace period is over.
+   */
+  const graceOver = () => db.query("update user_tokens set used_at = now() - interval '1 minute' where used_at is not null")
 
   /**
    * Deactivates an account, straight in the database.
@@ -383,6 +388,75 @@ describe('Auth (e2e)', () => {
       const res = await login({ email: valid.email, password: 'guess' }).expect(429)
       expect(res.body.error.code).toBe('TOO_MANY_REQUESTS')
     })
+
+    describe('the limit per email address', () => {
+      /**
+       * Tries wrong passwords on an address, each as if from another IP address.
+       *
+       * @param email The address.
+       * @param times How many.
+       */
+      const guess = async (email: string, times: number) => {
+        for (let i = 0; i < times; i++) {
+          throttlerStorage.reset()
+          await login({ email, password: 'guess' }).expect(401)
+        }
+        throttlerStorage.reset()
+      }
+
+      it('refuses even the right password past it, and only for that address', async () => {
+        await registered()
+        await registered({ ...valid, email: 'grace@example.com' })
+        await guess(valid.email, LOGIN_ATTEMPTS_MAX)
+
+        expect((await login(credentials).expect(429)).body.error.message).toContain('reset your password')
+        await login({ ...credentials, email: 'grace@example.com' }).expect(200)
+      })
+
+      it('answers the same for an address without an account', async () => {
+        await guess('nobody@example.com', LOGIN_ATTEMPTS_MAX)
+        expect((await login({ ...credentials, email: 'nobody@example.com' }).expect(429)).body.error.message).toContain('reset your password')
+      })
+
+      it('holds against requests sent all at once', async () => {
+        await registered()
+        throttlerStorage.reset()
+        const { current } = throttlerStorage
+        const increment = current.increment.bind(current)
+        current.increment = async () => ({ totalHits: 1, timeToExpire: 60, isBlocked: false, timeToBlockExpire: 0 })
+        try {
+          const answers = await Promise.all(Array.from({ length: LOGIN_ATTEMPTS_MAX + 5 }, () => login({ email: valid.email, password: 'guess' })))
+          expect(answers.filter(({ status }) => status === 401)).toHaveLength(LOGIN_ATTEMPTS_MAX)
+        } finally {
+          current.increment = increment
+        }
+      })
+
+      it('starts again after a successful sign-in, once expired, and after a password reset', async () => {
+        await registered()
+        await guess(valid.email, LOGIN_ATTEMPTS_MAX - 1)
+        await login(credentials).expect(200)
+        await guess(valid.email, LOGIN_ATTEMPTS_MAX)
+        await login(credentials).expect(429)
+
+        await db.query("update login_attempts set expires_at = now() - interval '1 second'")
+        await login(credentials).expect(200)
+
+        await guess(valid.email, LOGIN_ATTEMPTS_MAX)
+        await forgot(valid.email).expect(200)
+        await reset(await resetTokenTo(valid.email), 'a brand new passphrase').expect(200)
+        await login({ email: valid.email, password: 'a brand new passphrase' }).expect(200)
+      })
+
+      it('is deleted by the hourly task once expired, and only then', async () => {
+        await guess('old@example.com', 1)
+        await guess('recent@example.com', 1)
+        await db.query("update login_attempts set expires_at = now() - interval '1 minute' where email = 'old@example.com'")
+
+        await app.get(UsersTasks).deleteExpiredLoginAttempts()
+        expect(await db.query('select email from login_attempts')).toEqual([{ email: 'recent@example.com' }])
+      })
+    })
   })
 
   describe('POST /auth/refresh', () => {
@@ -396,25 +470,50 @@ describe('Auth (e2e)', () => {
       expect(await storedTokens()).toEqual([hashToken(data.refreshToken)])
     })
 
-    it('accepts a refresh token only once', async () => {
+    it('accepts a refresh token again during the grace period, in the same session', async () => {
+      const { refreshToken } = await registered()
+      const tabs = await Promise.all([refresh(refreshToken), refresh(refreshToken)])
+      expect(tabs.map(({ status }) => status)).toEqual([200, 200])
+
+      for (const { body } of tabs) {
+        const { data } = body as ApiSuccess<AuthResponse>
+        await me(data.accessToken).expect(200)
+        await refresh(data.refreshToken).expect(200)
+      }
+      expect(await db.query('select id from user_sessions')).toHaveLength(1)
+    })
+
+    it('counts the grace period from the first use, not the last', async () => {
       const { refreshToken } = await registered()
       await refresh(refreshToken).expect(200)
+      await db.query("update user_tokens set used_at = now() - interval '20 seconds' where used_at is not null")
+      await refresh(refreshToken).expect(200)
+
+      const [{ age }] = (await db.query('select extract(epoch from now() - used_at)::float as age from user_tokens where token_hash = $1', [hashToken(refreshToken)])) as [{ age: number }]
+      expect(age).toBeGreaterThanOrEqual(20)
+    })
+
+    it('refuses a used refresh token once the grace period is over', async () => {
+      const { refreshToken } = await registered()
+      await refresh(refreshToken).expect(200)
+      await graceOver()
 
       const res = await refresh(refreshToken).expect(401)
       expect(res.body).toEqual(errorOf('UNAUTHORIZED'))
     })
 
-    it('signs the user out of every device when a used refresh token comes back', async () => {
+    it('ends the session when a used refresh token comes back, and leaves the other devices alone', async () => {
       const { refreshToken: stolen } = await registered()
       const otherDevice = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
       const swapped = (await refresh(stolen).expect(200)).body.data as AuthResponse
 
       // The thief replays the token the user already swapped (or the other way round).
+      await graceOver()
       await refresh(stolen).expect(401)
 
-      expect(await db.query('select 1 from user_tokens')).toEqual([])
       await refresh(swapped.refreshToken).expect(401)
-      await refresh(otherDevice.refreshToken).expect(401)
+      await me(swapped.accessToken).expect(401)
+      await refresh(otherDevice.refreshToken).expect(200)
     })
 
     it('refuses an access token, a forged token, another algorithm and garbage', async () => {
@@ -804,6 +903,20 @@ describe('Auth (e2e)', () => {
       expect(data.refreshToken).toBeString()
     })
 
+    it('creates an owner when started with ?role=owner, and a client for a role nobody may pick', async () => {
+      const signUpAs = async (role: string, changes: Partial<GoogleProfile>) => {
+        googleAnswers = { ...adaOnGoogle, ...changes }
+        const { google, pair } = await start(`?role=${role}`)
+        const { refreshToken } = await callback({ code: 'google-code', state: google.searchParams.get('state')! }, pair)
+        return ((await refresh(refreshToken!).expect(200)).body as ApiSuccess<AuthResponse>).data.user
+      }
+
+      expect(await signUpAs('owner', {})).toMatchObject({ role: 'owner', abilities: [...ROLE_ABILITIES.owner] })
+      expect(await signUpAs('admin', { sub: 'google-grace', email: 'grace@example.com' })).toMatchObject({ role: 'client', abilities: [] })
+      // An existing account keeps its role.
+      expect(await signUpAs('owner', { sub: 'google-grace', email: 'grace@example.com' })).toMatchObject({ role: 'client', abilities: [] })
+    })
+
     it('links an account with the same email, which keeps its password', async () => {
       const { user } = await registered()
       expect((await googleSignedIn()).user).toMatchObject({ id: user.id, googleId: 'google-ada' })
@@ -980,6 +1093,39 @@ describe('Auth (e2e)', () => {
       await deactivate(user.id)
       expect((await change(accessToken, valid.password).expect(403)).body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
       await post('/auth/change-password', { currentPassword: valid.password, password: newPassword }).expect(401)
+    })
+  })
+
+  describe('POST /auth/delete-account', () => {
+    const remove = (accessToken: string, password: string) => signedIn(accessToken, '/auth/delete-account', { password })
+
+    it('deletes the account and its sessions, emails the user, and frees the address', async () => {
+      const { accessToken, refreshToken } = await registered()
+      const grace = await registered({ ...valid, email: 'grace@example.com' })
+      await remove(accessToken, valid.password).expect(200)
+
+      await mailTo(valid.email, 'Your account was deleted')
+      await me(accessToken).expect(401)
+      await refresh(refreshToken).expect(401)
+      expect(await db.query('select email from users')).toEqual([{ email: 'grace@example.com' }])
+      await me(grace.accessToken).expect(200)
+      await register(valid).expect(201)
+    })
+
+    it('refuses a wrong password, an admin and no token, and keeps the account', async () => {
+      const { user, accessToken } = await registered()
+      expect((await remove(accessToken, 'not my password').expect(400)).body).toEqual(errorOf('WRONG_PASSWORD'))
+      await post('/auth/delete-account', { password: valid.password }).expect(401)
+
+      await db.query("update users set role = 'admin' where id = $1", [user.id])
+      expect((await remove(accessToken, valid.password).expect(403)).body.error.code).toBe('FORBIDDEN')
+      await me(accessToken).expect(200)
+    })
+
+    it('asks an account without a password to choose one first', async () => {
+      const { accessToken } = await registered()
+      await db.query('update users set password = null')
+      expect((await remove(accessToken, 'anything').expect(401)).body.error.code).toBe('PASSWORD_NOT_SET')
     })
   })
 

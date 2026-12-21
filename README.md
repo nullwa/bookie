@@ -55,11 +55,17 @@ bookie/
 
    Emails (the verification link sent at registration, password reset links, and the notice that a password was changed) go through the SMTP server in `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER` and `MAIL_PASS`, from `MAIL_FROM_NAME` and `MAIL_FROM_EMAIL`, with `MAIL_SUPPORT_EMAIL` at the bottom. Links in them point to `API_URL` (`http://localhost:<API_PORT>` unless set), and an address gets at most one email of each kind per `AUTH_EMAIL_COOLDOWN` (1 minute). Password reset links open the web app at `MAIL_FRONTEND_URL` (`/reset-password?token=…`), the "password changed" email links to its `/forgot-password` page, as do the buttons on the pages the API shows. A [Mailtrap](https://mailtrap.io) sandbox catches them during development; or leave `MAIL_HOST` empty to write each email to the API's log, link included. Production refuses to start without it. Tests never send emails.
 
-   Google sign-in goes through Passport (`passport-google-oauth20`) with `GOOGLE_CLIENT` and `GOOGLE_SECRET` (an empty `GOOGLE_CLIENT` turns it off). The web app sends the browser to `GET /auth/google`; Google comes back to `GET /auth/google/callback`, so add `<API_URL>/auth/google/callback` to the client's authorized redirect URIs. The API then redirects to `MAIL_FRONTEND_URL/auth/google/callback#refreshToken=…`, a token that lives 2 minutes and works once, which the web app swaps at `POST /auth/refresh` for a normal pair (or `#error=<code>` on a failure). A Google account with the same email as an existing account is linked to it. An account that only signs in with Google chooses a first password with the usual reset link: password sign-in answers `PASSWORD_NOT_SET` and emails it.
+   Google sign-in goes through Passport (`passport-google-oauth20`) with `GOOGLE_CLIENT` and `GOOGLE_SECRET` (an empty `GOOGLE_CLIENT` turns it off). The web app sends the browser to `GET /auth/google`; Google comes back to `GET /auth/google/callback`, so add `<API_URL>/auth/google/callback` to the client's authorized redirect URIs. The API then redirects to `MAIL_FRONTEND_URL/auth/google/callback#refreshToken=…`, a token that lives 2 minutes and works once, which the web app swaps at `POST /auth/refresh` for a normal pair (or `#error=<code>` on a failure). A Google account with the same email as an existing account is linked to it. An account that only signs in with Google chooses a first password with the usual reset link: password sign-in answers `PASSWORD_NOT_SET` and emails it. A new Google account becomes a client; send the browser to `GET /auth/google?role=owner` from the business sign-up page to create an owner.
 
    Each sign-in starts a session (`user_sessions`): the user's devices, listed at `GET /auth/sessions` and signed out one by one at `DELETE /auth/sessions/:id`. Access tokens carry their session (`sid`), and every request reads the account and the session, so signing out, a password change elsewhere, a deactivation or a change of rights applies at once. A signed-in user links a Google account from the settings with `POST /auth/google/link` (a short-lived cookie) then `GET /auth/google?link=1`, and unlinks it with `DELETE /auth/google` once they have a password; the web app and the API must be on the same site for the cookie to come back.
 
-   Scheduled tasks (`UsersTasks`): every hour, expired sessions and refresh tokens are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
+   A refresh token works once. For 30 seconds after its first use it still gets a pair, so two tabs refreshing together don't pass for a theft; after that, sending it again ends its session.
+
+   Password sign-in is limited to 5 attempts a minute per IP address, and to 10 per 15 minutes per email address wherever they come from (`login_attempts`). A successful sign-in or a password reset starts the count again.
+
+   A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs.
+
+   Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
 
 3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To fill the database with fake users of every role, send **POST /dev/seed** from there, or run `bun run db:seed`.
 
@@ -80,6 +86,7 @@ From the repository root:
 | `bun run build` | Type-checks every app and package |
 | `bun run lint` | Lints every app (oxlint, type-aware) |
 | `bun run db:seed` | Fills the dev database with fake users of every role (password `password123`, e.g. `owner@bookie.test`); re-running replaces them and keeps other accounts |
+| `bun run db:admin <email> <first name> <last name>` | Creates an admin, in any environment, and asks for the password (or reads it from a pipe). Admins can't register, so this is how the first one is made; the tables must already exist |
 
 From `apps/api`:
 
