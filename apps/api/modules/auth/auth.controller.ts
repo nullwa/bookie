@@ -21,8 +21,8 @@ import { AuthService } from '@/modules/auth/auth.service'
 /**
  * Routes under `/auth`, all public but `change-password`, `logout-all`, `sessions`, `google/link`,
  * `DELETE google` and `me`.
- * Each route's `@ApiDoc` (`@ApiPage` for the HTML page, `@ApiRedirect` for Google sign-in) is what the docs show; the work is done by
- * {@link AuthService}.
+ * Each route's `@ApiDoc` (`@ApiPage` for the HTML page, `@ApiRedirect` for Google sign-in) is what the
+ * docs show; the work is done by {@link AuthService}.
  */
 @ApiTags('Auth')
 @Controller('auth')
@@ -77,6 +77,7 @@ export class AuthController {
   login(@Body() dto: LoginDto, @Client() client: ClientInfo): Promise<AuthResponse> {
     return this._authService.login(dto, client)
   }
+
   /**
    * `POST /auth/refresh`: swaps a refresh token for a new pair ({@link AuthService#refresh}).
    *
@@ -236,7 +237,7 @@ export class AuthController {
   @ApiDoc({
     summary: 'Resend the verification email',
     description:
-      "Emails a new verification link to an account whose address isn't verified yet, e.g. after EMAIL_NOT_VERIFIED at sign-in or once the link has expired. Answers the same for any address, so it doesn't reveal which ones have an account. An address gets at most one email a minute (AUTH_EMAIL_VERIFICATION_COOLDOWN): requests in between send nothing. Limited to 5 requests a minute per IP address.",
+      "Emails a new verification link to an account whose address isn't verified yet, e.g. after EMAIL_NOT_VERIFIED at sign-in or once the link has expired. Answers the same for any address, so it doesn't reveal which ones have an account. An address gets at most one email a minute (AUTH_EMAIL_COOLDOWN): requests in between send nothing. Limited to 5 requests a minute per IP address.",
   })
   @Public()
   @StrictThrottle()
@@ -264,7 +265,7 @@ export class AuthController {
     description:
       'Changes the password of the signed-in user, who gives the current one. Every other session ends, so the other devices are signed out at once; this one stays signed in, with its tokens. The user is emailed that their password was changed. Limited to 5 requests a minute per IP address.',
     response: userSchema,
-    errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET', 'ACCOUNT_DEACTIVATED'],
+    errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET'],
   })
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
@@ -380,8 +381,8 @@ export class AuthController {
     errors: ['NOT_FOUND'],
   })
   @Delete('sessions/:id')
-  async endSession(@CurrentUser() user: AuthUser, @Param() { id }: IdParamsDto): Promise<void> {
-    await this._authService.endSession(user, id)
+  endSession(@CurrentUser() user: AuthUser, @Param() { id }: IdParamsDto): Promise<void> {
+    return this._authService.endSession(user, id)
   }
 
   /** #endregion */
@@ -396,9 +397,8 @@ export class AuthController {
    */
   @ApiDoc({
     summary: 'My profile',
-    description: 'The signed-in user, read from the database: always up to date, unlike the role and abilities inside the access token.',
+    description: 'The signed-in user, read from the database: every field, always up to date, unlike the role and abilities inside the access token.',
     response: userSchema,
-    errors: ['ACCOUNT_DEACTIVATED'],
   })
   @Get('me')
   profile(@CurrentUser() user: AuthUser): Promise<User> {
@@ -424,7 +424,7 @@ export class AuthController {
   /**
    * The options of the Google cookies, `Secure` in production.
    *
-   * @returns The options, from `googleCookie`.
+   * @returns The options, from {@link googleCookie}.
    */
   private _googleCookie() {
     return googleCookie(this._configService.get('APP_ENV', { infer: true }) === 'production')

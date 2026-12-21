@@ -6,17 +6,17 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 
 import { API_ERRORS } from '@bookie/kit'
 
-import { validateEnv } from '@/config/env.config'
-import { DatabaseModule } from '@/database/database.module'
-import { AuthModule } from '@/modules/auth/auth.module'
-import { DevModule } from '@/modules/dev/dev.module'
-import { UsersModule } from '@/modules/users/users.module'
 import { ApiExceptionFilter } from '@/common/filters/api-exception.filter'
 import { AbilitiesGuard } from '@/common/guards/abilities.guard'
 import { AuthJwtGuard } from '@/common/guards/auth-jwt.guard'
 import { RolesGuard } from '@/common/guards/roles.guard'
 import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
+import { validateEnv } from '@/config/env.config'
+import { DatabaseModule } from '@/database/database.module'
+import { AuthModule } from '@/modules/auth/auth.module'
+import { DevModule } from '@/modules/dev/dev.module'
+import { UsersModule } from '@/modules/users/users.module'
 
 /**
  * The root module: config, database, feature modules, and what applies to every route.

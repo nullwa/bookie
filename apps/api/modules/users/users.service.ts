@@ -187,8 +187,8 @@ export class UsersService {
 
   /**
    * Deactivates or reactivates an account.
-   * A deactivated user can't sign in, refresh their tokens or read their profile; sign them out
-   * everywhere too ({@link UsersService#revokeAllSessions}).
+   * Deactivating also ends every session ({@link UsersService#revokeAllSessions}): the user is signed
+   * out everywhere at once, and can't sign in again until reactivated.
    *
    * @param id The user's id.
    * @param isActive `false` to deactivate, `true` to reactivate.
@@ -196,6 +196,7 @@ export class UsersService {
    */
   async setActive(id: number, isActive: boolean): Promise<User | null> {
     await this._userRepository.update({ id }, { isActive })
+    if (!isActive) await this.revokeAllSessions(id)
     return this.findById(id)
   }
 
@@ -257,7 +258,7 @@ export class UsersService {
    *
    * Only call it with a profile whose email Google verified (`emailVerified`).
    *
-   * @param profile What the Google ID token says.
+   * @param profile What Google's profile says.
    * @returns The user, or `null` if the email belongs to an account linked to another Google account.
    */
   async signInWithGoogle(profile: GoogleProfile): Promise<User | null> {

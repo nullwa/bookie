@@ -46,7 +46,6 @@ export class UsersController {
     if (id === me.id) throw new ApiException('FORBIDDEN', "You can't deactivate your own account.")
     const user = await this._usersService.setActive(id, false)
     if (!user) throw new ApiException('NOT_FOUND', 'This user does not exist.')
-    await this._usersService.revokeAllSessions(id)
     return user
   }
 

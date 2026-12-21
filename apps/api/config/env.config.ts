@@ -77,7 +77,8 @@ export const envSchema = z
     AUTH_JWT_REFRESH_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /**
      * Lifetime of an access token, in seconds once read.
-     * Short: role changes wait for it.
+     * The account and the session are still checked on every request, so a sign-out or a deactivation
+     * doesn't wait for it.
      */
     AUTH_ACCESS_TTL: duration('15m'),
     /**

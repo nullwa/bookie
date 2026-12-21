@@ -8,8 +8,8 @@ import type { ApiErrorCode } from '@bookie/kit'
 /**
  * Documents a route in the API docs: what it does, what it returns, and the errors it answers.
  * List only the route's own errors: `setupDocs` adds those every route shares (`TOO_MANY_REQUESTS`,
- * `INTERNAL_ERROR`, `VALIDATION_FAILED` with a body, `UNAUTHORIZED` and `TOKEN_EXPIRED` without
- * `@Public()`).
+ * `INTERNAL_ERROR`, `VALIDATION_FAILED` with a body, and `UNAUTHORIZED`, `TOKEN_EXPIRED` and
+ * `ACCOUNT_DEACTIVATED` without `@Public()`).
  *
  * @param options.summary Short title of the route.
  * @param options.description What the route does, for people reading the docs.

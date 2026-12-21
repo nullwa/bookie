@@ -161,7 +161,7 @@ export function setupDocs(app: INestApplication): void {
       delete operation['x-api-errors']
       if (operation.requestBody) errors.add('VALIDATION_FAILED')
       const isPublic = operation.security?.length === 1 && Object.keys(operation.security[0]!).length === 0
-      if (!isPublic) errors.add('UNAUTHORIZED').add('TOKEN_EXPIRED')
+      if (!isPublic) errors.add('UNAUTHORIZED').add('TOKEN_EXPIRED').add('ACCOUNT_DEACTIVATED')
       errors.add('TOO_MANY_REQUESTS').add('INTERNAL_ERROR')
 
       // One response per status, with an example per code (e.g. 401: INVALID_CREDENTIALS, UNAUTHORIZED).

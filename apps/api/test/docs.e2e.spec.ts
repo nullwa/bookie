@@ -117,9 +117,10 @@ describe('API docs (e2e)', () => {
       error: { status: 401, code: 'INVALID_CREDENTIALS', message: kit.API_ERRORS.INVALID_CREDENTIALS.message },
     })
 
-    // A route that needs a token can also answer UNAUTHORIZED and TOKEN_EXPIRED; one without a body never answers VALIDATION_FAILED.
+    // A route that needs a token can also answer UNAUTHORIZED, TOKEN_EXPIRED and ACCOUNT_DEACTIVATED; one without a body never answers VALIDATION_FAILED.
     const me = paths['/auth/me'].get
     expect(codes(me, 401)).toEqual(['TOKEN_EXPIRED', 'UNAUTHORIZED'])
+    expect(codes(me, 403)).toEqual(['ACCOUNT_DEACTIVATED'])
     expect(me.responses['400']).toBeUndefined()
 
     for (const { name, operation } of operations(paths)) {

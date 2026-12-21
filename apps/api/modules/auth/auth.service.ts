@@ -36,9 +36,10 @@ import { UsersService } from '@/modules/users/users.service'
 /**
  * Signs users in (with a password or Google) and out, verifies their email address, changes and resets
  * passwords, links Google accounts, lists and ends sessions, and gives and swaps their tokens.
- * Accounts, sessions and stored refresh tokens are read and written through {@link UsersService}, emails sent
- * through {@link MailService}; Google's side of Google sign-in is Passport's (`GoogleStrategy`). This
- * service only decides who gets tokens and answers the failures with an {@link ApiException}.
+ * Accounts, sessions and stored refresh tokens are read and written through {@link UsersService},
+ * emails sent through {@link MailService}; Google's side of Google sign-in is Passport's
+ * (`GoogleStrategy`). This service only decides who gets tokens and answers the failures with an
+ * {@link ApiException}.
  */
 @Injectable()
 export class AuthService {
@@ -414,16 +415,15 @@ export class AuthService {
   /**
    * The signed-in user's profile, read from the database.
    * Every field, where the access token carries only the id, the session, the role and the abilities.
+   * `AuthJwtStrategy` has already refused a deleted or deactivated account.
    *
    * @param userId The signed-in user.
    * @returns The user, up to date.
-   * @throws ApiException `UNAUTHORIZED` (401) if the user was deleted since the token was given.
-   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `UNAUTHORIZED` (401) if the user was deleted during the request.
    */
   async profile(userId: number): Promise<User> {
     const user = await this._usersService.findById(userId)
     if (!user) throw new ApiException('UNAUTHORIZED')
-    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
     return user
   }
 
