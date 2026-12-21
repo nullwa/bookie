@@ -3,13 +3,14 @@ import { randomBytes } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PassportStrategy } from '@nestjs/passport'
-import type { Request } from 'express'
+import type { CookieOptions, Request } from 'express'
 import { Strategy } from 'passport-google-oauth20'
 import type { Profile } from 'passport-google-oauth20'
 import type { StateStore } from 'passport-oauth2'
 
 import type { GoogleProfile } from '@bookie/kit'
 
+import { readCookie } from '@/common/utils/cookie.util'
 import type { Env } from '@/config/env.config'
 
 /**
@@ -18,6 +19,8 @@ import type { Env } from '@/config/env.config'
  *   ({@link CookieStateStore}).
  * - On `GET /auth/google/callback` it checks the `state` against the cookie, swaps the code for tokens
  *   with `GOOGLE_SECRET` and the PKCE verifier, reads the profile, and gives it as `request.user`.
+ * - The same flow links a Google account from the settings, when `POST /auth/google/link` set
+ *   {@link GOOGLE_LINK_COOKIE} and the browser opens `GET /auth/google?link=1`.
  *
  * With `GOOGLE_CLIENT` empty it's built with placeholders, and `GoogleAuthGuard` keeps it from running.
  */
@@ -71,15 +74,33 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
 /**
  * The cookie that keeps the `state` and the PKCE verifier between the redirect to Google and the
  * callback.
- * Scoped to `/auth/google`, so it goes to these two routes only.
+ * Set with {@link googleCookie}, so it goes to the `/auth/google` routes only.
  */
 export const GOOGLE_STATE_COOKIE = 'google_oauth'
 
 /**
- * How long a Google sign-in may take, from the redirect to the callback, in milliseconds.
- * The cookie expires after it.
+ * The cookie that turns the next Google sign-in into linking a Google account to the signed-in user.
+ * Set by `POST /auth/google/link` with a short-lived token (`GoogleLinkTokenPayload`); any Google
+ * sign-in started without `?link=1` clears it, so an abandoned link can't catch a later sign-in.
  */
-const GOOGLE_STATE_MAX_AGE = 10 * 60_000
+export const GOOGLE_LINK_COOKIE = 'google_link'
+
+/**
+ * How long a Google sign-in or link may take, from the redirect to the callback, in seconds.
+ * Both cookies expire after it, and so does the link token.
+ */
+export const GOOGLE_FLOW_TTL = 10 * 60
+
+/**
+ * The options of the Google sign-in cookies: `httpOnly`, scoped to `/auth/google`, and gone after
+ * {@link GOOGLE_FLOW_TTL}.
+ * `SameSite=Lax`, so they come back with Google's redirect (a top-level navigation): the web app and
+ * the API must be on the same site (e.g. `bookie.tn` and `api.bookie.tn`).
+ *
+ * @param secure Whether the cookie is sent over HTTPS only; `true` in production.
+ * @returns The options for `res.cookie()` (`maxAge` left out for `res.clearCookie()`).
+ */
+export const googleCookie = (secure: boolean): CookieOptions => ({ httpOnly: true, secure, sameSite: 'lax', path: '/auth/google', maxAge: GOOGLE_FLOW_TTL * 1000 })
 
 /**
  * Keeps the OAuth `state` and the PKCE verifier in an `httpOnly` cookie, so no session is needed.
@@ -99,6 +120,7 @@ class CookieStateStore {
 
   /**
    * Makes a new `state`, and sets the cookie with it and the PKCE verifier.
+   * Clears {@link GOOGLE_LINK_COOKIE} unless the sign-in was started to link an account (`?link=1`).
    *
    * @param req The request to `GET /auth/google`.
    * @param verifier The PKCE code verifier, kept for the callback.
@@ -108,7 +130,8 @@ class CookieStateStore {
    */
   store(req: Request, verifier: string, _state: unknown, _meta: unknown, callback: (error: Error | null, state?: string) => void): void {
     const state = randomBytes(16).toString('base64url')
-    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}`, { httpOnly: true, secure: this._secure, sameSite: 'lax', path: '/auth/google', maxAge: GOOGLE_STATE_MAX_AGE })
+    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}`, googleCookie(this._secure))
+    if (req.query.link !== '1') req.res!.clearCookie(GOOGLE_LINK_COOKIE, { ...googleCookie(this._secure), maxAge: undefined })
     callback(null, state)
   }
 
@@ -122,25 +145,10 @@ class CookieStateStore {
    */
   verify(req: Request, providedState: string, callback: (error: Error | null, verifier: string | false, info?: object) => void): void {
     const [state, verifier] = readCookie(req, GOOGLE_STATE_COOKIE)?.split('.') ?? []
-    req.res!.clearCookie(GOOGLE_STATE_COOKIE, { path: '/auth/google' })
+    req.res!.clearCookie(GOOGLE_STATE_COOKIE, { ...googleCookie(this._secure), maxAge: undefined })
     if (!state || !verifier || state !== providedState) return callback(null, false, { message: 'Unable to verify authorization request state.' })
     callback(null, verifier)
   }
-}
-
-/**
- * Reads a cookie from the request's `Cookie` header.
- *
- * @param req The request.
- * @param name The cookie's name.
- * @returns The cookie's value, or `undefined` if the request doesn't carry it.
- */
-const readCookie = (req: Request, name: string): string | undefined => {
-  const pair = req.headers.cookie
-    ?.split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`))
-  return pair === undefined ? undefined : decodeURIComponent(pair.slice(name.length + 1))
 }
 
 /** #endregion */

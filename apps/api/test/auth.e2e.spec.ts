@@ -12,14 +12,13 @@ import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
 import { API_ERRORS, ROLE_ABILITIES } from '@bookie/kit'
-import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, GoogleProfile, MailMessage, User } from '@bookie/kit'
+import type { ApiError, ApiErrorCode, ApiSuccess, AuthResponse, GoogleProfile, MailMessage, Session, User } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
-import { GOOGLE_STATE_COOKIE, GoogleStrategy } from '@/common/strategies/google.strategy'
-import { GOOGLE_HANDOFF_TTL } from '@/modules/auth/auth.service'
+import { GOOGLE_LINK_COOKIE, GOOGLE_STATE_COOKIE, GoogleStrategy } from '@/common/strategies/google.strategy'
 import { MailService } from '@/modules/mail/mail.service'
 import { hashToken } from '@/modules/users/users.service'
-import { UsersTasks } from '@/modules/users/users.tasks'
+import { UsersTasks } from '@/modules/users/users.task'
 
 const valid = {
   email: 'ada@example.com',
@@ -156,6 +155,8 @@ describe('Auth (e2e)', () => {
   const reset = (token: string, password: string) => post('/auth/reset-password', { token, password })
   const open = (path: string) => request(app.getHttpServer()).get(path)
   const signedIn = (accessToken: string, path: string, body: object = {}) => post(path, body).set('Authorization', `Bearer ${accessToken}`)
+  const signedInGet = (accessToken: string, path: string) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${accessToken}`)
+  const signedInDelete = (accessToken: string, path: string) => request(app.getHttpServer()).delete(path).set('Authorization', `Bearer ${accessToken}`)
   const me = (accessToken?: string) => {
     const req = request(app.getHttpServer()).get('/auth/me')
     return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
@@ -179,9 +180,7 @@ describe('Auth (e2e)', () => {
    * @returns The only row of `users`, with its snake_case columns.
    */
   const savedUser = async () => {
-    const rows: Record<string, unknown>[] = await db.query(
-      'select id, email, first_name, last_name, role, abilities, avatar_url, email_verified_at from users'
-    )
+    const rows: Record<string, unknown>[] = await db.query('select id, email, first_name, last_name, role, abilities, avatar_url, email_verified_at from users')
     expect(rows).toHaveLength(1)
     return rows[0]!
   }
@@ -225,12 +224,7 @@ describe('Auth (e2e)', () => {
         isActive: true,
       })
       expect(data.id).toBeInteger()
-      expect(Object.keys(data).sort()).toEqual(
-        [
-          'abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName',
-          'googleId', 'id', 'isActive', 'lastName', 'role', 'updatedAt',
-        ].sort()
-      )
+      expect(Object.keys(data).sort()).toEqual(['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'googleId', 'id', 'isActive', 'lastName', 'role', 'updatedAt'].sort())
       expect(JSON.stringify(res.body)).not.toContain('argon2')
       expect(await storedTokens()).toEqual([])
     })
@@ -675,13 +669,7 @@ describe('Auth (e2e)', () => {
       const { sub, stamp, purpose } = jwt.decode<typeof payload>(await resetTokenTo(valid.email))
       const real = { sub, stamp, purpose }
 
-      const tokens = [
-        jwt.sign(real, { expiresIn: -10 }),
-        new JwtService({ secret: 'x'.repeat(32) }).sign(real),
-        jwt.sign(payload),
-        jwt.sign({ sub: String(user.id), email: user.email, purpose: 'email-verification' }),
-        'not-a-token',
-      ]
+      const tokens = [jwt.sign(real, { expiresIn: -10 }), new JwtService({ secret: 'x'.repeat(32) }).sign(real), jwt.sign(payload), jwt.sign({ sub: String(user.id), email: user.email, purpose: 'email-verification' }), 'not-a-token']
       for (const token of tokens) expect((await reset(token, newPassword).expect(400)).body).toEqual(errorOf('RESET_TOKEN_INVALID'))
       await login({ email: valid.email, password: valid.password }).expect(200)
     })
@@ -730,12 +718,16 @@ describe('Auth (e2e)', () => {
     /**
      * Opens `GET /auth/google`, as the browser would.
      *
-     * @returns Where it redirects (Google), and the state cookie it set.
+     * @param query The query, e.g. `?link=1`.
+     * @param cookie The `name=value` cookie pairs the browser sends, if any.
+     * @returns Where it redirects (Google), the state cookie it set, and every cookie it set or cleared.
      */
-    const start = async () => {
-      const res = await open('/auth/google').expect(302)
-      const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith(`${GOOGLE_STATE_COOKIE}=`))!
-      return { google: new URL(res.headers.location!), cookie, pair: cookie.split(';')[0]! }
+    const start = async (query = '', cookie?: string) => {
+      const req = open(`/auth/google${query}`)
+      const res = await (cookie ? req.set('Cookie', cookie) : req).expect(302)
+      const cookies = res.headers['set-cookie'] as unknown as string[]
+      const state = cookies.find((c) => c.startsWith(`${GOOGLE_STATE_COOKIE}=`))!
+      return { google: new URL(res.headers.location!), cookie: state, pair: state.split(';')[0]!, cookies }
     }
 
     /**
@@ -804,7 +796,7 @@ describe('Auth (e2e)', () => {
     it('hands the web app a refresh token that lives 2 minutes and works once', async () => {
       const { refreshToken } = await throughGoogle()
       const { iat, exp } = app.get(JwtService).decode<{ iat: number; exp: number }>(refreshToken!)
-      expect(exp - iat).toBe(GOOGLE_HANDOFF_TTL)
+      expect(exp - iat).toBe(120)
 
       const { data } = (await refresh(refreshToken!).expect(200)).body as ApiSuccess<AuthResponse>
       await refresh(refreshToken!).expect(401)
@@ -843,6 +835,76 @@ describe('Auth (e2e)', () => {
       expect(await throughGoogle()).toEqual({ error: 'ACCOUNT_DEACTIVATED' })
     })
 
+    describe('linking from the settings', () => {
+      /**
+       * Asks to link a Google account, as the settings page does.
+       *
+       * @param accessToken The signed-in user's access token.
+       * @returns The link cookie's `name=value` pair.
+       */
+      const startLink = async (accessToken: string): Promise<string> => {
+        const res = await signedIn(accessToken, '/auth/google/link').expect(200)
+        const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith(`${GOOGLE_LINK_COOKIE}=`))!
+        expect(cookie).toContain('HttpOnly')
+        return cookie.split(';')[0]!
+      }
+
+      /**
+       * Goes through Google to link, as the browser does after {@link startLink}.
+       *
+       * @param link The link cookie pair.
+       * @param changes What differs from {@link adaOnGoogle}.
+       * @returns What the web app gets in the URL fragment.
+       */
+      const linkThroughGoogle = async (link: string, changes: Partial<GoogleProfile> = {}) => {
+        googleAnswers = { ...adaOnGoogle, ...changes }
+        const { google, pair } = await start('?link=1', link)
+        return callback({ code: 'google-code', state: google.searchParams.get('state')! }, `${pair}; ${link}`)
+      }
+
+      it('links a Google account with another email to the signed-in user', async () => {
+        const { user, accessToken } = await registered()
+
+        expect(await linkThroughGoogle(await startLink(accessToken), { sub: 'google-ada-work', email: 'ada@work.example' })).toEqual({ linked: '1' })
+        expect(((await me(accessToken).expect(200)).body as ApiSuccess<User>).data.googleId).toBe('google-ada-work')
+        expect((await googleSignedIn({ sub: 'google-ada-work', email: 'ada@work.example' })).user.id).toBe(user.id)
+      })
+
+      it('refuses a Google account linked to someone else', async () => {
+        await googleSignedIn({ sub: 'google-grace', email: 'grace@example.com' })
+        const { accessToken } = await registered()
+
+        expect(await linkThroughGoogle(await startLink(accessToken), { sub: 'google-grace', email: 'grace@example.com' })).toEqual({ error: 'GOOGLE_ACCOUNT_CONFLICT' })
+      })
+
+      it('drops a pending link when a sign-in starts without ?link=1', async () => {
+        const { accessToken } = await registered()
+        const link = await startLink(accessToken)
+
+        const { cookies } = await start('', link)
+        expect(cookies.find((c) => c.startsWith(`${GOOGLE_LINK_COOKIE}=;`))).toContain('Expires=Thu, 01 Jan 1970')
+      })
+
+      it('needs a signed-in user', async () => {
+        await post('/auth/google/link', {}).expect(401)
+      })
+    })
+
+    describe('unlinking (DELETE /auth/google)', () => {
+      it('unlinks Google from an account with a password', async () => {
+        await registered()
+        const { accessToken } = await googleSignedIn()
+
+        expect(((await signedInDelete(accessToken, '/auth/google').expect(200)).body as ApiSuccess<User>).data.googleId).toBeNull()
+        await login({ email: valid.email, password: valid.password }).expect(200)
+      })
+
+      it('refuses an account without a password, which could no longer sign in', async () => {
+        const { accessToken } = await googleSignedIn()
+        expect((await signedInDelete(accessToken, '/auth/google').expect(401)).body.error.code).toBe('PASSWORD_NOT_SET')
+      })
+    })
+
     describe('an account without a password', () => {
       it('is told to use Google at sign-in, and emailed a link to choose a password', async () => {
         await googleSignedIn()
@@ -872,23 +934,25 @@ describe('Auth (e2e)', () => {
     const newPassword = 'a brand new passphrase'
     const change = (accessToken: string, currentPassword: string, password = newPassword) => signedIn(accessToken, '/auth/change-password', { currentPassword, password })
 
-    it('sets the new password and gives this device new tokens', async () => {
-      const { accessToken } = await registered()
-      const { data } = (await change(accessToken, valid.password).expect(200)).body as ApiSuccess<AuthResponse>
+    it('sets the new password, and this device stays signed in', async () => {
+      const { accessToken, refreshToken } = await registered()
+      const { data } = (await change(accessToken, valid.password).expect(200)).body as ApiSuccess<User>
 
-      expect(data.user.email).toBe(valid.email)
-      await refresh(data.refreshToken).expect(200)
+      expect(data.email).toBe(valid.email)
+      await me(accessToken).expect(200)
+      await refresh(refreshToken).expect(200)
       await login({ email: valid.email, password: valid.password }).expect(401)
       await login({ email: valid.email, password: newPassword }).expect(200)
     })
 
-    it('signs the other devices out', async () => {
+    it('signs the other devices out at once', async () => {
       const first = await registered()
       const second = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
       await change(first.accessToken, valid.password).expect(200)
 
-      await refresh(first.refreshToken).expect(401)
+      expect((await me(second.accessToken).expect(401)).body).toEqual(errorOf('UNAUTHORIZED'))
       await refresh(second.refreshToken).expect(401)
+      await me(first.accessToken).expect(200)
     })
 
     it('emails the user that their password was changed', async () => {
@@ -931,12 +995,13 @@ describe('Auth (e2e)', () => {
       return ((await login({ email: user.email, password: valid.password }).expect(200)).body as ApiSuccess<AuthResponse>).data.accessToken
     }
 
-    it('deactivates an account and signs it out everywhere, then reactivates it', async () => {
-      const { user, refreshToken } = await registered()
+    it('deactivates an account and signs it out everywhere at once, then reactivates it', async () => {
+      const { user, accessToken, refreshToken } = await registered()
       const token = await admin()
 
       const { data } = (await signedIn(token, `/users/${user.id}/deactivate`).expect(200)).body as ApiSuccess<User>
       expect(data).toMatchObject({ id: user.id, isActive: false })
+      expect((await me(accessToken).expect(403)).body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
       await refresh(refreshToken).expect(401)
       expect((await login({ email: valid.email, password: valid.password }).expect(403)).body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
 
@@ -961,25 +1026,84 @@ describe('Auth (e2e)', () => {
     })
   })
 
-  describe('Expired refresh tokens', () => {
-    it('are deleted by the scheduled task, and only they', async () => {
-      const { refreshToken } = await registered()
-      await login({ email: valid.email, password: valid.password }).expect(200)
-      await db.query("update user_tokens set expires_at = now() - interval '1 minute' where token_hash = $1", [hashToken(refreshToken)])
+  describe('Sessions (/auth/sessions)', () => {
+    /**
+     * Signs Ada in again, from another device.
+     *
+     * @param userAgent The device's `User-Agent` header.
+     * @returns What sign-in answered.
+     */
+    const signInFrom = async (userAgent: string): Promise<AuthResponse> => ((await login({ email: valid.email, password: valid.password }).set('User-Agent', userAgent).expect(200)).body as ApiSuccess<AuthResponse>).data
+    const sessions = async (accessToken: string) => ((await signedInGet(accessToken, '/auth/sessions').expect(200)).body as ApiSuccess<Session[]>).data
 
-      await app.get(UsersTasks).deleteExpiredTokens()
-      expect(await storedTokens()).toHaveLength(1)
-      expect(await storedTokens()).not.toContain(hashToken(refreshToken))
+    it('lists the devices, the most recently used first, with where they sign in from', async () => {
+      await registered()
+      const phone = await signInFrom('Phone/1.0')
+
+      const list = await sessions(phone.accessToken)
+      expect(list).toHaveLength(2)
+      expect(list[0]).toMatchObject({ id: expect.any(Number), userAgent: 'Phone/1.0', ip: expect.any(String), current: true })
+      expect(list[1]).toMatchObject({ current: false })
+    })
+
+    it('keeps one session across refreshes, and records the last use', async () => {
+      const laptop = await registered()
+      const phone = await signInFrom('Phone/1.0')
+      const { data } = (await refresh(laptop.refreshToken).set('User-Agent', 'Laptop/2.0').expect(200)).body as ApiSuccess<AuthResponse>
+
+      const list = await sessions(phone.accessToken)
+      expect(list.map((session) => session.userAgent)).toEqual(['Laptop/2.0', 'Phone/1.0'])
+      expect((await sessions(data.accessToken))[0]).toMatchObject({ current: true })
+    })
+
+    it("signs one device out at once, and only one of the user's own", async () => {
+      const laptop = await registered()
+      const phone = await signInFrom('Phone/1.0')
+      const grace = await registered({ ...valid, email: 'grace@example.com' })
+      const laptopSession = (await sessions(laptop.accessToken)).find((session) => session.current)!
+
+      expect((await signedInDelete(grace.accessToken, `/auth/sessions/${laptopSession.id}`).expect(404)).body.error.code).toBe('NOT_FOUND')
+      await signedInDelete(phone.accessToken, `/auth/sessions/${laptopSession.id}`).expect(200)
+
+      expect((await me(laptop.accessToken).expect(401)).body).toEqual(errorOf('UNAUTHORIZED'))
+      await refresh(laptop.refreshToken).expect(401)
+      await me(phone.accessToken).expect(200)
+      expect(await sessions(phone.accessToken)).toHaveLength(1)
+    })
+
+    it('are deleted with their tokens by the hourly task once expired, and only they', async () => {
+      const first = await registered()
+      const second = await signInFrom('Phone/1.0')
+      await db.query("update user_sessions set expires_at = now() - interval '1 minute' where id = (select session_id from user_tokens where token_hash = $1)", [hashToken(first.refreshToken)])
+      await me(first.accessToken).expect(401)
+
+      await app.get(UsersTasks).deleteExpiredSessions()
+      expect(await storedTokens()).toEqual([hashToken(second.refreshToken)])
+      expect(await db.query('select id from user_sessions')).toHaveLength(1)
+    })
+  })
+
+  describe('Accounts never verified', () => {
+    it('are deleted by the daily task once older than AUTH_UNVERIFIED_TTL, and only they', async () => {
+      await register(valid).expect(201)
+      await register({ ...valid, email: 'fresh@example.com' }).expect(201)
+      await registered({ ...valid, email: 'grace@example.com' })
+      await db.query("update users set created_at = now() - interval '8 days' where email in ('ada@example.com', 'grace@example.com')")
+
+      await app.get(UsersTasks).deleteUnverifiedUsers()
+      const rows: { email: string }[] = await db.query('select email from users order by email')
+      expect(rows.map((row) => row.email)).toEqual(['fresh@example.com', 'grace@example.com'])
     })
   })
 
   describe('POST /auth/logout', () => {
-    it('makes the refresh token unusable', async () => {
-      const { refreshToken } = await registered()
+    it('ends the session: its refresh and access tokens stop working at once', async () => {
+      const { accessToken, refreshToken } = await registered()
       await logout(refreshToken).expect(200)
 
       expect(await storedTokens()).toEqual([])
       await refresh(refreshToken).expect(401)
+      await me(accessToken).expect(401)
     })
 
     it('accepts a token that is unknown or already signed out', async () => {
@@ -996,7 +1120,7 @@ describe('Auth (e2e)', () => {
       return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req
     }
 
-    it("revokes every refresh token of the user, and only theirs", async () => {
+    it('ends every session of the user at once, and only theirs', async () => {
       const first = await registered()
       const second = (await login({ email: valid.email, password: valid.password }).expect(200)).body.data as AuthResponse
       const other = await registered({ ...valid, email: 'grace@example.com' })
@@ -1005,6 +1129,7 @@ describe('Auth (e2e)', () => {
 
       await refresh(first.refreshToken).expect(401)
       await refresh(second.refreshToken).expect(401)
+      await me(second.accessToken).expect(401)
       await refresh(other.refreshToken).expect(200)
     })
 

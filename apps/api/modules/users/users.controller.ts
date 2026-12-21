@@ -24,7 +24,7 @@ export class UsersController {
 
   /**
    * `POST /users/:id/deactivate`: deactivates an account and signs it out everywhere.
-   * Its access tokens stay valid until they expire (`AUTH_ACCESS_TTL`), but give no new ones.
+   * Its access tokens stop working at once: every request reads the account (`AuthJwtStrategy`).
    *
    * @param params The id of the user to deactivate.
    * @param me The signed-in user, who can't deactivate themselves.
@@ -35,7 +35,7 @@ export class UsersController {
   @ApiDoc({
     summary: 'Deactivate an account',
     description:
-      "Deactivates an account: it can no longer sign in, refresh its tokens or read its profile (ACCOUNT_DEACTIVATED), and every refresh token of it is revoked. Its access tokens stay valid until they expire (AUTH_ACCESS_TTL). Needs the user:mod ability. You can't deactivate your own account. Deactivating twice is fine.",
+      "Deactivates an account: it can no longer sign in, refresh its tokens or read its profile (ACCOUNT_DEACTIVATED), and every session of it ends. Its access tokens stop working at once (ACCOUNT_DEACTIVATED on the next request). Needs the user:mod ability. You can't deactivate your own account. Deactivating twice is fine.",
     response: userSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
@@ -46,7 +46,7 @@ export class UsersController {
     if (id === me.id) throw new ApiException('FORBIDDEN', "You can't deactivate your own account.")
     const user = await this._usersService.setActive(id, false)
     if (!user) throw new ApiException('NOT_FOUND', 'This user does not exist.')
-    await this._usersService.revokeAllTokens(id)
+    await this._usersService.revokeAllSessions(id)
     return user
   }
 

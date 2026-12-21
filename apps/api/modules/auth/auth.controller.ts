@@ -1,22 +1,26 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { ApiTags } from '@nestjs/swagger'
 import type { Request, Response } from 'express'
 
-import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, userSchema } from '@bookie/kit'
-import type { ApiErrorCode, AuthResponse, AuthUser, GoogleProfile, User } from '@bookie/kit'
+import { ChangePasswordDto, ForgotPasswordDto, IdParamsDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, authResponseSchema, emailVerificationPage, sessionSchema, userSchema } from '@bookie/kit'
+import type { ApiErrorCode, AuthResponse, AuthUser, ClientInfo, GoogleProfile, Session, User } from '@bookie/kit'
 
 import { ApiDoc, ApiPage, ApiRedirect } from '@/common/decorators/api-doc.decorator'
+import { Client } from '@/common/decorators/client.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { StrictThrottle } from '@/common/decorators/strict-throttle.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 import { GoogleAuthGuard } from '@/common/guards/google-auth.guard'
+import { GOOGLE_LINK_COOKIE, googleCookie } from '@/common/strategies/google.strategy'
+import { readCookie } from '@/common/utils/cookie.util'
 import type { Env } from '@/config/env.config'
 import { AuthService } from '@/modules/auth/auth.service'
 
 /**
- * Routes under `/auth`, all public but `change-password`, `logout-all` and `me`.
+ * Routes under `/auth`, all public but `change-password`, `logout-all`, `sessions`, `google/link`,
+ * `DELETE google` and `me`.
  * Each route's `@ApiDoc` (`@ApiPage` for the HTML page, `@ApiRedirect` for Google sign-in) is what the docs show; the work is done by
  * {@link AuthService}.
  */
@@ -70,8 +74,8 @@ export class AuthController {
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('login')
-  login(@Body() dto: LoginDto): Promise<AuthResponse> {
-    return this._authService.login(dto)
+  login(@Body() dto: LoginDto, @Client() client: ClientInfo): Promise<AuthResponse> {
+    return this._authService.login(dto, client)
   }
   /**
    * `POST /auth/refresh`: swaps a refresh token for a new pair ({@link AuthService#refresh}).
@@ -88,8 +92,8 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
-  refresh(@Body() dto: RefreshTokenDto): Promise<AuthResponse> {
-    return this._authService.refresh(dto.refreshToken)
+  refresh(@Body() dto: RefreshTokenDto, @Client() client: ClientInfo): Promise<AuthResponse> {
+    return this._authService.refresh(dto.refreshToken, client)
   }
 
   /** #endregion */
@@ -106,7 +110,7 @@ export class AuthController {
   @ApiRedirect({
     summary: 'Sign in with Google',
     description:
-      "Open it in the browser (a link or a full-page navigation, not fetch). Redirects to Google's consent screen; Google then sends the browser to GET /auth/google/callback. Sets a short-lived httpOnly cookie that ties the callback to this browser (OAuth state and PKCE). Answers NOT_FOUND while GOOGLE_CLIENT is empty.",
+      "Open it in the browser (a link or a full-page navigation, not fetch). Redirects to Google's consent screen; Google then sends the browser to GET /auth/google/callback. Sets a short-lived httpOnly cookie that ties the callback to this browser (OAuth state and PKCE). Add ?link=1 to link a Google account after POST /auth/google/link; without it, a pending link is dropped. Answers NOT_FOUND while GOOGLE_CLIENT is empty.",
     redirects: { [HttpStatus.FOUND]: "Google's consent screen." },
   })
   @Public()
@@ -122,28 +126,75 @@ export class AuthController {
    * finds, links or creates the account. The browser then goes to the web app, with a short-lived
    * refresh token or an error code in the URL fragment.
    *
+   * With the link cookie ({@link GOOGLE_LINK_COOKIE}), the Google account is linked to the user who
+   * asked for it instead ({@link AuthService#linkGoogle}), and the fragment says `linked=1`.
+   *
    * @param req The request, whose `user` is the Google profile, or `null` if Google sign-in failed.
    * @param res The response, to redirect.
+   * @param client Where the sign-in comes from, kept on the new session.
    */
   @ApiRedirect({
     summary: 'Google sign-in callback',
     description:
-      "Google sends the browser here; don't call it yourself. Redirects to the web app at MAIL_FRONTEND_URL/auth/google/callback, with in the URL fragment either refreshToken=… (lives 2 minutes, works once: swap it at POST /auth/refresh for a normal pair) or error=<code>: GOOGLE_SIGN_IN_FAILED (the user said no, the sign-in didn't start in this browser, or Google hasn't verified the address), GOOGLE_ACCOUNT_CONFLICT or ACCOUNT_DEACTIVATED. The account is found by Google id, then by email, which links the Google account to it; otherwise a verified client account is created, without a password. Linking an account whose email was never verified removes its password and signs it out everywhere, since whoever registered it never proved they own the address.",
+      "Google sends the browser here; don't call it yourself. Redirects to the web app at MAIL_FRONTEND_URL/auth/google/callback, with in the URL fragment either refreshToken=… (lives 2 minutes, works once: swap it at POST /auth/refresh for a normal pair) or error=<code>: GOOGLE_SIGN_IN_FAILED (the user said no, the sign-in didn't start in this browser, or Google hasn't verified the address), GOOGLE_ACCOUNT_CONFLICT or ACCOUNT_DEACTIVATED. The account is found by Google id, then by email, which links the Google account to it; otherwise a verified client account is created, without a password. Linking an account whose email was never verified removes its password and signs it out everywhere, since whoever registered it never proved they own the address. When POST /auth/google/link started the flow, the Google account is linked to that user instead, and the fragment is linked=1 (or error=GOOGLE_ACCOUNT_CONFLICT if it's linked to someone else, or the user to another Google account).",
     query: { code: 'Set by Google.', state: 'Set by Google; must match the cookie set by GET /auth/google.' },
-    redirects: { [HttpStatus.FOUND]: 'The web app, with `#refreshToken=…` or `#error=<code>`.' },
+    redirects: { [HttpStatus.FOUND]: 'The web app, with `#refreshToken=…`, `#linked=1` or `#error=<code>`.' },
   })
   @Public()
   @StrictThrottle()
   @UseGuards(GoogleAuthGuard)
   @Get('google/callback')
-  async googleCallback(@Req() req: Request & { user?: GoogleProfile | null }, @Res() res: Response): Promise<void> {
+  async googleCallback(@Req() req: Request & { user?: GoogleProfile | null }, @Res() res: Response, @Client() client: ClientInfo): Promise<void> {
+    const linkToken = readCookie(req, GOOGLE_LINK_COOKIE)
+    if (linkToken) res.clearCookie(GOOGLE_LINK_COOKIE, { ...this._googleCookie(), maxAge: undefined })
     if (!req.user) return this._redirectFromGoogle(res, { error: 'GOOGLE_SIGN_IN_FAILED' })
     try {
-      this._redirectFromGoogle(res, { refreshToken: await this._authService.googleSignIn(req.user) })
+      if (linkToken) {
+        await this._authService.linkGoogle(linkToken, req.user)
+        return this._redirectFromGoogle(res, { linked: '1' })
+      }
+      this._redirectFromGoogle(res, { refreshToken: await this._authService.googleSignIn(req.user, client) })
     } catch (error) {
       if (!(error instanceof ApiException)) throw error
       this._redirectFromGoogle(res, { error: error.code })
     }
+  }
+
+  /**
+   * `POST /auth/google/link`: prepares linking a Google account to the signed-in user, from the settings.
+   * Sets the link cookie ({@link GOOGLE_LINK_COOKIE}); the web app then opens `GET /auth/google?link=1`.
+   *
+   * @param user The signed-in user.
+   * @param res The response, to set the cookie on.
+   */
+  @ApiDoc({
+    summary: 'Start linking Google',
+    description:
+      "First step of linking a Google account from the settings. Sets a short-lived httpOnly cookie (10 minutes): call it with fetch's credentials: 'include', since the web app and the API are on different origins. Then open GET /auth/google?link=1 in the browser; the callback links the Google account it comes back with, and sends the browser to the web app with #linked=1 or #error=<code>. The web app and the API must be on the same site (e.g. bookie.tn and api.bookie.tn) for the cookie to come back.",
+  })
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Post('google/link')
+  startGoogleLink(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response): void {
+    res.cookie(GOOGLE_LINK_COOKIE, this._authService.googleLinkToken(user.id), this._googleCookie())
+  }
+
+  /**
+   * `DELETE /auth/google`: unlinks the signed-in user's Google account ({@link AuthService#unlinkGoogle}).
+   *
+   * @param user The signed-in user.
+   * @returns The user, unlinked.
+   */
+  @ApiDoc({
+    summary: 'Unlink Google',
+    description:
+      'Unlinks the Google account of the signed-in user, who then signs in with their password only. Refused with PASSWORD_NOT_SET for an account without a password: it chooses one first, with "Forgot password". Unlinking an account that isn\'t linked is fine.',
+    response: userSchema,
+    errors: ['PASSWORD_NOT_SET'],
+  })
+  @Delete('google')
+  unlinkGoogle(@CurrentUser() user: AuthUser): Promise<User> {
+    return this._authService.unlinkGoogle(user.id)
   }
 
   /** #endregion */
@@ -201,25 +252,25 @@ export class AuthController {
 
   /**
    * `POST /auth/change-password`: changes the signed-in user's password ({@link AuthService#changePassword}).
-   * Signs the other devices out and gives this one new tokens. Limited to 5 requests a minute per IP
-   * address.
+   * Signs the other devices out at once; this one stays signed in. Limited to 5 requests a minute per
+   * IP address.
    *
    * @param user The signed-in user.
    * @param dto The current and the new password.
-   * @returns The user and a new pair of tokens for this device.
+   * @returns The user.
    */
   @ApiDoc({
     summary: 'Change the password',
     description:
-      'Changes the password of the signed-in user, who gives the current one. Every refresh token is revoked, so the other devices are signed out; this one gets a new pair of tokens, to use in place of the old. The user is emailed that their password was changed. Limited to 5 requests a minute per IP address.',
-    response: authResponseSchema,
+      'Changes the password of the signed-in user, who gives the current one. Every other session ends, so the other devices are signed out at once; this one stays signed in, with its tokens. The user is emailed that their password was changed. Limited to 5 requests a minute per IP address.',
+    response: userSchema,
     errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET', 'ACCOUNT_DEACTIVATED'],
   })
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('change-password')
-  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto): Promise<AuthResponse> {
-    return this._authService.changePassword(user.id, dto)
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto): Promise<User> {
+    return this._authService.changePassword(user, dto)
   }
 
   /**
@@ -266,13 +317,13 @@ export class AuthController {
   /** #region Sign out */
 
   /**
-   * `POST /auth/logout`: revokes one refresh token ({@link AuthService#logout}).
+   * `POST /auth/logout`: ends the session of a refresh token ({@link AuthService#logout}).
    *
-   * @param dto The refresh token to revoke.
+   * @param dto The refresh token of the session to end.
    */
   @ApiDoc({
     summary: 'Sign out',
-    description: 'Revokes the refresh token, so it can no longer get new tokens. An unknown or already revoked token is accepted too. The access token stays valid until it expires: forget it on the client.',
+    description: "Ends the refresh token's session: its refresh and access tokens stop working at once. An unknown or already revoked token is accepted too.",
   })
   @Public()
   @HttpCode(HttpStatus.OK)
@@ -282,18 +333,55 @@ export class AuthController {
   }
 
   /**
-   * `POST /auth/logout-all`: revokes every refresh token of the signed-in user ({@link AuthService#logoutAll}).
+   * `POST /auth/logout-all`: ends every session of the signed-in user ({@link AuthService#logoutAll}).
    *
    * @param user The signed-in user, from the access token.
    */
   @ApiDoc({
     summary: 'Sign out everywhere',
-    description: "Revokes every refresh token of the signed-in user, on every device, this one's included: none of them can get new tokens. Access tokens already given stay valid until they expire: forget this one on the client.",
+    description: "Ends every session of the signed-in user, this one's included: their refresh and access tokens stop working at once, on every device.",
   })
   @HttpCode(HttpStatus.OK)
   @Post('logout-all')
   logoutAll(@CurrentUser() user: AuthUser): Promise<void> {
     return this._authService.logoutAll(user.id)
+  }
+
+  /** #endregion */
+
+  /** #region Sessions */
+
+  /**
+   * `GET /auth/sessions`: the devices the signed-in user is signed in on ({@link AuthService#listSessions}).
+   *
+   * @param user The signed-in user.
+   * @returns The sessions, the most recently used first.
+   */
+  @ApiDoc({
+    summary: 'List my sessions',
+    description:
+      'The devices the signed-in user is signed in on, the most recently used first: each sign-in starts one, kept while its refresh tokens are swapped in time. userAgent and ip are those of the last sign-in or refresh; current is the session of this request.',
+    response: sessionSchema.array(),
+  })
+  @Get('sessions')
+  sessions(@CurrentUser() user: AuthUser): Promise<Session[]> {
+    return this._authService.listSessions(user)
+  }
+
+  /**
+   * `DELETE /auth/sessions/:id`: signs one of the user's devices out ({@link AuthService#endSession}).
+   *
+   * @param user The signed-in user.
+   * @param params The id of the session to end.
+   */
+  @ApiDoc({
+    summary: 'End a session',
+    description: "Signs one of the signed-in user's devices out at once: the session's refresh and access tokens stop working. Ending the current session signs out here.",
+    errors: ['NOT_FOUND'],
+  })
+  @Delete('sessions/:id')
+  async endSession(@CurrentUser() user: AuthUser, @Param() { id }: IdParamsDto): Promise<void> {
+    await this._authService.endSession(user, id)
   }
 
   /** #endregion */
@@ -326,11 +414,20 @@ export class AuthController {
    * The outcome goes in the URL fragment, which browsers never send to a server or in a `Referer`.
    *
    * @param res The response, to redirect.
-   * @param outcome The short-lived refresh token, or the error code.
+   * @param outcome The short-lived refresh token, `linked`, or the error code.
    */
-  private _redirectFromGoogle(res: Response, outcome: { refreshToken: string } | { error: ApiErrorCode }): void {
+  private _redirectFromGoogle(res: Response, outcome: { refreshToken: string } | { linked: '1' } | { error: ApiErrorCode }): void {
     res.setHeader('Cache-Control', 'no-store')
     res.redirect(`${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/auth/google/callback#${new URLSearchParams(outcome).toString()}`)
+  }
+
+  /**
+   * The options of the Google cookies, `Secure` in production.
+   *
+   * @returns The options, from `googleCookie`.
+   */
+  private _googleCookie() {
+    return googleCookie(this._configService.get('APP_ENV', { infer: true }) === 'production')
   }
 
   /** #endregion */

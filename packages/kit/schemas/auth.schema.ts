@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { REGISTRABLE_ROLES } from '../constants/user.constant.ts'
-import type { AuthResponse, AuthTokens } from '../types/auth.type.ts'
+import type { AuthResponse, AuthTokens, Session } from '../types/auth.type.ts'
 import { createUserSchema, userSchema } from './user.schema.ts'
 
 /**
@@ -92,3 +92,15 @@ export const authTokensSchema = z.object({
  * A new pair of tokens, and the signed-in user.
  */
 export const authResponseSchema = authTokensSchema.extend({ user: userSchema }) satisfies z.ZodType<AuthResponse>
+
+/**
+ * A device the user is signed in on ({@link Session}), as `GET /auth/sessions` lists it.
+ */
+export const sessionSchema = z.object({
+  id: z.int().positive(),
+  userAgent: z.string().nullable(),
+  ip: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  lastUsedAt: z.iso.datetime(),
+  current: z.boolean(),
+}) satisfies z.ZodType<Session>

@@ -3,19 +3,22 @@ import type { Ability, User, UserRole } from './user.type.ts'
 /**
  * What a token is for.
  * Only an access token opens routes; a refresh token only gets new tokens; an email verification
- * token only confirms an email address; a password reset token only sets a new password, once.
+ * token only confirms an email address; a password reset token only sets a new password, once; a
+ * Google link token only links a Google account to the user who asked for it.
  */
-export type TokenPurpose = 'access' | 'refresh' | 'email-verification' | 'password-reset'
+export type TokenPurpose = 'access' | 'refresh' | 'email-verification' | 'password-reset' | 'google-link'
 
 /**
  * What an access token carries (its JWT payload).
- * The user id in `sub` (a string, as JWT wants), and their role and abilities when it was given, so
- * the API checks rights without reading the database.
+ * The user id in `sub` (a string, as JWT wants), the session it belongs to in `sid`, and the role and
+ * abilities when it was given, for the web app. The API reads the user and the session on every
+ * request, so a deactivation, a revoked session or a change of rights applies at once.
  *
- * @example { sub: '1', role: 'owner', abilities: ['staff:view'], purpose: 'access' }
+ * @example { sub: '1', sid: 12, role: 'owner', abilities: ['staff:view'], purpose: 'access' }
  */
 export interface AccessTokenPayload {
   sub: string
+  sid: number
   role: UserRole
   abilities: Ability[]
   purpose: 'access'
@@ -23,7 +26,8 @@ export interface AccessTokenPayload {
 
 /**
  * What a refresh token carries: only who it belongs to.
- * Role and abilities are read from the database when it's used, so a change of rights or a deactivation applies at the next refresh.
+ * Its session is found from the stored token, and the role and abilities are read from the database
+ * when it's used.
  *
  * @example { sub: '1', purpose: 'refresh' }
  */
@@ -57,13 +61,15 @@ export interface PasswordResetTokenPayload {
 }
 
 /**
- * The signed-in user, as the API reads it from the access token on each request.
- * No database read: role and abilities are the ones the token was given with.
+ * The signed-in user, as the API reads it on each request: who the access token names, as the
+ * database has them now.
+ * `sessionId` is the session (device) the access token belongs to.
  *
- * @example { id: 1, role: 'owner', abilities: ['staff:view'] }
+ * @example { id: 1, sessionId: 12, role: 'owner', abilities: ['staff:view'] }
  */
 export interface AuthUser {
   id: number
+  sessionId: number
   role: UserRole
   abilities: Ability[]
 }
@@ -87,6 +93,43 @@ export interface AuthRequest {
 export interface AuthTokens {
   accessToken: string
   refreshToken: string
+}
+
+/**
+ * What the cookie set by `POST /auth/google/link` carries: who asked to link a Google account.
+ * Lives 10 minutes, the time to go through Google.
+ *
+ * @example { sub: '1', purpose: 'google-link' }
+ */
+export interface GoogleLinkTokenPayload {
+  sub: string
+  purpose: 'google-link'
+}
+
+/**
+ * Where a sign-in comes from, kept on its session so the user can recognise their devices.
+ * Read from the request: the `User-Agent` header and the client's IP address (behind a proxy, as
+ * `API_TRUST_PROXY` allows). Either is `null` when unknown.
+ *
+ * @example { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) …', ip: '196.203.12.7' }
+ */
+export interface ClientInfo {
+  userAgent: string | null
+  ip: string | null
+}
+
+/**
+ * A device the user is signed in on, as `GET /auth/sessions` lists it.
+ * A session starts at sign-in and lasts as long as its refresh tokens are swapped in time; `current`
+ * is the one the request was made from.
+ *
+ * @example { id: 12, userAgent: 'Mozilla/5.0 …', ip: '196.203.12.7', createdAt: '2026-12-21T09:00:00.000Z', lastUsedAt: '2026-12-21T10:30:00.000Z', current: true }
+ */
+export interface Session extends ClientInfo {
+  id: number
+  createdAt: string
+  lastUsedAt: string
+  current: boolean
 }
 
 /**

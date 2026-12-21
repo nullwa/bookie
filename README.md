@@ -57,7 +57,9 @@ bookie/
 
    Google sign-in goes through Passport (`passport-google-oauth20`) with `GOOGLE_CLIENT` and `GOOGLE_SECRET` (an empty `GOOGLE_CLIENT` turns it off). The web app sends the browser to `GET /auth/google`; Google comes back to `GET /auth/google/callback`, so add `<API_URL>/auth/google/callback` to the client's authorized redirect URIs. The API then redirects to `MAIL_FRONTEND_URL/auth/google/callback#refreshToken=…`, a token that lives 2 minutes and works once, which the web app swaps at `POST /auth/refresh` for a normal pair (or `#error=<code>` on a failure). A Google account with the same email as an existing account is linked to it. An account that only signs in with Google chooses a first password with the usual reset link: password sign-in answers `PASSWORD_NOT_SET` and emails it.
 
-   Expired refresh tokens are deleted from `user_tokens` every hour by a scheduled task (`UsersTasks`).
+   Each sign-in starts a session (`user_sessions`): the user's devices, listed at `GET /auth/sessions` and signed out one by one at `DELETE /auth/sessions/:id`. Access tokens carry their session (`sid`), and every request reads the account and the session, so signing out, a password change elsewhere, a deactivation or a change of rights applies at once. A signed-in user links a Google account from the settings with `POST /auth/google/link` (a short-lived cookie) then `GET /auth/google?link=1`, and unlinks it with `DELETE /auth/google` once they have a password; the web app and the API must be on the same site for the cookie to come back.
+
+   Scheduled tasks (`UsersTasks`): every hour, expired sessions and refresh tokens are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
 
 3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To fill the database with fake users of every role, send **POST /dev/seed** from there, or run `bun run db:seed`.
 

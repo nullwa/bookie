@@ -11,6 +11,7 @@ import { ApiException } from '@/common/exceptions/api.exception'
  * Passport's `jwt` strategy (`AuthJwtStrategy`) checks it and sets `request.user`.
  * - No token, bad signature, refresh token: `UNAUTHORIZED` (401).
  * - Expired: `TOKEN_EXPIRED` (401), so the web app knows to refresh it.
+ * - Session ended or user deleted: `UNAUTHORIZED` (401); account deactivated: `ACCOUNT_DEACTIVATED` (403).
  */
 @Injectable()
 export class AuthJwtGuard extends AuthGuard('jwt') {

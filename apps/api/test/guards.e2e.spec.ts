@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { Controller, Get } from '@nestjs/common'
 import type { INestApplication } from '@nestjs/common'
@@ -5,6 +7,7 @@ import { JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import type { App } from 'supertest/types'
+import { DataSource } from 'typeorm'
 
 import { API_ERRORS } from '@bookie/kit'
 import type { Ability, ApiError, AuthUser, UserRole } from '@bookie/kit'
@@ -65,6 +68,7 @@ class AdminController {
 describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
   let app: INestApplication<App>
   let jwt: JwtService
+  let db: DataSource
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -74,6 +78,7 @@ describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
     app = moduleRef.createNestApplication({ logger: false })
     await app.init()
     jwt = app.get(JwtService)
+    db = app.get(DataSource)
   })
 
   afterAll(async () => {
@@ -81,15 +86,20 @@ describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
   })
 
   /**
-   * An access token, as sign-in gives it.
+   * An access token, as sign-in gives it, for a new user with a session.
+   * The user is written straight to the database, with exactly these abilities: the API reads them
+   * from there on every request, not from the token.
    *
    * @param role The user's role.
    * @param abilities The user's abilities; none unless given.
    * @param expiresIn Seconds until it expires; 15 minutes unless given.
    * @returns The signed token.
    */
-  const token = (role: UserRole, abilities: Ability[] = [], expiresIn = 900) =>
-    jwt.sign({ sub: '7', role, abilities, purpose: 'access' }, { expiresIn })
+  const token = async (role: UserRole, abilities: Ability[] = [], expiresIn = 900) => {
+    const [user] = (await db.query("insert into users (email, first_name, last_name, role, abilities, email_verified_at) values ($1, 'Grace', 'Hopper', $2, $3, now()) returning id", [`${randomUUID()}@guards.test`, role, abilities])) as { id: number }[]
+    const [session] = (await db.query("insert into user_sessions (user_id, last_used_at, expires_at) values ($1, now(), now() + interval '1 day') returning id", [user!.id])) as { id: number }[]
+    return jwt.sign({ sub: String(user!.id), sid: session!.id, role, abilities, purpose: 'access' }, { expiresIn })
+  }
 
   /**
    * Sends a `GET` request.
@@ -115,66 +125,66 @@ describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
   })
 
   describe('AuthJwtGuard', () => {
-    it('lets anyone through a @Public() route', () => {
+    it('lets anyone through a @Public() route', async () => {
       return get('/guarded/public').expect(200)
     })
 
-    it('refuses a request without a token', () => {
+    it('refuses a request without a token', async () => {
       return get('/guarded/signed-in').expect(401).expect(errorOf('UNAUTHORIZED'))
     })
 
-    it('refuses a token signed with another secret', () => {
+    it('refuses a token signed with another secret', async () => {
       const forged = new JwtService({ secret: 'x'.repeat(32) }).sign({ sub: '7', role: 'admin', abilities: [], purpose: 'access' })
       return get('/guarded/signed-in', forged).expect(401).expect(errorOf('UNAUTHORIZED'))
     })
 
-    it('refuses an unsigned token (alg: none)', () => {
+    it('refuses an unsigned token (alg: none)', async () => {
       const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url')
       const unsigned = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: '7', role: 'admin', abilities: [], purpose: 'access' })}.`
       return get('/guarded/signed-in', unsigned).expect(401).expect(errorOf('UNAUTHORIZED'))
     })
 
-    it('refuses a refresh token, even signed with the access secret', () => {
+    it('refuses a refresh token, even signed with the access secret', async () => {
       const refresh = jwt.sign({ sub: '7', role: 'admin', abilities: [], purpose: 'refresh' })
       return get('/guarded/signed-in', refresh).expect(401).expect(errorOf('UNAUTHORIZED'))
     })
 
-    it('answers an expired token with TOKEN_EXPIRED', () => {
-      return get('/guarded/signed-in', token('client', [], -10)).expect(401).expect(errorOf('TOKEN_EXPIRED'))
+    it('answers an expired token with TOKEN_EXPIRED', async () => {
+      return get('/guarded/signed-in', await token('client', [], -10)).expect(401).expect(errorOf('TOKEN_EXPIRED'))
     })
 
     it('gives the route the signed-in user (@CurrentUser)', async () => {
-      const res = await get('/guarded/signed-in', token('owner', ['staff:view'])).expect(200)
-      expect(res.body.data).toEqual({ id: 7, role: 'owner', abilities: ['staff:view'] })
+      const res = await get('/guarded/signed-in', await token('owner', ['staff:view'])).expect(200)
+      expect(res.body.data).toEqual({ id: expect.any(Number), sessionId: expect.any(Number), role: 'owner', abilities: ['staff:view'] })
     })
   })
 
-  describe('RolesGuard', () => {
-    it('lets a listed role through', () => {
-      return get('/guarded/managers', token('manager')).expect(200)
+  describe('RolesGuard', async () => {
+    it('lets a listed role through', async () => {
+      return get('/guarded/managers', await token('manager')).expect(200)
     })
 
-    it('refuses a role that is not listed', () => {
-      return get('/guarded/managers', token('staff')).expect(403).expect(errorOf('FORBIDDEN'))
+    it('refuses a role that is not listed', async () => {
+      return get('/guarded/managers', await token('staff')).expect(403).expect(errorOf('FORBIDDEN'))
     })
 
     it('applies @Roles on a controller to each of its routes', async () => {
-      await get('/admin', token('admin')).expect(200)
-      await get('/admin', token('owner')).expect(403)
+      await get('/admin', await token('admin')).expect(200)
+      await get('/admin', await token('owner')).expect(403)
     })
 
-    it('lets @Roles on a method replace the controller one', () => {
-      return get('/admin/shared', token('owner')).expect(200)
+    it('lets @Roles on a method replace the controller one', async () => {
+      return get('/admin/shared', await token('owner')).expect(200)
     })
   })
 
-  describe('AbilitiesGuard', () => {
-    it('lets a user with every listed ability through', () => {
-      return get('/guarded/staff-removal', token('owner', ['staff:view', 'staff:mod', 'staff:delete'])).expect(200)
+  describe('AbilitiesGuard', async () => {
+    it('lets a user with every listed ability through', async () => {
+      return get('/guarded/staff-removal', await token('owner', ['staff:view', 'staff:mod', 'staff:delete'])).expect(200)
     })
 
-    it('refuses a user missing one of them', () => {
-      return get('/guarded/staff-removal', token('manager', ['staff:view', 'staff:mod']))
+    it('refuses a user missing one of them', async () => {
+      return get('/guarded/staff-removal', await token('manager', ['staff:view', 'staff:mod']))
         .expect(403)
         .expect(errorOf('FORBIDDEN'))
     })

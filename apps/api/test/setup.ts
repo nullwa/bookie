@@ -2,7 +2,7 @@
  * Preloaded before every test run (`--preload` in package.json): tests never touch the dev database.
  * - Points DATABASE_URL at `<dev database>_test` (e.g. bookie → bookie_test).
  * - Creates that database if it doesn't exist.
- * - Syncs its tables with the entities, so the schema always matches the code.
+ * - Rebuilds its tables from the entities on every run, so the schema always matches the code.
  * - Empties `MAIL_HOST`, so tests never send real emails: they're written to the (silenced) log.
  * - Sets a fake Google client, so Google sign-in is on whatever `.env` says (Google itself is faked).
  */
@@ -33,10 +33,12 @@ const { rowCount } = await server.query('SELECT 1 FROM pg_database WHERE datname
 if (!rowCount) await server.query(`CREATE DATABASE "${testName}"`)
 await server.end()
 
-// Always synced, whatever DATABASE_SYNC says: the tables are updated when it connects.
-const dataSource = await new DataSource(
-  databaseConfig({ DATABASE_URL: testUrl.toString(), DATABASE_SYNC: true })
-).initialize()
+// Rebuilt from scratch on every run (dropSchema), whatever DATABASE_SYNC says: the test data is disposable, and
+// a schema change (e.g. a new required column) never trips on rows left by an earlier run.
+const dataSource = await new DataSource({
+  ...databaseConfig({ DATABASE_URL: testUrl.toString(), DATABASE_SYNC: true }),
+  dropSchema: true,
+}).initialize()
 await dataSource.destroy()
 
 // The writes: the app built by each test (ConfigModule) then reads the test database's URL, and no SMTP server.

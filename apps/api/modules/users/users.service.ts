@@ -2,15 +2,16 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, LessThan, Repository } from 'typeorm'
+import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 
-import type { CreateUserDto, GoogleProfile, User } from '@bookie/kit'
+import type { ClientInfo, CreateUserDto, GoogleProfile, Session, User } from '@bookie/kit'
 
+import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * Reads and writes accounts (`users`) and their refresh tokens (`user_tokens`).
+ * Reads and writes accounts (`users`), their sessions (`user_sessions`) and refresh tokens (`user_tokens`).
  * Every method returns plain {@link User} objects, never entities, so a password hash can't leak into
  * a response. Refresh tokens go in and out in clear: only their {@link hashToken | hash} is stored.
  */
@@ -18,6 +19,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 export class UsersService {
   constructor(
     @InjectRepository(UserEntity) private readonly _userRepository: Repository<UserEntity>,
+    @InjectRepository(UserSessionEntity) private readonly _userSessionRepository: Repository<UserSessionEntity>,
     @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>
   ) {}
 
@@ -186,7 +188,7 @@ export class UsersService {
   /**
    * Deactivates or reactivates an account.
    * A deactivated user can't sign in, refresh their tokens or read their profile; sign them out
-   * everywhere too ({@link UsersService#revokeAllTokens}).
+   * everywhere too ({@link UsersService#revokeAllSessions}).
    *
    * @param id The user's id.
    * @param isActive `false` to deactivate, `true` to reactivate.
@@ -195,6 +197,19 @@ export class UsersService {
   async setActive(id: number, isActive: boolean): Promise<User | null> {
     await this._userRepository.update({ id }, { isActive })
     return this.findById(id)
+  }
+
+  /**
+   * Deletes the accounts whose email address was never verified, past a given age.
+   * Whoever registered them never proved they own the address, which becomes free again. Their
+   * sessions and tokens go with them.
+   *
+   * @param olderThan How old an unverified account must be to go, in seconds.
+   * @returns How many accounts were deleted.
+   */
+  async deleteUnverified(olderThan: number): Promise<number> {
+    const { affected } = await this._userRepository.createQueryBuilder().delete().where('email_verified_at IS NULL').andWhere('created_at < now() - make_interval(secs => :olderThan)', { olderThan }).execute()
+    return affected ?? 0
   }
 
   /**
@@ -267,87 +282,193 @@ export class UsersService {
         ...(unproven && { password: null }),
       }
     )
-    if (unproven) await this.revokeAllTokens(user.id)
+    if (unproven) await this.revokeAllSessions(user.id)
     return this.findById(user.id)
+  }
+
+  /**
+   * Links a Google account to a signed-in user, from their settings.
+   * The Google account's email may differ from the user's: the user proved who they are by signing in.
+   * Linking the same Google account again is fine.
+   *
+   * @param id The signed-in user.
+   * @param profile What Google's profile says.
+   * @returns The user, linked; or `null` if this Google account is linked to someone else, or the user
+   * is already linked to another Google account (unlink it first).
+   */
+  async linkGoogle(id: number, profile: GoogleProfile): Promise<User | null> {
+    const [user, owner] = await Promise.all([this._userRepository.findOneBy({ id }), this._userRepository.findOneBy({ googleId: profile.sub })])
+    if (!user || (owner && owner.id !== id) || (user.googleId && user.googleId !== profile.sub)) return null
+
+    await this._userRepository.update({ id }, { googleId: profile.sub, avatarUrl: user.avatarUrl ?? profile.avatarUrl })
+    return this.findById(id)
+  }
+
+  /**
+   * Unlinks the user's Google account: they then sign in with their password only.
+   * Check first that they have one ({@link UsersService#hasPassword}), or they could no longer sign in.
+   *
+   * @param id The signed-in user.
+   * @returns The user, unlinked, or `null` if there is none.
+   */
+  async unlinkGoogle(id: number): Promise<User | null> {
+    await this._userRepository.update({ id }, { googleId: null })
+    return this.findById(id)
   }
 
   /** #endregion */
 
-  /** #region Refresh tokens */
+  /** #region Sessions */
 
   /**
-   * Stores a refresh token given at sign-in or refresh.
-   * Expired ones are deleted by {@link UsersService#deleteExpiredTokens}, every hour.
+   * Starts a session (a device) for a sign-in.
+   * Its first refresh token follows with {@link UsersService#addToken}.
    *
-   * @param userId The user the token was given to.
-   * @param token The refresh token in clear; only its hash is stored.
-   * @param expiresAt When the token expires, the same as its `exp` claim.
+   * @param userId The user signing in.
+   * @param client Where the sign-in comes from.
+   * @param expiresAt When the session ends unless its refresh token is swapped: the token's expiry.
+   * @returns The session's id, for the tokens' `sid`.
    */
-  async addToken(userId: number, token: string, expiresAt: Date): Promise<void> {
-    await this._userTokenRepository.insert({ userId, tokenHash: hashToken(token), expiresAt })
+  async startSession(userId: number, client: ClientInfo, expiresAt: Date): Promise<number> {
+    const { identifiers } = await this._userSessionRepository.insert({ userId, ...clientColumns(client), lastUsedAt: new Date(), expiresAt })
+    return (identifiers[0] as { id: number }).id
   }
 
   /**
-   * Deletes every expired refresh token, used or not, of every user.
-   * They can't be used anymore, and a used one no longer needs keeping for theft detection once it
-   * has expired.
+   * Stores a refresh token given to a session, and records the session as used now.
+   * The session then lasts as long as this token.
    *
-   * @returns How many tokens were deleted.
+   * @param userId The user the token was given to.
+   * @param sessionId The session it belongs to.
+   * @param token The refresh token in clear; only its hash is stored.
+   * @param expiresAt When the token expires, the same as its `exp` claim.
+   * @param client Where the request comes from, which may have changed since the sign-in.
    */
-  async deleteExpiredTokens(): Promise<number> {
-    const { affected } = await this._userTokenRepository.delete({ expiresAt: LessThan(new Date()) })
-    return affected ?? 0
+  async addToken(userId: number, sessionId: number, token: string, expiresAt: Date, client: ClientInfo): Promise<void> {
+    await this._userTokenRepository.insert({ userId, sessionId, tokenHash: hashToken(token), expiresAt })
+    await this._userSessionRepository.update({ id: sessionId }, { ...clientColumns(client), lastUsedAt: new Date(), expiresAt })
   }
 
   /**
    * Marks a stored refresh token as used, so it can be swapped once and only once.
-   * The update is atomic: of two requests racing with the same token, only one gets `true`.
+   * The update is atomic: of two requests racing with the same token, only one gets the session.
    *
    * A token used a second time was most likely stolen: the thief or the user already swapped it.
-   * Every refresh token of its user is then deleted ({@link UsersService#revokeAllTokens}), so both must sign in
-   * again.
+   * Every session of its user is then deleted ({@link UsersService#revokeAllSessions}), so both must
+   * sign in again.
    *
    * @param token The refresh token in clear.
-   * @returns `true` the first time; `false` if the token isn't stored (signed out, expired and
-   * cleared, or never given) or was already used.
+   * @returns The user and the session the token belongs to the first time; `null` if the token isn't
+   * stored (signed out, expired and deleted, or never given) or was already used.
    */
-  async consumeToken(token: string): Promise<boolean> {
+  async consumeToken(token: string): Promise<{ userId: number; sessionId: number } | null> {
     const tokenHash = hashToken(token)
-    const { affected } = await this._userTokenRepository.update({ tokenHash, usedAt: IsNull() }, { usedAt: new Date() })
-    if (affected) return true
+    const { raw } = await this._userTokenRepository.createQueryBuilder().update().set({ usedAt: new Date() }).where('token_hash = :tokenHash AND used_at IS NULL', { tokenHash }).returning(['userId', 'sessionId']).execute()
+    const [consumed] = raw as { user_id: number; session_id: number }[]
+    if (consumed) return { userId: consumed.user_id, sessionId: consumed.session_id }
 
     const reused = await this._userTokenRepository.findOneBy({ tokenHash })
-    if (reused) await this.revokeAllTokens(reused.userId)
-    return false
+    if (reused) await this.revokeAllSessions(reused.userId)
+    return null
   }
 
   /**
-   * Deletes every refresh token of a user (sign out everywhere, or a detected theft).
-   * Their devices are signed out once their access tokens expire (`AUTH_ACCESS_TTL`): access tokens
-   * aren't stored, so they can't be revoked earlier.
+   * Finds the signed-in user of an access token, and whether its session still exists.
+   * Read on every request (`AuthJwtStrategy`), so a deactivation, a revoked session or a change of
+   * rights applies at once.
    *
-   * @param userId The user to sign out.
-   * @returns How many tokens were deleted.
+   * @param userId The token's `sub`.
+   * @param sessionId The token's `sid`.
+   * @returns The user and `signedIn`: `true` if the session exists and hasn't expired, `false` if it
+   * was revoked or is over; or `null` if there is no such user.
    */
-  async revokeAllTokens(userId: number): Promise<number> {
-    const { affected } = await this._userTokenRepository.delete({ userId })
-    return affected ?? 0
+  async findSignedIn(userId: number, sessionId: number): Promise<{ user: User; signedIn: boolean } | null> {
+    const [user, signedIn] = await Promise.all([this.findById(userId), this._userSessionRepository.existsBy({ id: sessionId, userId, expiresAt: MoreThan(new Date()) })])
+    return user && { user, signedIn }
   }
 
   /**
-   * Deletes one stored refresh token (sign out on this device).
+   * The user's sessions that haven't expired, the most recently used first.
+   *
+   * @param userId The signed-in user.
+   * @param currentSessionId The session the request comes from, marked `current`.
+   * @returns The sessions, as the API sends them.
+   */
+  async listSessions(userId: number, currentSessionId: number): Promise<Session[]> {
+    const sessions = await this._userSessionRepository.find({ where: { userId, expiresAt: MoreThan(new Date()) }, order: { lastUsedAt: 'DESC' } })
+    return sessions.map(({ id, userAgent, ip, createdAt, lastUsedAt }) => ({
+      id,
+      userAgent,
+      ip,
+      createdAt: createdAt.toISOString(),
+      lastUsedAt: lastUsedAt.toISOString(),
+      current: id === currentSessionId,
+    }))
+  }
+
+  /**
+   * Ends one of the user's sessions: its device is signed out at once.
+   *
+   * @param userId The signed-in user, who may only end their own sessions.
+   * @param sessionId The session to end.
+   * @returns `true` if it was ended; `false` if the user has no such session.
+   */
+  async endSession(userId: number, sessionId: number): Promise<boolean> {
+    const { affected } = await this._userSessionRepository.delete({ id: sessionId, userId })
+    return Boolean(affected)
+  }
+
+  /**
+   * Ends the session a refresh token belongs to (sign out on this device).
    * An unknown token is ignored.
    *
    * @param token The refresh token in clear.
    */
-  async deleteToken(token: string): Promise<void> {
-    await this._userTokenRepository.delete({ tokenHash: hashToken(token) })
+  async endSessionOf(token: string): Promise<void> {
+    const stored = await this._userTokenRepository.findOneBy({ tokenHash: hashToken(token) })
+    if (stored) await this._userSessionRepository.delete({ id: stored.sessionId })
+  }
+
+  /**
+   * Ends every session of a user, or every one but one: those devices are signed out at once.
+   * For signing out everywhere, a detected theft, a password change or reset, or a deactivation.
+   *
+   * @param userId The user to sign out.
+   * @param keepSessionId A session to keep, e.g. the device that changed the password.
+   * @returns How many sessions were ended.
+   */
+  async revokeAllSessions(userId: number, keepSessionId?: number): Promise<number> {
+    const { affected } = await this._userSessionRepository.delete({ userId, ...(keepSessionId !== undefined && { id: Not(keepSessionId) }) })
+    return affected ?? 0
+  }
+
+  /**
+   * Deletes the expired sessions and refresh tokens of every user.
+   * An expired token can't be used anymore, and a used one no longer needs keeping for theft
+   * detection once it has expired.
+   *
+   * @returns How many sessions were deleted (with their tokens), and how many other tokens.
+   */
+  async deleteExpiredSessions(): Promise<{ sessions: number; tokens: number }> {
+    const now = new Date()
+    const sessions = await this._userSessionRepository.delete({ expiresAt: LessThan(now) })
+    const tokens = await this._userTokenRepository.delete({ expiresAt: LessThan(now) })
+    return { sessions: sessions.affected ?? 0, tokens: tokens.affected ?? 0 }
   }
 
   /** #endregion */
 }
 
 /** #region Helpers */
+
+/**
+ * The session columns for where a request comes from.
+ * The user agent is cut to 512 characters, so a huge header can't bloat the table.
+ *
+ * @param client Where the request comes from.
+ * @returns The `user_agent` and `ip` values to store.
+ */
+const clientColumns = ({ userAgent, ip }: ClientInfo) => ({ userAgent: userAgent?.slice(0, 512) ?? null, ip })
 
 /**
  * How a refresh token is stored and looked up: its SHA-256, in hex.

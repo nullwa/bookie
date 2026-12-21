@@ -97,6 +97,12 @@ export const envSchema = z
      */
     AUTH_EMAIL_COOLDOWN: duration('1m'),
     /**
+     * How long an account may stay with its email address unverified before it's deleted, in seconds
+     * once read.
+     * Checked every day at 3 AM (`UsersTasks`); the address is then free to register again.
+     */
+    AUTH_UNVERIFIED_TTL: duration('7d'),
+    /**
      * The OAuth client id in Google Cloud, e.g. `1234-abc.apps.googleusercontent.com`.
      * Its authorized redirect URIs must include `<API_URL>/auth/google/callback`. Empty turns Google
      * sign-in off: `GET /auth/google` then answers `NOT_FOUND`.
