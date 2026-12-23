@@ -44,26 +44,6 @@ export class UsersService {
   }
 
   /**
-   * Checks an email and password pair, for sign-in.
-   * An unknown email still costs one hash check ({@link timingHash}), so the answer takes as long
-   * either way and its timing doesn't reveal whether the account exists.
-   *
-   * @param email The email, already trimmed and lowercased by validation.
-   * @param password The password in clear.
-   * @returns The user if the password matches; `null` for an unknown email, a wrong password, or an
-   * account without a password (Google only).
-   */
-  async checkPassword(email: string, password: string): Promise<User | null> {
-    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.email = :email', { email }).getOne()
-
-    if (!user) {
-      await Bun.password.verify(password, await timingHash())
-      return null
-    }
-    return (await user.comparePassword(password)) ? user.to() : null
-  }
-
-  /**
    * Finds a user by id, e.g. the `sub` of a token.
    *
    * @param id The user's id.
@@ -83,109 +63,6 @@ export class UsersService {
   async findByEmail(email: string): Promise<User | null> {
     const user = await this._userRepository.findOneBy({ email })
     return user?.to() ?? null
-  }
-
-  /**
-   * Whether a user can sign in with a password.
-   *
-   * @param id The user's id.
-   * @returns `true` if the account has a password; `false` if it signs in with Google only, or if
-   * there is no such user.
-   */
-  async hasPassword(id: number): Promise<boolean> {
-    const user = await this._withPassword(id)
-    return Boolean(user?.password)
-  }
-
-  /**
-   * Marks a user's email address as verified, now.
-   * Only while the account still has that address, so a link sent to an old address confirms nothing.
-   * Verifying twice is fine: the first date is kept.
-   *
-   * @param id The user's id.
-   * @param email The address the link was sent to.
-   * @returns `true` if the account has this address (now verified); `false` if there is no such
-   * account, or its address has changed.
-   */
-  async verifyEmail(id: number, email: string): Promise<boolean> {
-    const { affected } = await this._userRepository.update({ id, email, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() })
-    return Boolean(affected) || this._userRepository.existsBy({ id, email })
-  }
-
-  /**
-   * Claims the right to send a user a verification email now, at most once per cooldown.
-   * Atomic: of two requests racing for the same user, only one gets `true`. Records the time of the
-   * claim, which starts the next cooldown.
-   *
-   * @param id The user's id.
-   * @param cooldown The least time between two emails, in seconds.
-   * @returns `true` if the email may be sent; `false` if the address is already verified, or the last
-   * email is more recent than the cooldown.
-   */
-  claimVerificationEmail(id: number, cooldown: number): Promise<boolean> {
-    return this._claimEmail(id, 'verification_email_sent_at', cooldown, 'email_verified_at IS NULL')
-  }
-
-  /**
-   * Claims the right to send a user a password reset email now, at most once per cooldown.
-   * Atomic, like {@link UsersService#claimVerificationEmail}.
-   *
-   * @param id The user's id.
-   * @param cooldown The least time between two emails, in seconds.
-   * @returns `true` if the email may be sent; `false` for a deactivated account, or if the last email is
-   * more recent than the cooldown.
-   */
-  claimPasswordResetEmail(id: number, cooldown: number): Promise<boolean> {
-    return this._claimEmail(id, 'password_reset_email_sent_at', cooldown, 'is_active')
-  }
-
-  /**
-   * The stamp of a user's current password, which a password reset token carries.
-   *
-   * @param id The user's id.
-   * @returns The stamp (see {@link passwordStamp}), or `null` if there is no such user.
-   */
-  async passwordStampOf(id: number): Promise<string | null> {
-    const user = await this._withPassword(id)
-    return user ? passwordStamp(user.password) : null
-  }
-
-  /**
-   * Sets a new password with a reset token's stamp, which must match the current password's.
-   * Also marks the address verified: the reset link proved the user reads it. The entity hashes the
-   * new password ({@link UserEntity#hashPassword}), which changes the stamp, so the token works once.
-   *
-   * @param id The user's id.
-   * @param stamp The stamp the reset token carries.
-   * @param password The new password in clear.
-   * @returns The user, or `null` if there is none or the stamp doesn't match (the password has changed
-   * since the link was sent).
-   */
-  async resetPassword(id: number, stamp: string, password: string): Promise<User | null> {
-    const user = await this._withPassword(id)
-    if (!user || passwordStamp(user.password) !== stamp) return null
-
-    user.password = password
-    user.emailVerifiedAt ??= new Date()
-    return (await this._userRepository.save(user)).to()
-  }
-
-  /**
-   * Sets a new password, once the current one is checked.
-   * The entity hashes the new password ({@link UserEntity#hashPassword}).
-   *
-   * @param id The user's id.
-   * @param currentPassword The current password in clear.
-   * @param password The new password in clear.
-   * @returns The user, or `null` if there is none, the current password is wrong, or the account has
-   * no password (Google only).
-   */
-  async changePassword(id: number, currentPassword: string, password: string): Promise<User | null> {
-    const user = await this._withPassword(id)
-    if (!user || !(await user.comparePassword(currentPassword))) return null
-
-    user.password = password
-    return (await this._userRepository.save(user)).to()
   }
 
   /**
@@ -234,35 +111,135 @@ export class UsersService {
     return affected ?? 0
   }
 
+  /** #endregion */
+
+  /** #region Email verification */
+
   /**
-   * A user with their password hash, which isn't loaded by default (`select: false`).
+   * Marks a user's email address as verified, now.
+   * Only while the account still has that address, so a link sent to an old address confirms nothing.
+   * Verifying twice is fine: the first date is kept.
    *
    * @param id The user's id.
-   * @returns The entity, password included, or `null` if there is none.
+   * @param email The address the link was sent to.
+   * @returns `true` if the account has this address (now verified); `false` if there is no such
+   * account, or its address has changed.
    */
-  private _withPassword(id: number): Promise<UserEntity | null> {
-    return this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+  async verifyEmail(id: number, email: string): Promise<boolean> {
+    const { affected } = await this._userRepository.update({ id, email, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() })
+    return Boolean(affected) || this._userRepository.existsBy({ id, email })
   }
 
   /**
-   * Records an email of some kind as sent now, unless the last one is more recent than the cooldown.
-   * One atomic update, so of two requests racing for the same user, only one wins.
+   * Claims the right to send a user a verification email now, at most once per cooldown.
+   * Atomic: of two requests racing for the same user, only one gets `true`. Records the time of the
+   * claim, which starts the next cooldown.
    *
    * @param id The user's id.
-   * @param column The column that keeps when this kind of email was last sent.
    * @param cooldown The least time between two emails, in seconds.
-   * @param condition SQL the user must also match, e.g. `email_verified_at IS NULL`.
-   * @returns `true` if the email may be sent.
+   * @returns `true` if the email may be sent; `false` if the address is already verified, or the last
+   * email is more recent than the cooldown.
    */
-  private async _claimEmail(id: number, column: 'verification_email_sent_at' | 'password_reset_email_sent_at', cooldown: number, condition: string): Promise<boolean> {
-    const { affected } = await this._userRepository
-      .createQueryBuilder()
-      .update()
-      .set({ [column === 'verification_email_sent_at' ? 'verificationEmailSentAt' : 'passwordResetEmailSentAt']: new Date() })
-      .where(`id = :id AND ${condition}`, { id })
-      .andWhere(`(${column} IS NULL OR ${column} <= :since)`, { since: new Date(Date.now() - cooldown * 1000) })
-      .execute()
-    return Boolean(affected)
+  claimVerificationEmail(id: number, cooldown: number): Promise<boolean> {
+    return this._claimEmail(id, 'verification_email_sent_at', cooldown, 'email_verified_at IS NULL')
+  }
+
+  /** #endregion */
+
+  /** #region Password */
+
+  /**
+   * Checks an email and password pair, for sign-in.
+   * An unknown email still costs one hash check ({@link timingHash}), so the answer takes as long
+   * either way and its timing doesn't reveal whether the account exists.
+   *
+   * @param email The email, already trimmed and lowercased by validation.
+   * @param password The password in clear.
+   * @returns The user if the password matches; `null` for an unknown email, a wrong password, or an
+   * account without a password (Google only).
+   */
+  async checkPassword(email: string, password: string): Promise<User | null> {
+    const user = await this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.email = :email', { email }).getOne()
+
+    if (!user) {
+      await Bun.password.verify(password, await timingHash())
+      return null
+    }
+    return (await user.comparePassword(password)) ? user.to() : null
+  }
+
+  /**
+   * Whether a user can sign in with a password.
+   *
+   * @param id The user's id.
+   * @returns `true` if the account has a password; `false` if it signs in with Google only, or if
+   * there is no such user.
+   */
+  async hasPassword(id: number): Promise<boolean> {
+    const user = await this._withPassword(id)
+    return Boolean(user?.password)
+  }
+
+  /**
+   * Sets a new password, once the current one is checked.
+   * The entity hashes the new password ({@link UserEntity#hashPassword}).
+   *
+   * @param id The user's id.
+   * @param currentPassword The current password in clear.
+   * @param password The new password in clear.
+   * @returns The user, or `null` if there is none, the current password is wrong, or the account has
+   * no password (Google only).
+   */
+  async changePassword(id: number, currentPassword: string, password: string): Promise<User | null> {
+    const user = await this._withPassword(id)
+    if (!user || !(await user.comparePassword(currentPassword))) return null
+
+    user.password = password
+    return (await this._userRepository.save(user)).to()
+  }
+
+  /**
+   * Claims the right to send a user a password reset email now, at most once per cooldown.
+   * Atomic, like {@link UsersService#claimVerificationEmail}.
+   *
+   * @param id The user's id.
+   * @param cooldown The least time between two emails, in seconds.
+   * @returns `true` if the email may be sent; `false` for a deactivated account, or if the last email is
+   * more recent than the cooldown.
+   */
+  claimPasswordResetEmail(id: number, cooldown: number): Promise<boolean> {
+    return this._claimEmail(id, 'password_reset_email_sent_at', cooldown, 'is_active')
+  }
+
+  /**
+   * The stamp of a user's current password, which a password reset token carries.
+   *
+   * @param id The user's id.
+   * @returns The stamp (see {@link passwordStamp}), or `null` if there is no such user.
+   */
+  async passwordStampOf(id: number): Promise<string | null> {
+    const user = await this._withPassword(id)
+    return user ? passwordStamp(user.password) : null
+  }
+
+  /**
+   * Sets a new password with a reset token's stamp, which must match the current password's.
+   * Also marks the address verified: the reset link proved the user reads it. The entity hashes the
+   * new password ({@link UserEntity#hashPassword}), which changes the stamp, so the token works once.
+   *
+   * @param id The user's id.
+   * @param stamp The stamp the reset token carries.
+   * @param password The new password in clear.
+   * @returns The user, or `null` if there is none or the stamp doesn't match (the password has changed
+   * since the link was sent).
+   */
+  async resetPassword(id: number, stamp: string, password: string): Promise<User | null> {
+    const user = await this._withPassword(id)
+    if (!user || passwordStamp(user.password) !== stamp) return null
+
+    user.password = password
+    user.emailVerifiedAt ??= new Date()
+    return (await this._userRepository.save(user)).to()
   }
 
   /** #endregion */
@@ -533,6 +510,41 @@ export class UsersService {
    */
   async deleteExpiredLoginAttempts(): Promise<void> {
     await this._loginAttemptRepository.delete({ expiresAt: LessThan(new Date()) })
+  }
+
+  /** #endregion */
+
+  /** #region Helpers */
+
+  /**
+   * A user with their password hash, which isn't loaded by default (`select: false`).
+   *
+   * @param id The user's id.
+   * @returns The entity, password included, or `null` if there is none.
+   */
+  private _withPassword(id: number): Promise<UserEntity | null> {
+    return this._userRepository.createQueryBuilder('u').addSelect('u.password').where('u.id = :id', { id }).getOne()
+  }
+
+  /**
+   * Records an email of some kind as sent now, unless the last one is more recent than the cooldown.
+   * One atomic update, so of two requests racing for the same user, only one wins.
+   *
+   * @param id The user's id.
+   * @param column The column that keeps when this kind of email was last sent.
+   * @param cooldown The least time between two emails, in seconds.
+   * @param condition SQL the user must also match, e.g. `email_verified_at IS NULL`.
+   * @returns `true` if the email may be sent.
+   */
+  private async _claimEmail(id: number, column: 'verification_email_sent_at' | 'password_reset_email_sent_at', cooldown: number, condition: string): Promise<boolean> {
+    const { affected } = await this._userRepository
+      .createQueryBuilder()
+      .update()
+      .set({ [column === 'verification_email_sent_at' ? 'verificationEmailSentAt' : 'passwordResetEmailSentAt']: new Date() })
+      .where(`id = :id AND ${condition}`, { id })
+      .andWhere(`(${column} IS NULL OR ${column} <= :since)`, { since: new Date(Date.now() - cooldown * 1000) })
+      .execute()
+    return Boolean(affected)
   }
 
   /** #endregion */

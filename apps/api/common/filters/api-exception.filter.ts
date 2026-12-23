@@ -52,7 +52,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
-/** #region Parsers and helpers */
+/** #region Helpers */
 
 /**
  * The error body's `error` for whatever was thrown (see {@link ApiExceptionFilter} for the rules).

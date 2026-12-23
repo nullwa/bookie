@@ -113,6 +113,36 @@ export class AuthService {
   }
 
   /**
+   * Swaps a refresh token for a new pair, in the same session.
+   * The refresh token works once: it's marked used here, and a second use ends the session, since a
+   * reused token means a stolen one (see {@link UsersService#consumeToken}). Within
+   * {@link REFRESH_GRACE} of the first use it still gets a pair, for tabs that refresh together. The
+   * user is read again, so a role change applies now.
+   *
+   * @param refreshToken The refresh token sign-in or the last refresh gave.
+   * @param client Where the request comes from, recorded on the session.
+   * @returns A new pair of tokens and the user.
+   * @throws ApiException `UNAUTHORIZED` (401) for a token that is invalid, expired, not a refresh
+   * token, already used or signed out, or whose user was deleted.
+   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified.
+   */
+  async refresh(refreshToken: string, client: ClientInfo): Promise<AuthResponse> {
+    const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
+    const consumed = payload?.purpose === 'refresh' ? await this._usersService.consumeToken(refreshToken, payload.handoff ? 0 : REFRESH_GRACE) : null
+    if (!consumed) throw new ApiException('UNAUTHORIZED')
+
+    const user = await this._usersService.findById(consumed.userId)
+    if (!user) throw new ApiException('UNAUTHORIZED')
+    this._assertCanSignIn(user)
+    return { ...(await this._generateTokens(user, consumed.sessionId, client)), user }
+  }
+
+  /** #endregion */
+
+  /** #region Google */
+
+  /**
    * Signs in the user Google vouched for, creating or linking the account if needed.
    * The account is found by Google id, then by email, which links it; or a verified account
    * is created (see {@link UsersService#signInWithGoogle}). Google must have verified the address.
@@ -141,29 +171,53 @@ export class AuthService {
   }
 
   /**
-   * Swaps a refresh token for a new pair, in the same session.
-   * The refresh token works once: it's marked used here, and a second use ends the session, since a
-   * reused token means a stolen one (see {@link UsersService#consumeToken}). Within
-   * {@link REFRESH_GRACE} of the first use it still gets a pair, for tabs that refresh together. The
-   * user is read again, so a role change applies now.
+   * The token that lets the next Google sign-in link a Google account to the signed-in user.
+   * The controller puts it in an `httpOnly` cookie, never in a URL, so it can't leak from the
+   * browser's history. It lives as long as a Google sign-in may take (`GOOGLE_FLOW_TTL`).
    *
-   * @param refreshToken The refresh token sign-in or the last refresh gave.
-   * @param client Where the request comes from, recorded on the session.
-   * @returns A new pair of tokens and the user.
-   * @throws ApiException `UNAUTHORIZED` (401) for a token that is invalid, expired, not a refresh
-   * token, already used or signed out, or whose user was deleted.
-   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
-   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified.
+   * @param userId The signed-in user.
+   * @returns The token ({@link GoogleLinkTokenPayload}).
    */
-  async refresh(refreshToken: string, client: ClientInfo): Promise<AuthResponse> {
-    const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
-    const consumed = payload?.purpose === 'refresh' ? await this._usersService.consumeToken(refreshToken, payload.handoff ? 0 : REFRESH_GRACE) : null
-    if (!consumed) throw new ApiException('UNAUTHORIZED')
+  googleLinkToken(userId: number): string {
+    const payload: GoogleLinkTokenPayload = { sub: String(userId), purpose: 'google-link' }
+    return this._jwtService.sign(payload, { expiresIn: GOOGLE_FLOW_TTL })
+  }
 
-    const user = await this._usersService.findById(consumed.userId)
-    if (!user) throw new ApiException('UNAUTHORIZED')
-    this._assertCanSignIn(user)
-    return { ...(await this._generateTokens(user, consumed.sessionId, client)), user }
+  /**
+   * Links the Google account the user just signed in to, at the end of the link flow.
+   * See {@link UsersService#linkGoogle} for when it's refused.
+   *
+   * @param linkToken The token from the link cookie.
+   * @param profile What Google's profile says, from `GoogleStrategy`.
+   * @returns The user, linked.
+   * @throws ApiException `GOOGLE_SIGN_IN_FAILED` (401) for a link token that is invalid or expired.
+   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated or deleted account.
+   * @throws ApiException `GOOGLE_ACCOUNT_CONFLICT` (409) if this Google account is linked to someone
+   * else, or the user to another Google account.
+   */
+  async linkGoogle(linkToken: string, profile: GoogleProfile): Promise<User> {
+    const payload = await this._jwtService.verifyAsync<GoogleLinkTokenPayload>(linkToken).catch(() => null)
+    if (payload?.purpose !== 'google-link') throw new ApiException('GOOGLE_SIGN_IN_FAILED')
+
+    const user = await this._usersService.findById(Number(payload.sub))
+    if (!user?.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
+    const linked = await this._usersService.linkGoogle(user.id, profile)
+    if (!linked) throw new ApiException('GOOGLE_ACCOUNT_CONFLICT')
+    return linked
+  }
+
+  /**
+   * Unlinks the signed-in user's Google account, so they sign in with their password only.
+   * Unlinking an account that isn't linked is fine.
+   *
+   * @param userId The signed-in user.
+   * @returns The user, unlinked.
+   * @throws ApiException `PASSWORD_NOT_SET` (401) for an account without a password, which couldn't
+   * sign in anymore: it chooses one first, with "Forgot password".
+   */
+  async unlinkGoogle(userId: number): Promise<User> {
+    if (!(await this._usersService.hasPassword(userId))) throw new ApiException('PASSWORD_NOT_SET', 'Choose a password with "Forgot password" before unlinking Google, or you could no longer sign in.')
+    return (await this._usersService.unlinkGoogle(userId))!
   }
 
   /** #endregion */
@@ -319,7 +373,7 @@ export class AuthService {
 
   /** #endregion */
 
-  /** #region Sign out */
+  /** #region Sessions */
 
   /**
    * Signs out on one device: the session the refresh token belongs to ends, with its access tokens.
@@ -339,10 +393,6 @@ export class AuthService {
   async logoutAll(userId: number): Promise<void> {
     await this._usersService.revokeAllSessions(userId)
   }
-
-  /** #endregion */
-
-  /** #region Sessions */
 
   /**
    * The devices the signed-in user is signed in on, the most recently used first.
@@ -368,61 +418,7 @@ export class AuthService {
 
   /** #endregion */
 
-  /** #region Google link */
-
-  /**
-   * The token that lets the next Google sign-in link a Google account to the signed-in user.
-   * The controller puts it in an `httpOnly` cookie, never in a URL, so it can't leak from the
-   * browser's history. It lives as long as a Google sign-in may take (`GOOGLE_FLOW_TTL`).
-   *
-   * @param userId The signed-in user.
-   * @returns The token ({@link GoogleLinkTokenPayload}).
-   */
-  googleLinkToken(userId: number): string {
-    const payload: GoogleLinkTokenPayload = { sub: String(userId), purpose: 'google-link' }
-    return this._jwtService.sign(payload, { expiresIn: GOOGLE_FLOW_TTL })
-  }
-
-  /**
-   * Links the Google account the user just signed in to, at the end of the link flow.
-   * See {@link UsersService#linkGoogle} for when it's refused.
-   *
-   * @param linkToken The token from the link cookie.
-   * @param profile What Google's profile says, from `GoogleStrategy`.
-   * @returns The user, linked.
-   * @throws ApiException `GOOGLE_SIGN_IN_FAILED` (401) for a link token that is invalid or expired.
-   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated or deleted account.
-   * @throws ApiException `GOOGLE_ACCOUNT_CONFLICT` (409) if this Google account is linked to someone
-   * else, or the user to another Google account.
-   */
-  async linkGoogle(linkToken: string, profile: GoogleProfile): Promise<User> {
-    const payload = await this._jwtService.verifyAsync<GoogleLinkTokenPayload>(linkToken).catch(() => null)
-    if (payload?.purpose !== 'google-link') throw new ApiException('GOOGLE_SIGN_IN_FAILED')
-
-    const user = await this._usersService.findById(Number(payload.sub))
-    if (!user?.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
-    const linked = await this._usersService.linkGoogle(user.id, profile)
-    if (!linked) throw new ApiException('GOOGLE_ACCOUNT_CONFLICT')
-    return linked
-  }
-
-  /**
-   * Unlinks the signed-in user's Google account, so they sign in with their password only.
-   * Unlinking an account that isn't linked is fine.
-   *
-   * @param userId The signed-in user.
-   * @returns The user, unlinked.
-   * @throws ApiException `PASSWORD_NOT_SET` (401) for an account without a password, which couldn't
-   * sign in anymore: it chooses one first, with "Forgot password".
-   */
-  async unlinkGoogle(userId: number): Promise<User> {
-    if (!(await this._usersService.hasPassword(userId))) throw new ApiException('PASSWORD_NOT_SET', 'Choose a password with "Forgot password" before unlinking Google, or you could no longer sign in.')
-    return (await this._usersService.unlinkGoogle(userId))!
-  }
-
-  /** #endregion */
-
-  /** #region Profile */
+  /** #region Account */
 
   /**
    * The signed-in user's profile, read from the database.
@@ -438,10 +434,6 @@ export class AuthService {
     if (!user) throw new ApiException('UNAUTHORIZED')
     return user
   }
-
-  /** #endregion */
-
-  /** #region Account deletion */
 
   /**
    * Deletes the signed-in user's account for good, once their password is checked.
@@ -486,18 +478,6 @@ export class AuthService {
   /** #region Tokens */
 
   /**
-   * Checks that a user whose identity is proven may get tokens.
-   *
-   * @param user The user, read from the database.
-   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
-   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
-   */
-  private _assertCanSignIn(user: User): void {
-    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
-    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
-  }
-
-  /**
    * Gives a session a new pair of tokens, and stores the refresh token.
    * - Access token: signed with `AUTH_JWT_SECRET`, lives `AUTH_ACCESS_TTL`, carries the user's id,
    *   session, role and abilities ({@link AccessTokenPayload}).
@@ -539,6 +519,18 @@ export class AuthService {
   /** #endregion */
 
   /** #region Helpers */
+
+  /**
+   * Checks that a user whose identity is proven may get tokens.
+   *
+   * @param user The user, read from the database.
+   * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
+   */
+  private _assertCanSignIn(user: User): void {
+    if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
+    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
+  }
 
   /**
    * Builds and sends an email in the background: meant to be called with `void`, so it never throws.

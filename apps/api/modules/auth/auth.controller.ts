@@ -99,7 +99,7 @@ export class AuthController {
 
   /** #endregion */
 
-  /** #region Google sign-in */
+  /** #region Google */
 
   /**
    * `GET /auth/google`: starts Google sign-in, by redirecting to Google.
@@ -315,7 +315,7 @@ export class AuthController {
 
   /** #endregion */
 
-  /** #region Sign out */
+  /** #region Sessions */
 
   /**
    * `POST /auth/logout`: ends the session of a refresh token ({@link AuthService#logout}).
@@ -347,10 +347,6 @@ export class AuthController {
   logoutAll(@CurrentUser() user: AuthUser): Promise<void> {
     return this._authService.logoutAll(user.id)
   }
-
-  /** #endregion */
-
-  /** #region Sessions */
 
   /**
    * `GET /auth/sessions`: the devices the signed-in user is signed in on ({@link AuthService#listSessions}).
@@ -387,7 +383,7 @@ export class AuthController {
 
   /** #endregion */
 
-  /** #region Profile */
+  /** #region Account */
 
   /**
    * `GET /auth/me`: the signed-in user, read from the database ({@link AuthService#profile}).
@@ -404,10 +400,6 @@ export class AuthController {
   profile(@CurrentUser() user: AuthUser): Promise<User> {
     return this._authService.profile(user.id)
   }
-
-  /** #endregion */
-
-  /** #region Account deletion */
 
   /**
    * `POST /auth/delete-account`: deletes the signed-in user's account ({@link AuthService#deleteAccount}).
