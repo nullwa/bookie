@@ -335,56 +335,6 @@ export class UsersService {
   }
 
   /**
-   * Stores a refresh token given to a session, and records the session as used now.
-   * The session then lasts as long as this token.
-   *
-   * @param userId The user the token was given to.
-   * @param sessionId The session it belongs to.
-   * @param token The refresh token in clear; only its hash is stored.
-   * @param expiresAt When the token expires, the same as its `exp` claim.
-   * @param client Where the request comes from, which may have changed since the sign-in.
-   */
-  async addToken(userId: number, sessionId: number, token: string, expiresAt: Date, client: ClientInfo): Promise<void> {
-    await this._userTokenRepository.insert({ userId, sessionId, tokenHash: hashToken(token), expiresAt })
-    await this._userSessionRepository.update({ id: sessionId }, { ...clientColumns(client), lastUsedAt: new Date(), expiresAt })
-  }
-
-  /**
-   * Marks a stored refresh token as used, so it can be swapped once.
-   * The update is atomic: without a grace period, of two requests racing with the same token, only one
-   * gets the session.
-   *
-   * With a grace period, the token still works for that long after its first use: two tabs refreshing
-   * together, or a retry after a lost answer, are not a theft. The first use is kept, so using the
-   * token again doesn't extend the period.
-   *
-   * Past it, a token used again was most likely stolen: the thief or the user already swapped it. Its
-   * session is then deleted, so both must sign in again on that device; the others aren't concerned.
-   *
-   * @param token The refresh token in clear.
-   * @param grace How long after its first use the token still works, in seconds; `0` for strictly once.
-   * @returns The user and the session the token belongs to; `null` if the token isn't stored (signed
-   * out, expired and deleted, or never given) or was already used, past the grace period.
-   */
-  async consumeToken(token: string, grace: number): Promise<{ userId: number; sessionId: number } | null> {
-    const tokenHash = hashToken(token)
-    const usable = grace > 0 ? '(used_at IS NULL OR used_at > now() - make_interval(secs => :grace))' : 'used_at IS NULL'
-    const { raw } = await this._userTokenRepository
-      .createQueryBuilder()
-      .update()
-      .set({ usedAt: () => 'coalesce(used_at, now())' })
-      .where(`token_hash = :tokenHash AND ${usable}`, { tokenHash, grace })
-      .returning(['userId', 'sessionId'])
-      .execute()
-    const [consumed] = raw as { user_id: number; session_id: number }[]
-    if (consumed) return { userId: consumed.user_id, sessionId: consumed.session_id }
-
-    const reused = await this._userTokenRepository.findOneBy({ tokenHash })
-    if (reused) await this._userSessionRepository.delete({ id: reused.sessionId })
-    return null
-  }
-
-  /**
    * Finds the signed-in user of an access token, and whether its session still exists.
    * Read on every request (`AuthJwtStrategy`), so a deactivation, a revoked session or a change of
    * rights applies at once.
@@ -470,6 +420,60 @@ export class UsersService {
 
   /** #endregion */
 
+  /** #region Refresh tokens */
+
+  /**
+   * Stores a refresh token given to a session, and records the session as used now.
+   * The session then lasts as long as this token.
+   *
+   * @param userId The user the token was given to.
+   * @param sessionId The session it belongs to.
+   * @param token The refresh token in clear; only its hash is stored.
+   * @param expiresAt When the token expires, the same as its `exp` claim.
+   * @param client Where the request comes from, which may have changed since the sign-in.
+   */
+  async addToken(userId: number, sessionId: number, token: string, expiresAt: Date, client: ClientInfo): Promise<void> {
+    await this._userTokenRepository.insert({ userId, sessionId, tokenHash: hashToken(token), expiresAt })
+    await this._userSessionRepository.update({ id: sessionId }, { ...clientColumns(client), lastUsedAt: new Date(), expiresAt })
+  }
+
+  /**
+   * Marks a stored refresh token as used, so it can be swapped once.
+   * The update is atomic: without a grace period, of two requests racing with the same token, only one
+   * gets the session.
+   *
+   * With a grace period, the token still works for that long after its first use: two tabs refreshing
+   * together, or a retry after a lost answer, are not a theft. The first use is kept, so using the
+   * token again doesn't extend the period.
+   *
+   * Past it, a token used again was most likely stolen: the thief or the user already swapped it. Its
+   * session is then deleted, so both must sign in again on that device; the others aren't concerned.
+   *
+   * @param token The refresh token in clear.
+   * @param grace How long after its first use the token still works, in seconds; `0` for strictly once.
+   * @returns The user and the session the token belongs to; `null` if the token isn't stored (signed
+   * out, expired and deleted, or never given) or was already used, past the grace period.
+   */
+  async consumeToken(token: string, grace: number): Promise<{ userId: number; sessionId: number } | null> {
+    const tokenHash = hashToken(token)
+    const usable = grace > 0 ? '(used_at IS NULL OR used_at > now() - make_interval(secs => :grace))' : 'used_at IS NULL'
+    const { raw } = await this._userTokenRepository
+      .createQueryBuilder()
+      .update()
+      .set({ usedAt: () => 'coalesce(used_at, now())' })
+      .where(`token_hash = :tokenHash AND ${usable}`, { tokenHash, grace })
+      .returning(['userId', 'sessionId'])
+      .execute()
+    const [consumed] = raw as { user_id: number; session_id: number }[]
+    if (consumed) return { userId: consumed.user_id, sessionId: consumed.session_id }
+
+    const reused = await this._userTokenRepository.findOneBy({ tokenHash })
+    if (reused) await this._userSessionRepository.delete({ id: reused.sessionId })
+    return null
+  }
+
+  /** #endregion */
+
   /** #region Login attempts */
 
   /**
@@ -514,7 +518,7 @@ export class UsersService {
 
   /** #endregion */
 
-  /** #region Helpers */
+  /** #region Helpers (collapsed) */
 
   /**
    * A user with their password hash, which isn't loaded by default (`select: false`).
@@ -550,7 +554,7 @@ export class UsersService {
   /** #endregion */
 }
 
-/** #region Helpers */
+/** #region Constants */
 
 /**
  * How many sign-ins may be tried on one address per {@link LOGIN_ATTEMPTS_WINDOW}, from any IP address.
@@ -562,6 +566,10 @@ export const LOGIN_ATTEMPTS_MAX = 10
  * How long sign-ins tried on an address are counted together, in seconds, from the first one.
  */
 export const LOGIN_ATTEMPTS_WINDOW = 15 * 60
+
+/** #endregion */
+
+/** #region Hashing and columns (collapsed) */
 
 /**
  * The session columns for where a request comes from.

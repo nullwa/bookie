@@ -475,7 +475,7 @@ export class AuthService {
 
   /** #endregion */
 
-  /** #region Tokens */
+  /** #region Tokens (collapsed) */
 
   /**
    * Gives a session a new pair of tokens, and stores the refresh token.
@@ -518,7 +518,7 @@ export class AuthService {
 
   /** #endregion */
 
-  /** #region Helpers */
+  /** #region Helpers (collapsed) */
 
   /**
    * Checks that a user whose identity is proven may get tokens.
@@ -552,7 +552,7 @@ export class AuthService {
   /** #endregion */
 }
 
-/** #region Helpers */
+/** #region Constants */
 
 /**
  * How long after its first use a refresh token still gets a new pair, in seconds.
