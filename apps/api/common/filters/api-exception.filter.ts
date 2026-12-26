@@ -52,7 +52,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
-/** #region Helpers */
+//#region Helpers
 
 /**
  * The error body's `error` for whatever was thrown (see {@link ApiExceptionFilter} for the rules).
@@ -169,4 +169,4 @@ function isFromExpress(exception: HttpException): boolean {
   return typeof status === 'number' && typeof type === 'string'
 }
 
-/** #endregion */
+//#endregion

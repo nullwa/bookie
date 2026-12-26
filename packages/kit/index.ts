@@ -1,12 +1,12 @@
-/** #region Constants */
+//#region Constants
 
 export * from './constants/api-error.constant.ts'
 export * from './constants/postgres-error.constant.ts'
 export * from './constants/user.constant.ts'
 
-/** #endregion */
+//#endregion
 
-/** #region Types */
+//#region Types
 
 export * from './types/api.type.ts'
 export * from './types/auth.type.ts'
@@ -14,33 +14,33 @@ export * from './types/dev.type.ts'
 export * from './types/mail.type.ts'
 export * from './types/user.type.ts'
 
-/** #endregion */
+//#endregion
 
-/** #region Schemas */
+//#region Schemas
 
 export * from './schemas/api.schema.ts'
 export * from './schemas/auth.schema.ts'
 export * from './schemas/dev.schema.ts'
 export * from './schemas/user.schema.ts'
 
-/** #endregion */
+//#endregion
 
-/** #region Validation */
+//#region Validation
 
 export * from './validation/create-zod-dto.ts'
 export * from './validation/dtos/api.dto.ts'
 export * from './validation/dtos/auth.dto.ts'
 export * from './validation/dtos/user.dto.ts'
 
-/** #endregion */
+//#endregion
 
-/** #region Utils */
+//#region Utils
 
 export * from './utils/format-duration.util.ts'
 
-/** #endregion */
+//#endregion
 
-/** #region Templates */
+//#region Templates
 
 export * from './templates/html.template.ts'
 export * from './templates/layouts/mail.layout.ts'
@@ -52,4 +52,4 @@ export * from './templates/mails/password-setup.mail.ts'
 export * from './templates/mails/verification.mail.ts'
 export * from './templates/pages/email-verification.page.ts'
 
-/** #endregion */
+//#endregion

@@ -11,7 +11,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  */
 @Entity('user_sessions')
 export class UserSessionEntity extends BaseEntity {
-  /** #region Properties */
+  //#region Properties
 
   /**
    * Id of the signed-in user.
@@ -52,5 +52,5 @@ export class UserSessionEntity extends BaseEntity {
   @Column({ type: 'timestamptz' })
   expiresAt: Date
 
-  /** #endregion */
+  //#endregion
 }

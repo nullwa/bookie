@@ -29,7 +29,7 @@ Every answer has the same shape. A success is \`{ "success": true, "data": ... }
 The access token is short-lived. Once a request answers \`TOKEN_EXPIRED\`, send the refresh token to \`POST /auth/refresh\` for a new pair. A refresh token works once: keep the new one. Sending a used one again still works for 30 seconds (two tabs refreshing together, a retry); after that it counts as a theft and ends the session.
 `
 
-/** #region Examples */
+//#region Examples
 
 /**
  * Fake values for fields known by name.
@@ -108,9 +108,9 @@ const errorExample = (code: ApiErrorCode) => {
   return { summary: message, value: { success: false, error: { status, code, message, issues } } }
 }
 
-/** #endregion */
+//#endregion
 
-/** #region Setup */
+//#region Setup
 
 /**
  * Serves the API documentation.
@@ -180,4 +180,4 @@ export function setupDocs(app: INestApplication): void {
   app.use('/docs', apiReference({ theme: 'elysiajs', url: '/docs/openapi.json', pageTitle: 'Bookie API', hideModels: true }))
 }
 
-/** #endregion */
+//#endregion

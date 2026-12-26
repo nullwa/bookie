@@ -12,7 +12,7 @@ import { BaseEntity } from '@/database/entities/base.entity'
 @Entity('login_attempts')
 @Unique('login_attempts_email_unique', ['email'])
 export class LoginAttemptEntity extends BaseEntity {
-  /** #region Properties */
+  //#region Properties
 
   /**
    * The address typed at sign-in, trimmed and lowercased by validation, unique.
@@ -34,5 +34,5 @@ export class LoginAttemptEntity extends BaseEntity {
   @Column({ type: 'timestamptz' })
   expiresAt: Date
 
-  /** #endregion */
+  //#endregion
 }

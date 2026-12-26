@@ -32,7 +32,7 @@ export class AuthController {
     private readonly _configService: ConfigService<Env, true>
   ) {}
 
-  /** #region Sign in */
+  //#region Sign in
 
   /**
    * `POST /auth/register`: creates an account and emails it a verification link ({@link AuthService#register}).
@@ -97,9 +97,9 @@ export class AuthController {
     return this._authService.refresh(dto.refreshToken, client)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Google */
+  //#region Google
 
   /**
    * `GET /auth/google`: starts Google sign-in, by redirecting to Google.
@@ -198,9 +198,9 @@ export class AuthController {
     return this._authService.unlinkGoogle(user.id)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Email verification */
+  //#region Email verification
 
   /**
    * `GET /auth/verify-email`: the link in the verification email ({@link AuthService#verifyEmail}).
@@ -247,9 +247,9 @@ export class AuthController {
     return this._authService.resendVerification(dto)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Password */
+  //#region Password
 
   /**
    * `POST /auth/change-password`: changes the signed-in user's password ({@link AuthService#changePassword}).
@@ -313,9 +313,9 @@ export class AuthController {
     return this._authService.resetPassword(dto)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Sessions */
+  //#region Sessions
 
   /**
    * `POST /auth/logout`: ends the session of a refresh token ({@link AuthService#logout}).
@@ -381,9 +381,9 @@ export class AuthController {
     return this._authService.endSession(user, id)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Account */
+  //#region Account
 
   /**
    * `GET /auth/me`: the signed-in user, read from the database ({@link AuthService#profile}).
@@ -421,9 +421,9 @@ export class AuthController {
     return this._authService.deleteAccount(user, dto)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Helpers */
+  //#region Helpers
 
   /**
    * Ends Google sign-in by sending the browser to the web app (`MAIL_FRONTEND_URL/auth/google/callback`).
@@ -446,5 +446,5 @@ export class AuthController {
     return googleCookie(this._configService.get('APP_ENV', { infer: true }) === 'production')
   }
 
-  /** #endregion */
+  //#endregion
 }

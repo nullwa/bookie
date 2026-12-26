@@ -20,7 +20,7 @@ import { UsersService } from '@/modules/users/users.service'
 export class UsersController {
   constructor(private readonly _usersService: UsersService) {}
 
-  /** #region Activation */
+  //#region Activation
 
   /**
    * `POST /users/:id/deactivate`: deactivates an account and signs it out everywhere.
@@ -71,5 +71,5 @@ export class UsersController {
     return user
   }
 
-  /** #endregion */
+  //#endregion
 }

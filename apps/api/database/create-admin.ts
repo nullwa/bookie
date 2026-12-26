@@ -50,7 +50,7 @@ main().catch((error) => {
   process.exit(1)
 })
 
-/** #region Helpers */
+//#region Helpers
 
 /**
  * Reads the new password: asked for twice in a terminal, else the first line piped in.
@@ -114,4 +114,4 @@ function askHidden(question: string): Promise<string> {
   })
 }
 
-/** #endregion */
+//#endregion

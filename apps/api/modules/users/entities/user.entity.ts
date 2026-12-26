@@ -15,7 +15,7 @@ import { BaseEntity } from '@/database/entities/base.entity'
 @Unique('users_email_unique', ['email'])
 @Unique('users_google_id_unique', ['googleId'])
 export class UserEntity extends BaseEntity {
-  /** #region Properties */
+  //#region Properties
 
   /**
    * Sign-in email, unique.
@@ -97,9 +97,9 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'boolean', default: true })
   isActive: boolean
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Hooks */
+  //#region Hooks
 
   /**
    * Hashes the password (argon2id) before every insert or update that carries one.
@@ -121,9 +121,9 @@ export class UserEntity extends BaseEntity {
     this.abilities = [...ROLE_ABILITIES[this.role ?? 'client']]
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Abilities */
+  //#region Abilities
 
   /**
    * Adds an ability, in memory: save the user to keep it.
@@ -150,9 +150,9 @@ export class UserEntity extends BaseEntity {
     return true
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Password */
+  //#region Password
 
   /**
    * Checks a password in clear against the stored hash.
@@ -167,9 +167,9 @@ export class UserEntity extends BaseEntity {
     return Bun.password.verify(password, this.password)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Serialization */
+  //#region Serialization
 
   /**
    * The user as the API sends it.
@@ -193,5 +193,5 @@ export class UserEntity extends BaseEntity {
     }
   }
 
-  /** #endregion */
+  //#endregion
 }

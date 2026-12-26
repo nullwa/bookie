@@ -54,7 +54,7 @@ export class AuthService {
     private readonly _configService: ConfigService<Env, true>
   ) {}
 
-  /** #region Sign in */
+  //#region Sign in
 
   /**
    * Creates a client or owner account, and emails it a verification link in the background.
@@ -138,9 +138,9 @@ export class AuthService {
     return { ...(await this._generateTokens(user, consumed.sessionId, client)), user }
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Google */
+  //#region Google
 
   /**
    * Signs in the user Google vouched for, creating or linking the account if needed.
@@ -220,9 +220,9 @@ export class AuthService {
     return (await this._usersService.unlinkGoogle(userId))!
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Email verification */
+  //#region Email verification
 
   /**
    * Verifies an email address with the token of a verification link.
@@ -271,9 +271,9 @@ export class AuthService {
     })
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Password */
+  //#region Password
 
   /**
    * Changes the signed-in user's password, once the current one is checked.
@@ -371,9 +371,9 @@ export class AuthService {
     })
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Sessions */
+  //#region Sessions
 
   /**
    * Signs out on one device: the session the refresh token belongs to ends, with its access tokens.
@@ -416,9 +416,9 @@ export class AuthService {
     if (!(await this._usersService.endSession(me.id, sessionId))) throw new ApiException('NOT_FOUND', 'This session does not exist.')
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Account */
+  //#region Account
 
   /**
    * The signed-in user's profile, read from the database.
@@ -473,9 +473,9 @@ export class AuthService {
     )
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Tokens (collapsed) */
+  //#region Tokens (collapsed)
 
   /**
    * Gives a session a new pair of tokens, and stores the refresh token.
@@ -516,9 +516,9 @@ export class AuthService {
     return refreshToken
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Helpers (collapsed) */
+  //#region Helpers (collapsed)
 
   /**
    * Checks that a user whose identity is proven may get tokens.
@@ -549,10 +549,10 @@ export class AuthService {
     }
   }
 
-  /** #endregion */
+  //#endregion
 }
 
-/** #region Constants */
+//#region Constants
 
 /**
  * How long after its first use a refresh token still gets a new pair, in seconds.
@@ -561,4 +561,4 @@ export class AuthService {
  */
 const REFRESH_GRACE = 30
 
-/** #endregion */
+//#endregion

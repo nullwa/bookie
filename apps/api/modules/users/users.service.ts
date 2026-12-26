@@ -26,7 +26,7 @@ export class UsersService {
     @InjectRepository(LoginAttemptEntity) private readonly _loginAttemptRepository: Repository<LoginAttemptEntity>
   ) {}
 
-  /** #region Users */
+  //#region Users
 
   /**
    * Creates an account.
@@ -111,9 +111,9 @@ export class UsersService {
     return affected ?? 0
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Email verification */
+  //#region Email verification
 
   /**
    * Marks a user's email address as verified, now.
@@ -144,9 +144,9 @@ export class UsersService {
     return this._claimEmail(id, 'verification_email_sent_at', cooldown, 'email_verified_at IS NULL')
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Password */
+  //#region Password
 
   /**
    * Checks an email and password pair, for sign-in.
@@ -242,9 +242,9 @@ export class UsersService {
     return (await this._userRepository.save(user)).to()
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Google */
+  //#region Google
 
   /**
    * Finds or makes the account a Google profile signs in to.
@@ -316,9 +316,9 @@ export class UsersService {
     return this.findById(id)
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Sessions */
+  //#region Sessions
 
   /**
    * Starts a session (a device) for a sign-in.
@@ -418,9 +418,9 @@ export class UsersService {
     return { sessions: sessions.affected ?? 0, tokens: tokens.affected ?? 0 }
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Refresh tokens */
+  //#region Refresh tokens
 
   /**
    * Stores a refresh token given to a session, and records the session as used now.
@@ -472,9 +472,9 @@ export class UsersService {
     return null
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Login attempts */
+  //#region Login attempts
 
   /**
    * Counts a sign-in about to be tried on an address, and says whether it may go on.
@@ -516,9 +516,9 @@ export class UsersService {
     await this._loginAttemptRepository.delete({ expiresAt: LessThan(new Date()) })
   }
 
-  /** #endregion */
+  //#endregion
 
-  /** #region Helpers (collapsed) */
+  //#region Helpers (collapsed)
 
   /**
    * A user with their password hash, which isn't loaded by default (`select: false`).
@@ -551,10 +551,10 @@ export class UsersService {
     return Boolean(affected)
   }
 
-  /** #endregion */
+  //#endregion
 }
 
-/** #region Constants */
+//#region Constants
 
 /**
  * How many sign-ins may be tried on one address per {@link LOGIN_ATTEMPTS_WINDOW}, from any IP address.
@@ -567,9 +567,9 @@ export const LOGIN_ATTEMPTS_MAX = 10
  */
 export const LOGIN_ATTEMPTS_WINDOW = 15 * 60
 
-/** #endregion */
+//#endregion
 
-/** #region Hashing and columns (collapsed) */
+//#region Hashing and columns (collapsed)
 
 /**
  * The session columns for where a request comes from.
@@ -619,4 +619,4 @@ let timingHashPromise: Promise<string> | undefined
  */
 const timingHash = () => (timingHashPromise ??= Bun.password.hash(crypto.randomUUID(), { algorithm: 'argon2id' }))
 
-/** #endregion */
+//#endregion

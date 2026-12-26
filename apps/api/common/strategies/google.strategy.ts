@@ -72,7 +72,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   }
 }
 
-/** #region Helpers */
+//#region Helpers
 
 /**
  * The cookie that keeps the `state`, the PKCE verifier and the role asked for between the redirect to
@@ -172,4 +172,4 @@ class CookieStateStore {
   }
 }
 
-/** #endregion */
+//#endregion
