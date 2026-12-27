@@ -6,14 +6,14 @@ The requirements, design and technical decisions are documented in [`packages/do
 
 ## Stack
 
-| Concern | Choice |
-|---|---|
-| Runtime and package manager | [Bun](https://bun.sh) 1.4.5, with workspaces |
-| Monorepo tasks | [Turborepo](https://turborepo.dev) |
-| API | [NestJS](https://nestjs.com) 12 (Express) |
-| Database | PostgreSQL with [TypeORM](https://typeorm.io) |
-| Validation | [Zod](https://zod.dev) 4 |
-| Language | TypeScript 7 |
+| Concern                     | Choice                                        |
+| --------------------------- | --------------------------------------------- |
+| Runtime and package manager | [Bun](https://bun.sh) 1.4.5, with workspaces  |
+| Monorepo tasks              | [Turborepo](https://turborepo.dev)            |
+| API                         | [NestJS](https://nestjs.com) 12 (Express)     |
+| Database                    | PostgreSQL with [TypeORM](https://typeorm.io) |
+| Validation                  | [Zod](https://zod.dev) 4                      |
+| Language                    | TypeScript 7                                  |
 
 ## Repository layout
 
@@ -63,7 +63,9 @@ bookie/
 
    Password sign-in is limited to 5 attempts a minute per IP address, and to 10 per 15 minutes per email address wherever they come from (`login_attempts`). A successful sign-in or a password reset starts the count again.
 
-   A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs.
+   A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs. Deleting an owner's account deletes their business.
+
+   An owner has one business: they create it with `POST /businesses`, then read and change it at `/businesses/mine`. A second one answers `BUSINESS_ALREADY_EXISTS` (the `businesses_owner_id_unique` constraint).
 
    Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
 
@@ -79,19 +81,19 @@ bookie/
 
 From the repository root:
 
-| Script | What it does |
-|---|---|
-| `bun run dev` | Starts every app in watch mode |
-| `bun run dev:api` | Starts only the API in watch mode |
-| `bun run build` | Type-checks every app and package |
-| `bun run lint` | Lints every app (oxlint, type-aware) |
-| `bun run db:seed` | Fills the dev database with fake users of every role (password `password123`, e.g. `owner@bookie.test`); re-running replaces them and keeps other accounts |
+| Script                                              | What it does                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`                                       | Starts every app in watch mode                                                                                                                                                        |
+| `bun run dev:api`                                   | Starts only the API in watch mode                                                                                                                                                     |
+| `bun run build`                                     | Type-checks every app and package                                                                                                                                                     |
+| `bun run lint`                                      | Lints every app (oxlint, type-aware)                                                                                                                                                  |
+| `bun run db:seed`                                   | Fills the dev database with fake users of every role (password `password123`, e.g. `owner@bookie.test`); re-running replaces them and keeps other accounts                            |
 | `bun run db:admin <email> <first name> <last name>` | Creates an admin, in any environment, and asks for the password (or reads it from a pipe). Admins can't register, so this is how the first one is made; the tables must already exist |
 
 From `apps/api`:
 
-| Script | What it does |
-|---|---|
+| Script                              | What it does                                                   |
+| ----------------------------------- | -------------------------------------------------------------- |
 | `bun run test` / `bun run test:e2e` | Runs the tests / the end-to-end tests (they need the database) |
 
 The tests use their own database, `<your database>_test`. It's created and synced automatically when they start.

@@ -433,6 +433,7 @@ describe('Auth (e2e)', () => {
       })
 
       it('starts again after a successful sign-in, once expired, and after a password reset', async () => {
+        // Around 35 password hashes, more than fit in the default 5 seconds: hence the longer timeout.
         await registered()
         await guess(valid.email, LOGIN_ATTEMPTS_MAX - 1)
         await login(credentials).expect(200)
@@ -446,7 +447,7 @@ describe('Auth (e2e)', () => {
         await forgot(valid.email).expect(200)
         await reset(await resetTokenTo(valid.email), 'a brand new passphrase').expect(200)
         await login({ email: valid.email, password: 'a brand new passphrase' }).expect(200)
-      })
+      }, 20_000)
 
       it('is deleted by the hourly task once expired, and only then', async () => {
         await guess('old@example.com', 1)

@@ -31,4 +31,7 @@ export const PG_ERRORS = {
  * @example
  * bookings_no_overlap: 'SLOT_TAKEN',
  */
-export const PG_CONSTRAINT_ERRORS = { users_email_unique: 'EMAIL_ALREADY_USED' } as const satisfies Record<string, ApiErrorCode>
+export const PG_CONSTRAINT_ERRORS = {
+  users_email_unique: 'EMAIL_ALREADY_USED',
+  businesses_owner_id_unique: 'BUSINESS_ALREADY_EXISTS',
+} as const satisfies Record<string, ApiErrorCode>

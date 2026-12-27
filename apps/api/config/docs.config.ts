@@ -42,6 +42,8 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   lastName: () => faker.person.lastName(),
   avatarUrl: () => faker.image.avatar(),
   googleId: () => faker.string.numeric(21),
+  phone: () => `+216${faker.string.numeric(8)}`,
+  timezone: () => 'Africa/Tunis',
   accessToken: () => fakeJwt(),
   refreshToken: () => fakeJwt(),
 }
@@ -125,8 +127,12 @@ export function setupDocs(app: INestApplication): void {
     .setTitle('Bookie API')
     .setDescription(DESCRIPTION.trim())
     .setVersion(version)
-    .addTag('Auth', 'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.')
+    .addTag(
+      'Auth',
+      'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
+    )
     .addTag('Users', 'Managing accounts: deactivate and reactivate. Needs the user:mod ability (admins have it).')
+    .addTag('Businesses', "The signed-in owner's business: create, read and change it. An owner has only one.")
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

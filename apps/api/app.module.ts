@@ -15,6 +15,7 @@ import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe'
 import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
 import { AuthModule } from '@/modules/auth/auth.module'
+import { BusinessesModule } from '@/modules/businesses/businesses.module'
 import { DevModule } from '@/modules/dev/dev.module'
 import { UsersModule } from '@/modules/users/users.module'
 
@@ -32,6 +33,7 @@ import { UsersModule } from '@/modules/users/users.module'
     ScheduleModule.forRoot(),
     AuthModule,
     UsersModule,
+    BusinessesModule,
     // Development tools (POST /dev/seed): never loaded in production.
     ConditionalModule.registerWhen(DevModule, (env) => env.APP_ENV !== 'production'),
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes
