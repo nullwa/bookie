@@ -2,56 +2,81 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
+import { PLAN_MAX_BUSINESSES } from '@bookie/kit'
 import type { Business, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit'
 
+import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * Reads and writes businesses (`businesses`), one per owner.
+ * Reads and writes businesses (`businesses`), within the limit of their owner's plan.
  * Every method returns plain {@link Business} objects, never entities.
  */
 @Injectable()
 export class BusinessesService {
   constructor(@InjectRepository(BusinessEntity) private readonly _businessRepository: Repository<BusinessEntity>) {}
 
-  //#region Owner's business
+  //#region Owner's businesses
 
   /**
-   * Creates an owner's business.
-   * The database allows one per owner, so of two requests sent together only one succeeds.
+   * Creates a business for an owner, if their plan allows one more.
+   * Locks the owner's row while it counts, so requests sent together can't go over the limit, nor
+   * can one slip past a change of plan.
    *
    * @param ownerId The user who will own it.
    * @param dto The new business, already validated by `createBusinessSchema`.
    * @returns The saved business.
-   * @throws QueryFailedError on the `businesses_owner_id_unique` constraint when the owner already has
-   * one; the exception filter answers it as `BUSINESS_ALREADY_EXISTS` (`PG_CONSTRAINT_ERRORS` in `@bookie/kit`).
+   * @throws ApiException `BUSINESS_LIMIT_REACHED` (409) if the owner has as many as their plan allows.
+   * @throws ApiException `UNAUTHORIZED` (401) if the owner's account was deleted in the meantime.
    */
-  async create(ownerId: number, dto: CreateBusinessDto): Promise<Business> {
-    const business = this._businessRepository.create(dto)
-    business.ownerId = ownerId
-    return (await this._businessRepository.save(business)).to()
+  create(ownerId: number, dto: CreateBusinessDto): Promise<Business> {
+    return this._businessRepository.manager.transaction(async (manager) => {
+      const owner = await manager.findOne(UserEntity, { where: { id: ownerId }, lock: { mode: 'pessimistic_write' } })
+      if (!owner) throw new ApiException('UNAUTHORIZED')
+
+      const max = PLAN_MAX_BUSINESSES[owner.plan]
+      if (max !== null && (await manager.countBy(BusinessEntity, { ownerId })) >= max) throw new ApiException('BUSINESS_LIMIT_REACHED')
+
+      const business = manager.create(BusinessEntity, dto)
+      business.ownerId = ownerId
+      return (await manager.save(business)).to()
+    })
   }
 
   /**
-   * Finds an owner's business.
+   * Lists an owner's businesses, oldest first.
    *
    * @param ownerId The owner's id.
-   * @returns The business, or `null` if they have none.
+   * @returns The businesses, empty if they have none.
    */
-  async findByOwner(ownerId: number): Promise<Business | null> {
-    const business = await this._businessRepository.findOneBy({ ownerId })
+  async listByOwner(ownerId: number): Promise<Business[]> {
+    const businesses = await this._businessRepository.find({ where: { ownerId }, order: { id: 'ASC' } })
+    return businesses.map((business) => business.to())
+  }
+
+  /**
+   * Finds one of an owner's businesses.
+   *
+   * @param ownerId The owner's id.
+   * @param id The business's id.
+   * @returns The business, or `null` if there is none, or it is someone else's.
+   */
+  async findByOwner(ownerId: number, id: number): Promise<Business | null> {
+    const business = await this._businessRepository.findOneBy({ id, ownerId })
     return business?.to() ?? null
   }
 
   /**
-   * Changes an owner's business: only the fields given.
+   * Changes one of an owner's businesses: only the fields given.
    *
    * @param ownerId The owner's id.
+   * @param id The business's id.
    * @param dto The changes, already validated by `updateBusinessSchema`.
-   * @returns The business as it is now, or `null` if they have none.
+   * @returns The business as it is now, or `null` if there is none, or it is someone else's.
    */
-  async updateByOwner(ownerId: number, dto: UpdateBusinessDto): Promise<Business | null> {
-    const business = await this._businessRepository.findOneBy({ ownerId })
+  async updateByOwner(ownerId: number, id: number, dto: UpdateBusinessDto): Promise<Business | null> {
+    const business = await this._businessRepository.findOneBy({ id, ownerId })
     if (!business) return null
 
     return (await this._businessRepository.save(this._businessRepository.merge(business, dto))).to()

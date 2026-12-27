@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { PLANS } from '../constants/plan.constant.ts'
 import { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
 import type { User } from '../types/user.type.ts'
 
@@ -34,6 +35,16 @@ export const updateUserSchema = z
   .partial()
 
 /**
+ * Body of `PATCH /users/:id/plan`: the plan to put an owner on.
+ * Unknown fields are rejected.
+ *
+ * @example { plan: 'enterprise' }
+ */
+export const updatePlanSchema = z.strictObject({
+  plan: z.enum(PLANS),
+})
+
+/**
  * A user as the API returns it ({@link User}): every column but the password and internal bookkeeping.
  * Dates are ISO 8601 strings.
  */
@@ -44,6 +55,7 @@ export const userSchema = z.object({
   lastName: z.string(),
   role: z.enum(USER_ROLES),
   abilities: z.array(z.enum(ABILITIES)),
+  plan: z.enum(PLANS),
   avatarUrl: z.url().nullable(),
   googleId: z.string().nullable(),
   emailVerifiedAt: z.iso.datetime().nullable(),

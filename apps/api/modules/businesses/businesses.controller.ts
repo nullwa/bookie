@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpStatus, Patch, Post } from '@nestjs/common'
-import { ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Get, HttpStatus, Param, Patch, Post } from '@nestjs/common'
+import { ApiParam, ApiTags } from '@nestjs/swagger'
+import { z } from 'zod'
 
-import { CreateBusinessDto, UpdateBusinessDto, businessSchema } from '@bookie/kit'
+import { CreateBusinessDto, IdParamsDto, UpdateBusinessDto, businessSchema } from '@bookie/kit'
 import type { AuthUser, Business } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
@@ -11,9 +12,9 @@ import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessesService } from '@/modules/businesses/businesses.service'
 
 /**
- * Routes under `/businesses`, for owners only: each manages their own business, the only one they can have.
- * The business is found from the signed-in user, never from an id sent by the client. The work is done
- * by {@link BusinessesService}.
+ * Routes under `/businesses`, for owners only: each manages their own businesses.
+ * They have one, or several on the Enterprise plan. Someone else's business answers `NOT_FOUND`, as if
+ * it didn't exist. The work is done by {@link BusinessesService}.
  */
 @ApiTags('Businesses')
 @Roles('owner')
@@ -21,23 +22,23 @@ import { BusinessesService } from '@/modules/businesses/businesses.service'
 export class BusinessesController {
   constructor(private readonly _businessesService: BusinessesService) {}
 
-  //#region Owner's business
+  //#region Owner's businesses
 
   /**
-   * `POST /businesses`: creates the signed-in owner's business.
+   * `POST /businesses`: creates a business for the signed-in owner.
    *
    * @param me The signed-in owner.
    * @param dto The new business.
    * @returns The business.
    * @throws ApiException `FORBIDDEN` (403) for any other role.
-   * @throws QueryFailedError if the owner already has a business, answered as `BUSINESS_ALREADY_EXISTS` (409).
+   * @throws ApiException `BUSINESS_LIMIT_REACHED` (409) if they have as many as their plan allows.
    */
   @ApiDoc({
-    summary: 'Create my business',
-    description: "Creates the signed-in owner's business. An owner can have only one. Only the name is required; the time zone is Africa/Tunis unless given.",
+    summary: 'Create a business',
+    description: 'Creates a business for the signed-in owner. The standard plan allows one, the enterprise plan any number. Only the name is required; the time zone is Africa/Tunis unless given.',
     status: HttpStatus.CREATED,
     response: businessSchema,
-    errors: ['FORBIDDEN', 'BUSINESS_ALREADY_EXISTS'],
+    errors: ['FORBIDDEN', 'BUSINESS_LIMIT_REACHED'],
   })
   @Post()
   create(@CurrentUser() me: AuthUser, @Body() dto: CreateBusinessDto): Promise<Business> {
@@ -45,42 +46,64 @@ export class BusinessesController {
   }
 
   /**
-   * `GET /businesses/mine`: the signed-in owner's business.
+   * `GET /businesses/mine`: the signed-in owner's businesses, oldest first.
    *
    * @param me The signed-in owner.
-   * @returns The business.
+   * @returns The businesses, empty if they haven't created any.
    * @throws ApiException `FORBIDDEN` (403) for any other role.
-   * @throws ApiException `NOT_FOUND` (404) if they haven't created it yet.
    */
   @ApiDoc({
-    summary: 'Get my business',
-    description: "The signed-in owner's business, or NOT_FOUND if they haven't created it yet.",
-    response: businessSchema,
-    errors: ['FORBIDDEN', 'NOT_FOUND'],
+    summary: 'List my businesses',
+    description: "The signed-in owner's businesses, oldest first. Empty if they haven't created any.",
+    response: z.array(businessSchema),
+    errors: ['FORBIDDEN'],
   })
   @Get('mine')
-  async mine(@CurrentUser() me: AuthUser): Promise<Business> {
-    return orNotFound(await this._businessesService.findByOwner(me.id))
+  listMine(@CurrentUser() me: AuthUser): Promise<Business[]> {
+    return this._businessesService.listByOwner(me.id)
   }
 
   /**
-   * `PATCH /businesses/mine`: changes the signed-in owner's business.
+   * `GET /businesses/mine/:id`: one of the signed-in owner's businesses.
    *
+   * @param params The id of the business.
+   * @param me The signed-in owner.
+   * @returns The business.
+   * @throws ApiException `FORBIDDEN` (403) for any other role.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
+   */
+  @ApiDoc({
+    summary: 'Get one of my businesses',
+    description: "One of the signed-in owner's businesses. Someone else's answers NOT_FOUND.",
+    response: businessSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @Get('mine/:id')
+  async findMine(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Business> {
+    return orNotFound(await this._businessesService.findByOwner(me.id, id))
+  }
+
+  /**
+   * `PATCH /businesses/mine/:id`: changes one of the signed-in owner's businesses.
+   *
+   * @param params The id of the business.
    * @param me The signed-in owner.
    * @param dto The fields to change.
    * @returns The business as it is now.
    * @throws ApiException `FORBIDDEN` (403) for any other role.
-   * @throws ApiException `NOT_FOUND` (404) if they haven't created it yet.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
    */
   @ApiDoc({
-    summary: 'Update my business',
-    description: "Changes the signed-in owner's business: only the fields sent. Send null to empty the description, phone or address.",
+    summary: 'Update one of my businesses',
+    description: "Changes one of the signed-in owner's businesses: only the fields sent. Send null to empty the description, phone or address.",
     response: businessSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @Patch('mine')
-  async update(@CurrentUser() me: AuthUser, @Body() dto: UpdateBusinessDto): Promise<Business> {
-    return orNotFound(await this._businessesService.updateByOwner(me.id, dto))
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @Patch('mine/:id')
+  async updateMine(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateBusinessDto): Promise<Business> {
+    return orNotFound(await this._businessesService.updateByOwner(me.id, id, dto))
   }
 
   //#endregion
@@ -89,14 +112,14 @@ export class BusinessesController {
 //#region Helpers
 
 /**
- * The owner's business, once checked that they have one.
+ * The business found, once checked that there is one.
  *
  * @param business What the service found.
  * @returns The business.
  * @throws ApiException `NOT_FOUND` (404) if there is none.
  */
 function orNotFound(business: Business | null): Business {
-  if (!business) throw new ApiException('NOT_FOUND', "You haven't created your business yet.")
+  if (!business) throw new ApiException('NOT_FOUND', 'This business does not exist.')
   return business
 }
 

@@ -131,8 +131,8 @@ export function setupDocs(app: INestApplication): void {
       'Auth',
       'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
     )
-    .addTag('Users', 'Managing accounts: deactivate and reactivate. Needs the user:mod ability (admins have it).')
-    .addTag('Businesses', "The signed-in owner's business: create, read and change it. An owner has only one.")
+    .addTag('Users', "Managing accounts: deactivate and reactivate them, and change an owner's plan. Needs the user:mod ability (admins have it).")
+    .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

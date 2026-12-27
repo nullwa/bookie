@@ -1,4 +1,5 @@
 import type { ABILITIES, REGISTRABLE_ROLES, USER_ROLES } from '../constants/user.constant.ts'
+import type { Plan } from './plan.type.ts'
 
 /**
  * One of {@link USER_ROLES}, e.g. `'client'`.
@@ -28,6 +29,7 @@ export type Ability = (typeof ABILITIES)[number]
  *   lastName: 'Lovelace',
  *   role: 'client',
  *   abilities: [],
+ *   plan: 'standard',
  *   avatarUrl: null,
  *   googleId: null,
  *   emailVerifiedAt: null,
@@ -43,6 +45,7 @@ export interface User {
   lastName: string
   role: UserRole
   abilities: Ability[]
+  plan: Plan
   avatarUrl: string | null
   googleId: string | null
   emailVerifiedAt: string | null

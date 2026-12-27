@@ -223,13 +223,14 @@ describe('Auth (e2e)', () => {
         lastName: 'Lovelace',
         role: 'client',
         abilities: [],
+        plan: 'standard',
         avatarUrl: null,
         googleId: null,
         emailVerifiedAt: null,
         isActive: true,
       })
       expect(data.id).toBeInteger()
-      expect(Object.keys(data).sort()).toEqual(['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'googleId', 'id', 'isActive', 'lastName', 'role', 'updatedAt'].sort())
+      expect(Object.keys(data).sort()).toEqual(['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'googleId', 'id', 'isActive', 'lastName', 'plan', 'role', 'updatedAt'].sort())
       expect(JSON.stringify(res.body)).not.toContain('argon2')
       expect(await storedTokens()).toEqual([])
     })

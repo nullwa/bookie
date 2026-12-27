@@ -63,9 +63,9 @@ bookie/
 
    Password sign-in is limited to 5 attempts a minute per IP address, and to 10 per 15 minutes per email address wherever they come from (`login_attempts`). A successful sign-in or a password reset starts the count again.
 
-   A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs. Deleting an owner's account deletes their business.
+   A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs. Deleting an owner's account deletes their businesses.
 
-   An owner has one business: they create it with `POST /businesses`, then read and change it at `/businesses/mine`. A second one answers `BUSINESS_ALREADY_EXISTS` (the `businesses_owner_id_unique` constraint).
+   An owner creates a business with `POST /businesses`, lists theirs at `GET /businesses/mine`, and reads and changes one at `/businesses/mine/:id`. Their plan (`users.plan`) limits how many they can have: one on `standard`, which every account starts with, and any number on `enterprise` (`PLAN_MAX_BUSINESSES` in `@bookie/kit`). One too many answers `BUSINESS_LIMIT_REACHED`. An admin changes an owner's plan with `PATCH /users/:id/plan`; moving to a lower plan keeps the businesses they have.
 
    Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
 

@@ -1,4 +1,4 @@
-import { createUserSchema, updateUserSchema } from '../../schemas/user.schema.ts'
+import { createUserSchema, updatePlanSchema, updateUserSchema } from '../../schemas/user.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -13,3 +13,9 @@ export class CreateUserDto extends createZodDto(createUserSchema) {}
  * Validated by {@link updateUserSchema}.
  */
 export class UpdateUserDto extends createZodDto(updateUserSchema) {}
+
+/**
+ * Body of `PATCH /users/:id/plan`.
+ * Validated by {@link updatePlanSchema}.
+ */
+export class UpdatePlanDto extends createZodDto(updatePlanSchema) {}

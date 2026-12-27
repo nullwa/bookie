@@ -25,7 +25,7 @@ export const createBusinessSchema = z.strictObject({
 })
 
 /**
- * Body of `PATCH /businesses/mine`: only the fields sent are changed, and `null` empties one.
+ * Body of `PATCH /businesses/mine/:id`: only the fields sent are changed, and `null` empties one.
  * Same rules as {@link createBusinessSchema}, without its defaults (`unwrap()`): they would overwrite
  * the fields left out. Unknown fields are rejected.
  *

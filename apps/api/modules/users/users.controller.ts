@@ -1,7 +1,7 @@
-import { Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common'
+import { Body, Controller, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common'
 import { ApiParam, ApiTags } from '@nestjs/swagger'
 
-import { IdParamsDto, userSchema } from '@bookie/kit'
+import { IdParamsDto, UpdatePlanDto, userSchema } from '@bookie/kit'
 import type { AuthUser, User } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
@@ -68,6 +68,33 @@ export class UsersController {
   async reactivate(@Param() { id }: IdParamsDto): Promise<User> {
     const user = await this._usersService.setActive(id, true)
     if (!user) throw new ApiException('NOT_FOUND', 'This user does not exist.')
+    return user
+  }
+
+  //#endregion
+
+  //#region Plan
+
+  /**
+   * `PATCH /users/:id/plan`: puts an owner on a plan.
+   *
+   * @param params The id of the owner.
+   * @param dto The new plan.
+   * @returns The owner, on the new plan.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such user, or they aren't an owner.
+   */
+  @ApiDoc({
+    summary: "Change an owner's plan",
+    description:
+      "Puts an owner on a plan: standard allows one business, enterprise any number. Applies at once. Needs the user:mod ability. Moving to a lower plan deletes nothing: the owner keeps their businesses, but can't add any while over the limit.",
+    response: userSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The owner's id." })
+  @Patch(':id/plan')
+  async updatePlan(@Param() { id }: IdParamsDto, @Body() dto: UpdatePlanDto): Promise<User> {
+    const user = await this._usersService.setPlan(id, dto.plan)
+    if (!user) throw new ApiException('NOT_FOUND', 'This owner does not exist.')
     return user
   }
 

@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 
-import type { ClientInfo, CreateUserDto, GoogleProfile, RegistrableRole, Session, User } from '@bookie/kit'
+import type { ClientInfo, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, User } from '@bookie/kit'
 
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
@@ -78,6 +78,19 @@ export class UsersService {
     await this._userRepository.update({ id }, { isActive })
     if (!isActive) await this.revokeAllSessions(id)
     return this.findById(id)
+  }
+
+  /**
+   * Puts an owner on a plan.
+   * Moving to a lower one deletes nothing: an owner over its limit keeps their businesses, and can't add any.
+   *
+   * @param id The owner's id.
+   * @param plan The new plan.
+   * @returns The owner as they are now, or `null` if there is no such user, or they aren't an owner.
+   */
+  async setPlan(id: number, plan: Plan): Promise<User | null> {
+    const { affected } = await this._userRepository.update({ id, role: 'owner' }, { plan })
+    return affected ? this.findById(id) : null
   }
 
   /**

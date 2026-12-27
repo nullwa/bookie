@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, OneToOne, Unique } from 'typeorm'
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm'
 
 import type { Business } from '@bookie/kit'
 
@@ -7,18 +7,18 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
  * A business that takes bookings.
- * - An owner has one at most (`businesses_owner_id_unique`).
- * - Deleting the owner's account deletes their business.
+ * - How many an owner can have depends on their plan (`PLAN_MAX_BUSINESSES` in `@bookie/kit`).
+ * - Deleting the owner's account deletes their businesses.
  * - The API answers with a {@link Business}, made by {@link BusinessEntity#to}.
  */
 @Entity('businesses')
-@Unique('businesses_owner_id_unique', ['ownerId'])
 export class BusinessEntity extends BaseEntity {
   //#region Properties
 
   /**
-   * Id of the user who owns the business, unique.
+   * Id of the user who owns the business.
    */
+  @Index('businesses_owner_id_index')
   @Column({ type: 'integer' })
   ownerId: number
 
@@ -26,7 +26,7 @@ export class BusinessEntity extends BaseEntity {
    * The user who owns the business.
    * Not loaded unless asked for.
    */
-  @OneToOne(() => UserEntity, { onDelete: 'CASCADE' })
+  @ManyToOne(() => UserEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'owner_id' })
   owner: UserEntity
 

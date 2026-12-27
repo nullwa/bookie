@@ -65,38 +65,71 @@ describe('Businesses (e2e)', () => {
 
     expect(businessSchema.strict().safeParse(created).success).toBe(true)
     expect(created).toMatchObject({ ownerId: id, name: 'Salon Yasmine', description: null, phone: null, address: null, timezone: 'Africa/Tunis' })
-    expect((await send('get', '/businesses/mine').expect(200)).body.data).toEqual(created)
+    expect((await send('get', `/businesses/mine/${created.id}`).expect(200)).body.data).toEqual(created)
+    expect((await send('get', '/businesses/mine').expect(200)).body.data).toEqual([created])
   })
 
-  it('refuses a second business, even when both are sent at once', async () => {
+  it('refuses a second business on the standard plan, even when both are sent at once', async () => {
     const { send } = await signedInAs('owner')
     const answers = await Promise.all([send('post', '/businesses', { name: 'One' }), send('post', '/businesses', { name: 'Two' })])
     expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 409])
 
     const { body } = await send('post', '/businesses', { name: 'Three' }).expect(409)
-    expect(body.error.code).toBe('BUSINESS_ALREADY_EXISTS')
+    expect(body.error.code).toBe('BUSINESS_LIMIT_REACHED')
     expect(await db.query('select id from businesses')).toHaveLength(1)
+  })
+
+  it('lets an owner on the enterprise plan have several, and keeps them after a downgrade', async () => {
+    const admin = await signedInAs('admin')
+    const { id, send } = await signedInAs('owner')
+    const first = (await send('post', '/businesses', { name: 'One' }).expect(201)).body.data
+
+    expect((await admin.send('patch', `/users/${id}/plan`, { plan: 'enterprise' }).expect(200)).body.data).toMatchObject({ id, plan: 'enterprise' })
+    const second = (await send('post', '/businesses', { name: 'Two' }).expect(201)).body.data
+    const third = (await send('post', '/businesses', { name: 'Three' }).expect(201)).body.data
+    await send('patch', `/businesses/mine/${second.id}`, { name: 'Second' }).expect(200)
+    const names = async () => (await send('get', '/businesses/mine').expect(200)).body.data.map(({ name }: { name: string }) => name)
+    expect(await names()).toEqual(['One', 'Second', 'Three'])
+    expect([first.ownerId, second.ownerId, third.ownerId]).toEqual([id, id, id])
+
+    await admin.send('patch', `/users/${id}/plan`, { plan: 'standard' }).expect(200)
+    expect((await send('post', '/businesses', { name: 'Four' }).expect(409)).body.error.code).toBe('BUSINESS_LIMIT_REACHED')
+    expect(await names()).toEqual(['One', 'Second', 'Three'])
+  })
+
+  it('lets only an admin change a plan, and only an owner have one changed', async () => {
+    const admin = await signedInAs('admin')
+    const owner = await signedInAs('owner')
+    const client = await signedInAs('client')
+
+    await owner.send('patch', `/users/${owner.id}/plan`, { plan: 'enterprise' }).expect(403)
+    await admin.send('patch', `/users/${client.id}/plan`, { plan: 'enterprise' }).expect(404)
+    await admin.send('patch', '/users/999999/plan', { plan: 'enterprise' }).expect(404)
+    await admin.send('patch', `/users/${owner.id}/plan`, { plan: 'gold' }).expect(400)
+    expect(await db.query("select id from users where plan <> 'standard'")).toEqual([])
   })
 
   it('changes only the fields sent', async () => {
     const { send } = await signedInAs('owner')
     const details = { name: 'Salon', description: 'Hair', phone: '+21671123456', address: 'Tunis', timezone: 'Europe/Paris' }
-    await send('post', '/businesses', details).expect(201)
+    const { id } = (await send('post', '/businesses', details).expect(201)).body.data
+    const path = `/businesses/mine/${id}`
 
-    expect((await send('patch', '/businesses/mine', { name: 'Barber', phone: null }).expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
-    expect((await send('patch', '/businesses/mine', {}).expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
-    expect((await send('get', '/businesses/mine').expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
+    expect((await send('patch', path, { name: 'Barber', phone: null }).expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
+    expect((await send('patch', path, {}).expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
+    expect((await send('get', path).expect(200)).body.data).toMatchObject({ ...details, name: 'Barber', phone: null })
   })
 
   it('keeps each owner to their own business', async () => {
     const ada = await signedInAs('owner', 'ada@example.com')
     const grace = await signedInAs('owner', 'grace@example.com')
-    await ada.send('post', '/businesses', { name: "Ada's" }).expect(201)
+    const { id } = (await ada.send('post', '/businesses', { name: "Ada's" }).expect(201)).body.data
 
-    expect((await grace.send('get', '/businesses/mine').expect(404)).body.error.code).toBe('NOT_FOUND')
-    await grace.send('patch', '/businesses/mine', { name: 'Taken' }).expect(404)
+    expect((await grace.send('get', '/businesses/mine').expect(200)).body.data).toEqual([])
+    expect((await grace.send('get', `/businesses/mine/${id}`).expect(404)).body.error.code).toBe('NOT_FOUND')
+    await grace.send('patch', `/businesses/mine/${id}`, { name: 'Taken' }).expect(404)
     await grace.send('post', '/businesses', { name: "Grace's" }).expect(201)
-    expect((await ada.send('get', '/businesses/mine').expect(200)).body.data.name).toBe("Ada's")
+    expect((await ada.send('get', `/businesses/mine/${id}`).expect(200)).body.data.name).toBe("Ada's")
   })
 
   it('rejects invalid and unknown fields', async () => {
@@ -105,8 +138,8 @@ describe('Businesses (e2e)', () => {
       const { body } = await send('post', '/businesses', bad).expect(400)
       expect(body.error.code, JSON.stringify(bad)).toBe('VALIDATION_FAILED')
     }
-    await send('post', '/businesses', { name: 'A' }).expect(201)
-    await send('patch', '/businesses/mine', { ownerId: 1 }).expect(400)
+    const { id } = (await send('post', '/businesses', { name: 'A' }).expect(201)).body.data
+    await send('patch', `/businesses/mine/${id}`, { ownerId: 1 }).expect(400)
   })
 
   it('is for owners only', async () => {
@@ -115,7 +148,8 @@ describe('Businesses (e2e)', () => {
       const { send } = await signedInAs(role)
       await send('post', '/businesses', { name: 'Nope' }).expect(403)
       await send('get', '/businesses/mine').expect(403)
-      await send('patch', '/businesses/mine', { name: 'Nope' }).expect(403)
+      await send('get', '/businesses/mine/1').expect(403)
+      await send('patch', '/businesses/mine/1', { name: 'Nope' }).expect(403)
     }
   })
 

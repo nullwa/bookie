@@ -29,7 +29,7 @@ export const API_ERRORS = {
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
   EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },
-  BUSINESS_ALREADY_EXISTS: { status: 409, message: 'You already have a business.' },
+  BUSINESS_LIMIT_REACHED: { status: 409, message: "Your plan doesn't allow another business. Move to the Enterprise plan to add more." },
   TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side, try again later.' },
 } as const satisfies Record<string, { status: number; message: string }>

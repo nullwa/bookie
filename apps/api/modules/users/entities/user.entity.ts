@@ -1,7 +1,7 @@
 import { BeforeInsert, BeforeUpdate, Column, Entity, Unique } from 'typeorm'
 
-import { ROLE_ABILITIES, USER_ROLES } from '@bookie/kit'
-import type { Ability, User, UserRole } from '@bookie/kit'
+import { PLANS, ROLE_ABILITIES, USER_ROLES } from '@bookie/kit'
+import type { Ability, Plan, User, UserRole } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 
@@ -57,6 +57,13 @@ export class UserEntity extends BaseEntity {
    */
   @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   abilities: Ability[]
+
+  /**
+   * The plan the user is on, one of {@link PLANS}.
+   * `standard` unless an administrator changes it. Only an owner's matters: it limits their businesses.
+   */
+  @Column({ type: 'enum', enum: PLANS, enumName: 'user_plan', default: 'standard' })
+  plan: Plan
 
   /**
    * URL of the profile picture, or `null` for none.
@@ -184,6 +191,7 @@ export class UserEntity extends BaseEntity {
       lastName: this.lastName,
       role: this.role,
       abilities: this.abilities,
+      plan: this.plan,
       avatarUrl: this.avatarUrl,
       googleId: this.googleId,
       emailVerifiedAt: this.emailVerifiedAt?.toISOString() ?? null,

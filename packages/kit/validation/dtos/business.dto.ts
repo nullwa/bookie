@@ -9,7 +9,7 @@ import { createZodDto } from '../create-zod-dto.ts'
 export class CreateBusinessDto extends createZodDto(createBusinessSchema) {}
 
 /**
- * Body of `PATCH /businesses/mine`: only the fields sent are changed.
+ * Body of `PATCH /businesses/mine/:id`: only the fields sent are changed.
  * Validated by {@link updateBusinessSchema}.
  */
 export class UpdateBusinessDto extends createZodDto(updateBusinessSchema) {}
