@@ -1,7 +1,10 @@
+import type { Currency } from './currency.type.ts'
+
 /**
  * A business as the API returns it.
  * `slug` is its unique short name, made from its first name and never changed: its staff's addresses end
- * with it. Dates are ISO 8601 strings.
+ * with it. The prices of its services are in `currency`. Dates are ISO 8601
+ * strings.
  *
  * @example
  * {
@@ -13,6 +16,7 @@
  *   phone: '+21671123456',
  *   address: '12 avenue Habib Bourguiba, Tunis',
  *   timezone: 'Africa/Tunis',
+ *   currency: 'TND',
  *   createdAt: '2026-12-26T10:00:00.000Z',
  *   updatedAt: '2026-12-26T10:00:00.000Z'
  * }
@@ -26,6 +30,7 @@ export interface Business {
   phone: string | null
   address: string | null
   timezone: string
+  currency: Currency
   createdAt: string
   updatedAt: string
 }

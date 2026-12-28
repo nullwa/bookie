@@ -1,11 +1,12 @@
 import { z } from 'zod'
 
+import { CURRENCIES } from '../constants/currency.constant.ts'
 import type { Business } from '../types/business.type.ts'
 import { isTimeZone } from '../utils/is-time-zone.util.ts'
 
 /**
  * Body of `POST /businesses`.
- * Only the name is required; the time zone is `Africa/Tunis` unless given. The phone number is in the
+ * Only the name is required; the time zone is `Africa/Tunis` and the currency `TND` unless given. The phone number is in the
  * international format, without spaces. The owner is the signed-in user, never a field: unknown fields
  * are rejected.
  *
@@ -22,6 +23,7 @@ export const createBusinessSchema = z.strictObject({
     .default(null),
   address: z.string().trim().min(1).max(255).nullable().default(null),
   timezone: z.string().max(64).refine(isTimeZone, 'Unknown time zone').default('Africa/Tunis'),
+  currency: z.enum(CURRENCIES).default('TND'),
 })
 
 /**
@@ -38,6 +40,7 @@ export const updateBusinessSchema = z
     phone: createBusinessSchema.shape.phone.unwrap(),
     address: createBusinessSchema.shape.address.unwrap(),
     timezone: createBusinessSchema.shape.timezone.unwrap(),
+    currency: createBusinessSchema.shape.currency.unwrap(),
   })
   .partial()
 
@@ -54,6 +57,7 @@ export const businessSchema = z.object({
   phone: z.string().nullable(),
   address: z.string().nullable(),
   timezone: z.string(),
+  currency: z.enum(CURRENCIES),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 }) satisfies z.ZodType<Business>

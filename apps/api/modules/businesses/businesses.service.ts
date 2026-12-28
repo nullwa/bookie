@@ -8,6 +8,7 @@ import type { Business, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
@@ -74,17 +75,23 @@ export class BusinessesService {
 
   /**
    * Changes one of an owner's businesses: only the fields given.
+   * Locks the business, so no service can be priced while the currency changes.
    *
    * @param ownerId The owner's id.
    * @param id The business's id.
    * @param dto The changes, already validated by `updateBusinessSchema`.
    * @returns The business as it is now, or `null` if there is none, or it is someone else's.
+   * @throws ApiException `CURRENCY_LOCKED` (409) for another currency once the business has services.
    */
-  async updateByOwner(ownerId: number, id: number, dto: UpdateBusinessDto): Promise<Business | null> {
-    const business = await this._businessRepository.findOneBy({ id, ownerId })
-    if (!business) return null
+  updateByOwner(ownerId: number, id: number, dto: UpdateBusinessDto): Promise<Business | null> {
+    return this._businessRepository.manager.transaction(async (manager) => {
+      const business = await manager.findOne(BusinessEntity, { where: { id, ownerId }, lock: { mode: 'pessimistic_write' } })
+      if (!business) return null
+      if (dto.currency && dto.currency !== business.currency && (await manager.existsBy(ServiceEntity, { businessId: id }))) throw new ApiException('CURRENCY_LOCKED')
 
-    return (await this._businessRepository.save(this._businessRepository.merge(business, dto))).to()
+      await manager.save(manager.merge(BusinessEntity, business, dto))
+      return business.to()
+    })
   }
 
   //#endregion

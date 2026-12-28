@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { CURRENCIES } from '../constants/currency.constant.ts'
 import type { Service } from '../types/service.type.ts'
 import { idParamsSchema } from './api.schema.ts'
 
@@ -14,7 +15,8 @@ export const serviceParamsSchema = idParamsSchema.extend({
 
 /**
  * Body of `POST /businesses/:id/services`.
- * `duration` is in minutes, up to a day; `price` in millimes (`25000` is 25 TND), `0` for a free service.
+ * `duration` is in minutes, up to a day; `price` in the smallest unit of the business's currency
+ * (`25000` millimes is 25 TND, `2500` cents is 25 EUR), `0` for a free service.
  * `staffIds` are the people who perform it (`id` in the staff list); the owner does unless given.
  * Unknown fields are rejected.
  *
@@ -61,6 +63,7 @@ export const serviceSchema = z.object({
   description: z.string().nullable(),
   duration: z.int().positive(),
   price: z.int().nonnegative(),
+  currency: z.enum(CURRENCIES),
   isActive: z.boolean(),
   staffIds: z.array(z.int().positive()),
   createdAt: z.iso.datetime(),

@@ -3,8 +3,8 @@ import { createZodDto } from '../create-zod-dto.ts'
 
 /**
  * Body of `POST /businesses`.
- * Validated by {@link createBusinessSchema}: fields left out come out as `null`, and `timezone` as
- * `Africa/Tunis`.
+ * Validated by {@link createBusinessSchema}: fields left out come out as `null`, `timezone` as
+ * `Africa/Tunis` and `currency` as `TND`.
  */
 export class CreateBusinessDto extends createZodDto(createBusinessSchema) {}
 

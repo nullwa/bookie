@@ -35,7 +35,7 @@ export class BusinessesController {
    */
   @ApiDoc({
     summary: 'Create a business',
-    description: 'Creates a business for the signed-in owner. The standard plan allows one, the enterprise plan any number. Only the name is required; the time zone is Africa/Tunis unless given.',
+    description: 'Creates a business for the signed-in owner. The standard plan allows one, the enterprise plan any number. Only the name is required; the time zone is Africa/Tunis and the currency TND unless given.',
     status: HttpStatus.CREATED,
     response: businessSchema,
     errors: ['FORBIDDEN', 'BUSINESS_LIMIT_REACHED'],
@@ -93,12 +93,14 @@ export class BusinessesController {
    * @returns The business as it is now.
    * @throws ApiException `FORBIDDEN` (403) for any other role.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
+   * @throws ApiException `CURRENCY_LOCKED` (409) for another currency once the business has services.
    */
   @ApiDoc({
     summary: 'Update one of my businesses',
-    description: "Changes one of the signed-in owner's businesses: only the fields sent. Send null to empty the description, phone or address.",
+    description:
+      "Changes one of the signed-in owner's businesses: only the fields sent. Send null to empty the description, phone or address. The currency can only change while the business has no services (CURRENCY_LOCKED): their prices are in it.",
     response: businessSchema,
-    errors: ['FORBIDDEN', 'NOT_FOUND'],
+    errors: ['FORBIDDEN', 'NOT_FOUND', 'CURRENCY_LOCKED'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
   @Patch('mine/:id')

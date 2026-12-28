@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne } from 'typeorm'
 
-import type { Service } from '@bookie/kit'
+import type { Currency, Service } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -49,8 +49,8 @@ export class ServiceEntity extends BaseEntity {
   duration: number
 
   /**
-   * What it costs, in millimes: `25000` is 25 TND.
-   * A whole number, so sums are exact.
+   * What it costs, in the smallest unit of the business's currency: `25000` millimes is 25 TND, `2500`
+   * cents is 25 EUR. A whole number, so sums are exact.
    */
   @Column({ type: 'integer' })
   price: number
@@ -77,9 +77,10 @@ export class ServiceEntity extends BaseEntity {
    * The service as the API sends it.
    * Load {@link ServiceEntity#staff} first.
    *
+   * @param currency The business's currency, which the price is in.
    * @returns A {@link Service}: every column, and the ids of the people who perform it, in order.
    */
-  to(): Service {
+  to(currency: Currency): Service {
     return {
       id: this.id,
       businessId: this.businessId,
@@ -87,6 +88,7 @@ export class ServiceEntity extends BaseEntity {
       description: this.description,
       duration: this.duration,
       price: this.price,
+      currency,
       isActive: this.isActive,
       staffIds: this.staff.map(({ id }) => id).sort((a, b) => a - b),
       createdAt: this.createdAt.toISOString(),

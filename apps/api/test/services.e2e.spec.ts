@@ -114,6 +114,23 @@ describe('Services (e2e)', () => {
     expect((await send('get', `${path}/${id}`).expect(200)).body.data).toMatchObject({ price: 0, isActive: false, description: null })
   })
 
+  it("prices services in the business's currency, which can't change once there are some", async () => {
+    const { send, owner, path } = await createBusiness()
+    const business = `/businesses/mine/${owner.businessId}`
+    expect((await send('get', business).expect(200)).body.data.currency).toBe('TND')
+    await send('patch', business, { currency: 'GBP' }).expect(400)
+    await send('patch', business, { currency: 'EUR' }).expect(200)
+
+    const service = (await send('post', path, { ...HAIRCUT, price: 2_500 }).expect(201)).body.data
+    expect(service).toMatchObject({ price: 2_500, currency: 'EUR' })
+    expect((await send('get', path).expect(200)).body.data).toEqual([service])
+
+    expect((await send('patch', business, { currency: 'TND' }).expect(409)).body.error.code).toBe('CURRENCY_LOCKED')
+    expect((await send('patch', business, { name: 'Renamed', currency: 'EUR' }).expect(200)).body.data).toMatchObject({ name: 'Renamed', currency: 'EUR' })
+    await send('delete', `${path}/${service.id}`).expect(200)
+    await send('patch', business, { currency: 'USD' }).expect(200)
+  })
+
   it('rejects invalid and unknown fields', async () => {
     const { send, path } = await createBusiness()
     for (const bad of [{}, { ...HAIRCUT, name: ' ' }, { ...HAIRCUT, duration: 0 }, { ...HAIRCUT, duration: 30.5 }, { ...HAIRCUT, duration: 1_441 }, { ...HAIRCUT, price: -1 }, { ...HAIRCUT, price: 25.5 }, { ...HAIRCUT, staffIds: [] }, { ...HAIRCUT, businessId: 1 }]) {

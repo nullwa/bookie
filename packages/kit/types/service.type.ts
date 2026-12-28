@@ -1,6 +1,9 @@
+import type { Currency } from './currency.type.ts'
+
 /**
  * Something clients can book at a business, as the API returns it.
- * `duration` is in minutes and `price` in millimes (`25000` is 25 TND). `staffIds` are the people who
+ * `duration` is in minutes. `price` is in the smallest unit of `currency`, the business's: `25000` millimes
+ * is 25 TND, `2500` cents is 25 EUR (`CURRENCY_DECIMALS`). `staffIds` are the people who
  * perform it, by their place in the business (`Staff.id`), the owner included. `isActive` is `false` while
  * it's hidden from clients. Dates are ISO 8601 strings.
  *
@@ -12,6 +15,7 @@
  *   description: 'Wash, cut and blow-dry.',
  *   duration: 45,
  *   price: 25000,
+ *   currency: 'TND',
  *   isActive: true,
  *   staffIds: [1, 3],
  *   createdAt: '2026-12-28T10:00:00.000Z',
@@ -25,6 +29,7 @@ export interface Service {
   description: string | null
   duration: number
   price: number
+  currency: Currency
   isActive: boolean
   staffIds: number[]
   createdAt: string

@@ -30,6 +30,7 @@ export const API_ERRORS = {
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
   EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },
   BUSINESS_LIMIT_REACHED: { status: 409, message: "Your plan doesn't allow another business. Move to the Enterprise plan to add more." },
+  CURRENCY_LOCKED: { status: 409, message: "The currency can't change once the business has services: their prices are in it." },
   TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side, try again later.' },
 } as const satisfies Record<string, { status: number; message: string }>

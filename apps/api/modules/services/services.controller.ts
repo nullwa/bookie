@@ -37,7 +37,7 @@ export class ServicesController {
   @ApiDoc({
     summary: 'Create a service',
     description:
-      'Adds a service clients can book. duration is in minutes, price in millimes (25000 is 25 TND). staffIds are the people who perform it, by their id in the staff list: the owner, managers or staff. Without it, the owner does. Needs the service:mod ability (the owner and managers have it).',
+      'Adds a service clients can book. duration is in minutes, price in the smallest unit of the business currency: millimes for TND (25000 is 25 TND), cents for EUR and USD (2500 is 25 EUR). staffIds are the people who perform it, by their id in the staff list: the owner, managers or staff. Without it, the owner does. Needs the service:mod ability (the owner and managers have it).',
     status: HttpStatus.CREATED,
     response: serviceSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],

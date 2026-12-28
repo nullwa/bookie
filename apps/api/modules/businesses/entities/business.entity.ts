@@ -1,6 +1,7 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm'
 
-import type { Business } from '@bookie/kit'
+import { CURRENCIES } from '@bookie/kit'
+import type { Business, Currency } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
@@ -68,6 +69,13 @@ export class BusinessEntity extends BaseEntity {
   @Column({ type: 'varchar' })
   timezone: string
 
+  /**
+   * The currency its services are priced in, one of {@link CURRENCIES}.
+   * It can't change once there are services: their prices are whole numbers of its smallest unit.
+   */
+  @Column({ type: 'enum', enum: CURRENCIES, enumName: 'currency', default: 'TND' })
+  currency: Currency
+
   //#endregion
 
   //#region Serialization
@@ -87,6 +95,7 @@ export class BusinessEntity extends BaseEntity {
       phone: this.phone,
       address: this.address,
       timezone: this.timezone,
+      currency: this.currency,
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString(),
     }
