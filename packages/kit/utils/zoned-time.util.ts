@@ -26,6 +26,17 @@ export const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`)
 export const zonedDate = (instant: Date, timeZone: string): string => new Date(instant.getTime() + offsetAt(instant.getTime(), timeZone)).toISOString().slice(0, 10)
 
 /**
+ * An instant as people write it, in a time zone.
+ *
+ * @param instant The instant, as an ISO 8601 string.
+ * @param timeZone The IANA name of the time zone.
+ * @returns The weekday, date and time there.
+ * @example zonedText('2027-01-04T13:00:00.000Z', 'Africa/Tunis') // 'Monday 4 January 2027 at 14:00'
+ */
+export const zonedText = (instant: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(instant))
+
+/**
  * The instant a clock in a time zone shows a time, on a date.
  * When the clocks go forward, a time that is skipped is moved by as much (02:30 becomes 03:30). When they
  * go back, a time that comes twice is the first one.

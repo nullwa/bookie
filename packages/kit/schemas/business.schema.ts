@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { CURRENCIES } from '../constants/currency.constant.ts'
 import type { Business } from '../types/business.type.ts'
 import { isTimeZone } from '../utils/is-time-zone.util.ts'
+import { phoneSchema } from './api.schema.ts'
 
 /**
  * Body of `POST /businesses`.
@@ -15,12 +16,7 @@ import { isTimeZone } from '../utils/is-time-zone.util.ts'
 export const createBusinessSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(1000).nullable().default(null),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+[1-9]\d{7,14}$/, 'Use the international format, e.g. +21671123456')
-    .nullable()
-    .default(null),
+  phone: phoneSchema.nullable().default(null),
   address: z.string().trim().min(1).max(255).nullable().default(null),
   timezone: z.string().max(64).refine(isTimeZone, 'Unknown time zone').default('Africa/Tunis'),
   currency: z.enum(CURRENCIES).default('TND'),

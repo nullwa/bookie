@@ -126,8 +126,8 @@ export class ServicesController {
    */
   @ApiDoc({
     summary: 'Delete a service',
-    description: 'Deletes a service for good. To only stop offering it, set isActive to false instead. Needs the service:delete ability (owners have it).',
-    errors: ['FORBIDDEN', 'NOT_FOUND'],
+    description: 'Deletes a service for good, with its past bookings. Refused while it has bookings to come (CONFLICT). To only stop offering it, set isActive to false instead. Needs the service:delete ability (owners have it).',
+    errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })
   @Abilities('service:delete')

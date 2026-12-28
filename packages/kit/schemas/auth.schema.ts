@@ -8,14 +8,22 @@ import { createUserSchema, userSchema } from './user.schema.ts'
 /**
  * Body of `POST /auth/register`.
  * A new user ({@link createUserSchema}) whose role can only be one anyone may pick
- * ({@link REGISTRABLE_ROLES}), and whose address isn't a staff account's. Unknown fields are rejected.
+ * ({@link REGISTRABLE_ROLES}), and whose address isn't a staff account's. A client must give a phone
+ * number, which businesses reach them on; an owner may. Unknown fields are rejected.
  *
- * @example { email: 'ada@example.com', password: 'correct horse', firstName: 'Ada', lastName: 'Lovelace', role: 'client' }
+ * @example { email: 'ada@example.com', password: 'correct horse', firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456', role: 'client' }
  */
-export const registerSchema = createUserSchema.extend({
-  email: createUserSchema.shape.email.refine((email) => !isStaffEmail(email), 'Use an address you can receive emails at'),
-  role: z.enum(REGISTRABLE_ROLES).default('client'),
-})
+export const registerSchema = createUserSchema
+  .extend({
+    email: createUserSchema.shape.email.refine((email) => !isStaffEmail(email), 'Use an address you can receive emails at'),
+    role: z.enum(REGISTRABLE_ROLES).default('client'),
+  })
+  .refine(({ role, phone }) => role !== 'client' || phone !== undefined, {
+    path: ['phone'],
+    error: 'A phone number is required',
+    // Checked even if other fields are invalid, so a form shows every problem at once.
+    when: ({ value }) => typeof value === 'object' && value !== null,
+  })
 
 /**
  * Body of `POST /auth/login`.

@@ -16,6 +16,7 @@ import { validateEnv } from '@/config/env.config'
 import { DatabaseModule } from '@/database/database.module'
 import { AuthModule } from '@/modules/auth/auth.module'
 import { AvailabilityModule } from '@/modules/availability/availability.module'
+import { BookingsModule } from '@/modules/bookings/bookings.module'
 import { BusinessesModule } from '@/modules/businesses/businesses.module'
 import { DevModule } from '@/modules/dev/dev.module'
 import { ServicesModule } from '@/modules/services/services.module'
@@ -40,6 +41,7 @@ import { UsersModule } from '@/modules/users/users.module'
     StaffModule,
     ServicesModule,
     AvailabilityModule,
+    BookingsModule,
     // Development tools (POST /dev/seed): never loaded in production.
     ConditionalModule.registerWhen(DevModule, (env) => env.APP_ENV !== 'production'),
     // Default limit per client IP for every route: 100 requests a minute. Tighten sensitive routes

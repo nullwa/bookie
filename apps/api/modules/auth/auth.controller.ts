@@ -44,10 +44,10 @@ export class AuthController {
   @ApiDoc({
     summary: 'Register',
     description:
-      "Creates an account, as a client (the default) or a business owner, and emails it a link that verifies the address: returns the new user, without tokens. Signing in works once the address is verified. Managers, staff and admins can't register themselves. In development without MAIL_HOST, the email is written to the API's log. Limited to 5 accounts a minute per IP address.",
+      "Creates an account, as a client (the default) or a business owner, and emails it a link that verifies the address: returns the new user, without tokens. A client can sign in and book right away; an owner once the address is verified. A client must give a phone number (an owner may), and finds the bookings businesses made for it in GET /bookings. Managers, staff and admins can't register themselves. In development without MAIL_HOST, the email is written to the API's log. Limited to 5 accounts a minute per IP address.",
     status: HttpStatus.CREATED,
     response: userSchema,
-    errors: ['EMAIL_ALREADY_USED'],
+    errors: ['EMAIL_ALREADY_USED', 'PHONE_ALREADY_USED'],
   })
   @Public()
   @StrictThrottle()
@@ -66,7 +66,7 @@ export class AuthController {
   @ApiDoc({
     summary: 'Sign in',
     description:
-      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. An account whose email address isn't verified yet gets EMAIL_NOT_VERIFIED, and a new verification link (at most one a minute). An account that signs in with Google only gets PASSWORD_NOT_SET, and a link to choose a password (at most one a minute). Limited to 5 attempts a minute per IP address, and to 10 per 15 minutes per email address, with an account or not: past it even the right password gets TOO_MANY_REQUESTS, until the 15 minutes are over or the password is reset. A successful sign-in starts the count again.",
+      "Checks the email and password, and returns a pair of tokens and the user. A wrong password and an unknown email get the same answer. A client can sign in without verifying their email address; any other unverified account gets EMAIL_NOT_VERIFIED, and a new verification link (at most one a minute). An account that signs in with Google only gets PASSWORD_NOT_SET, and a link to choose a password (at most one a minute). Limited to 5 attempts a minute per IP address, and to 10 per 15 minutes per email address, with an account or not: past it even the right password gets TOO_MANY_REQUESTS, until the 15 minutes are over or the password is reset. A successful sign-in starts the count again.",
     response: authResponseSchema,
     errors: ['INVALID_CREDENTIALS', 'PASSWORD_NOT_SET', 'ACCOUNT_DEACTIVATED', 'EMAIL_NOT_VERIFIED'],
   })

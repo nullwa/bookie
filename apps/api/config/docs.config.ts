@@ -148,6 +148,7 @@ export function setupDocs(app: INestApplication): void {
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Availability', 'When a service can be booked, and with whom, for anyone signed in. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
+    .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

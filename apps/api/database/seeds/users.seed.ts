@@ -52,6 +52,8 @@ export async function seedUsers(manager: EntityManager): Promise<Record<'admin' 
     Array.from({ length: SEED_COUNTS[role] }, (_, index) => {
       const user = fakeUser(manager, role, index === 0 ? `${role}@${SEED_EMAIL_DOMAIN}` : undefined)
       if (role === 'owner' && index === 1) Object.assign(user, { email: SEED_ENTERPRISE_EMAIL, plan: 'enterprise' })
+      // They need one to book.
+      if (role === 'client') user.phone = `+216900000${String(index).padStart(2, '0')}`
       if (role === 'client' && index > 0 && faker.datatype.boolean(0.2)) user.emailVerifiedAt = null
       if (role === 'client' && index === SEED_COUNTS.client - 1) user.isActive = false
       return user

@@ -1,0 +1,39 @@
+import type { BOOKING_STATUSES } from '../constants/booking.constant.ts'
+
+/**
+ * One of {@link BOOKING_STATUSES}, e.g. `'pending'`.
+ */
+export type BookingStatus = (typeof BOOKING_STATUSES)[number]
+
+/**
+ * A booking: who gets what, from whom and when.
+ * The same for the customer and for the business. `confirmsAt` is when a `pending` booking confirms
+ * itself, or when a `confirmed` one was. Dates are ISO 8601 strings, in UTC; show them in
+ * `business.timezone`.
+ *
+ * @example
+ * {
+ *   id: 1,
+ *   status: 'pending',
+ *   startsAt: '2027-01-04T13:00:00.000Z',
+ *   endsAt: '2027-01-04T14:00:00.000Z',
+ *   confirmsAt: '2027-01-02T11:00:00.000Z',
+ *   business: { id: 1, name: 'Salon Yasmine', timezone: 'Africa/Tunis' },
+ *   service: { id: 12, name: 'Haircut' },
+ *   staff: { id: 3, firstName: 'Grace', lastName: 'Hopper' },
+ *   customer: { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' },
+ *   createdAt: '2027-01-02T10:00:00.000Z'
+ * }
+ */
+export interface Booking {
+  id: number
+  status: BookingStatus
+  startsAt: string
+  endsAt: string
+  confirmsAt: string
+  business: { id: number; name: string; timezone: string }
+  service: { id: number; name: string }
+  staff: { id: number; firstName: string; lastName: string }
+  customer: { id: number; firstName: string; lastName: string; phone: string | null }
+  createdAt: string
+}

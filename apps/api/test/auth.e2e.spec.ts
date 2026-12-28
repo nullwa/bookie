@@ -18,6 +18,8 @@ import { AppModule } from '@/app.module'
 import { GOOGLE_LINK_COOKIE, GOOGLE_STATE_COOKIE, GoogleStrategy } from '@/common/strategies/google.strategy'
 import { MailService } from '@/modules/mail/mail.service'
 import { LOGIN_ATTEMPTS_MAX, hashToken } from '@/modules/users/users.service'
+import { AuthTasks } from '@/modules/auth/auth.task'
+import { UsersService } from '@/modules/users/users.service'
 import { UsersTasks } from '@/modules/users/users.task'
 
 const valid = {
@@ -146,7 +148,9 @@ describe('Auth (e2e)', () => {
   })
 
   const post = (path: string, body: object) => request(app.getHttpServer()).post(path).send(body)
-  const register = (body: object) => post('/auth/register', body)
+  let phones = 0
+  // Clients must give a phone number: a new one each time, unless the test says otherwise.
+  const register = (body: object) => post('/auth/register', { phone: `+2165${String(++phones).padStart(7, '0')}`, ...body })
   const login = (body: object) => post('/auth/login', body)
   const refresh = (refreshToken: string) => post('/auth/refresh', { refreshToken })
   const logout = (refreshToken: string) => post('/auth/logout', { refreshToken })
@@ -230,13 +234,13 @@ describe('Auth (e2e)', () => {
         isActive: true,
       })
       expect(data.id).toBeInteger()
-      expect(Object.keys(data).sort()).toEqual(['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'googleId', 'id', 'isActive', 'lastName', 'plan', 'role', 'updatedAt'].sort())
+      expect(Object.keys(data).sort()).toEqual(['abilities', 'avatarUrl', 'createdAt', 'email', 'emailVerifiedAt', 'firstName', 'googleId', 'id', 'isActive', 'lastName', 'phone', 'plan', 'role', 'updatedAt'].sort())
       expect(JSON.stringify(res.body)).not.toContain('argon2')
       expect(await storedTokens()).toEqual([])
     })
 
-    it('emails a verification link, and refuses to sign in until it is opened', async () => {
-      await register(valid).expect(201)
+    it('emails a verification link, and refuses to sign an owner in until it is opened', async () => {
+      await register({ ...valid, role: 'owner' }).expect(201)
       expect(await mailTo(valid.email)).toMatchObject({ to: valid.email, subject: 'Verify your email address' })
       expect((await mailTo(valid.email)).html).toContain((await verificationLinkTo(valid.email)).replaceAll('&', '&#38;'))
       await settle()
@@ -272,8 +276,8 @@ describe('Auth (e2e)', () => {
     })
 
     it('refuses an email already used, whatever its case', async () => {
-      await registered()
-      const res = await register({ ...valid, email: 'ADA@example.com' }).expect(409)
+      const { phone } = (await registered()).user
+      const res = await register({ ...valid, email: 'ADA@example.com', phone }).expect(409)
       expect(res.body).toEqual(errorOf('EMAIL_ALREADY_USED'))
     })
 
@@ -283,10 +287,17 @@ describe('Auth (e2e)', () => {
       expect(res.body.error.issues.map((i: { path: string }) => i.path)).toEqual(['role'])
     })
 
+    it('needs the phone number of a client, not of an owner', async () => {
+      const res = await register({ ...valid, phone: undefined }).expect(400)
+      expect(res.body.error.issues).toEqual([{ path: 'phone', message: 'A phone number is required' }])
+      await register({ ...valid, phone: '20 123 456' }).expect(400)
+      await register({ ...valid, phone: undefined, role: 'owner' }).expect(201)
+    })
+
     it('refuses invalid fields and reports each of them', async () => {
-      const res = await register({ email: 'nope', password: 'short', firstName: ' ', lastName: 'Lovelace' }).expect(400)
+      const res = await register({ phone: undefined, email: 'nope', password: 'short', firstName: ' ', lastName: 'Lovelace' }).expect(400)
       const paths = res.body.error.issues.map((i: { path: string }) => i.path).sort()
-      expect(paths).toEqual(['email', 'firstName', 'password'])
+      expect(paths).toEqual(['email', 'firstName', 'password', 'phone'])
     })
 
     it('answers the 6th account within a minute with TOO_MANY_REQUESTS', async () => {
@@ -356,16 +367,30 @@ describe('Auth (e2e)', () => {
       expect(res.body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
     })
 
-    it('answers an unverified account with EMAIL_NOT_VERIFIED, once its password is right', async () => {
+    it('signs in a client who never verified their address, without another email', async () => {
       await register(valid).expect(201)
+      await mailTo(valid.email)
+      mailbox.sent = []
+      await cooldownOver()
+
+      const { data } = (await login(credentials).expect(200)).body as ApiSuccess<AuthResponse>
+      expect(data.user.emailVerifiedAt).toBeNull()
+      await me(data.accessToken).expect(200)
+      await refresh(data.refreshToken).expect(200)
+      await settle()
+      expect(mailbox.sent).toEqual([])
+    })
+
+    it('answers an unverified owner with EMAIL_NOT_VERIFIED, once their password is right', async () => {
+      await register({ ...valid, role: 'owner' }).expect(201)
 
       await login({ email: valid.email, password: 'not the password' }).expect(401)
       const res = await login(credentials).expect(403)
       expect(res.body).toEqual(errorOf('EMAIL_NOT_VERIFIED'))
     })
 
-    it('emails a new verification link to an unverified account, only once its password is right', async () => {
-      await register(valid).expect(201)
+    it('emails a new verification link to an unverified owner, only once their password is right', async () => {
+      await register({ ...valid, role: 'owner' }).expect(201)
       await mailTo(valid.email)
       mailbox.sent = []
       await cooldownOver()
@@ -545,8 +570,8 @@ describe('Auth (e2e)', () => {
       expect(res.body).toEqual(errorOf('ACCOUNT_DEACTIVATED'))
     })
 
-    it('answers an account whose address is no longer verified with EMAIL_NOT_VERIFIED', async () => {
-      const { user, refreshToken } = await registered()
+    it('answers an owner whose address is no longer verified with EMAIL_NOT_VERIFIED', async () => {
+      const { user, refreshToken } = await registered({ ...valid, role: 'owner' })
       await db.query('update users set email_verified_at = null where id = $1', [user.id])
 
       const res = await refresh(refreshToken).expect(403)
@@ -925,6 +950,22 @@ describe('Auth (e2e)', () => {
       await login({ email: valid.email, password: valid.password }).expect(200)
     })
 
+    it("gives an unverified account, Google link included, back to the address's owner", async () => {
+      const users = app.get(UsersService)
+      const squat = async () => {
+        await db.query('truncate table users cascade')
+        const { id } = await users.create({ email: valid.email, password: valid.password, firstName: 'Not', lastName: 'Ada', role: 'client' })
+        await users.linkGoogle(id, { ...adaOnGoogle, sub: 'google-squatter' })
+        return id
+      }
+      const id = await squat()
+      expect(await users.signInWithGoogle(adaOnGoogle, 'client')).toMatchObject({ id, googleId: 'google-ada' })
+      expect(await users.hasPassword(id)).toBe(false)
+
+      const again = await squat()
+      expect(await users.resetPassword(again, (await users.passwordStampOf(again))!, 'a brand new passphrase')).toMatchObject({ googleId: null, emailVerifiedAt: expect.any(String) })
+    })
+
     it('takes over an account whose email was never verified: its password goes', async () => {
       const { data: user } = (await register(valid).expect(201)).body as ApiSuccess<User>
       expect((await googleSignedIn()).user).toMatchObject({ id: user.id, googleId: 'google-ada', emailVerifiedAt: expect.any(String) })
@@ -1234,13 +1275,33 @@ describe('Auth (e2e)', () => {
   describe('Accounts never verified', () => {
     it('are deleted by the daily task once older than AUTH_UNVERIFIED_TTL, and only they', async () => {
       await register(valid).expect(201)
+      await register({ ...valid, email: 'used@example.com' }).expect(201)
+      await login({ email: 'used@example.com', password: valid.password }).expect(200)
       await register({ ...valid, email: 'fresh@example.com' }).expect(201)
       await registered({ ...valid, email: 'grace@example.com' })
-      await db.query("update users set created_at = now() - interval '8 days' where email in ('ada@example.com', 'grace@example.com')")
+      await db.query("update users set created_at = now() - interval '8 days' where email in ('ada@example.com', 'grace@example.com', 'used@example.com')")
 
       await app.get(UsersTasks).deleteUnverifiedUsers()
       const rows: { email: string }[] = await db.query('select email from users order by email')
-      expect(rows.map((row) => row.email)).toEqual(['fresh@example.com', 'grace@example.com'])
+      expect(rows.map((row) => row.email)).toEqual(['fresh@example.com', 'grace@example.com', 'used@example.com'])
+    })
+
+    it('are reminded once, two days before, when they are clients', async () => {
+      await register(valid).expect(201)
+      await register({ ...valid, email: 'fresh@example.com' }).expect(201)
+      await register({ ...valid, email: 'owner@example.com', role: 'owner' }).expect(201)
+      await registered({ ...valid, email: 'grace@example.com' })
+      await settle()
+      await db.query("update users set created_at = now() - interval '6 days', verification_email_sent_at = now() - interval '6 days' where email <> 'fresh@example.com'")
+      mailbox.sent = []
+
+      for (let day = 0; day < 2; day++) {
+        await app.get(AuthTasks).remindUnverifiedClients()
+        await cooldownOver()
+      }
+      expect(mailbox.sent.map(({ to, subject }) => [to, subject])).toEqual([[valid.email, 'Reminder: verify your email address']])
+      await open(await verificationLinkTo(valid.email)).expect(200)
+      expect((await login({ email: valid.email, password: valid.password }).expect(200)).body.data.user.emailVerifiedAt).toBeString()
     })
   })
 

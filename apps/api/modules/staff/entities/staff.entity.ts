@@ -61,7 +61,7 @@ export class StaffEntity extends BaseEntity {
       id: this.id,
       userId: this.userId,
       businessId: this.businessId,
-      email: this.user.email,
+      email: this.user.email!,
       firstName: this.user.firstName,
       lastName: this.user.lastName,
       avatarUrl: this.user.avatarUrl,

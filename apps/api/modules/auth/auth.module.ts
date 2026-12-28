@@ -8,6 +8,7 @@ import { GoogleStrategy } from '@/common/strategies/google.strategy'
 import type { Env } from '@/config/env.config'
 import { AuthController } from '@/modules/auth/auth.controller'
 import { AuthService } from '@/modules/auth/auth.service'
+import { AuthTasks } from '@/modules/auth/auth.task'
 import { MailModule } from '@/modules/mail/mail.module'
 import { UsersModule } from '@/modules/users/users.module'
 
@@ -20,6 +21,7 @@ import { UsersModule } from '@/modules/users/users.module'
  * and only HS256 signatures are accepted.
  * {@link AuthJwtStrategy} reads the access token on every request that isn't public, and
  * {@link GoogleStrategy} runs Google sign-in (OAuth 2.0 with `GOOGLE_CLIENT` and `GOOGLE_SECRET`).
+ * {@link AuthTasks} reminds clients to verify their address.
  */
 @Module({
   imports: [
@@ -36,6 +38,6 @@ import { UsersModule } from '@/modules/users/users.module'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthJwtStrategy, GoogleStrategy],
+  providers: [AuthService, AuthTasks, AuthJwtStrategy, GoogleStrategy],
 })
 export class AuthModule {}

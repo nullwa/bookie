@@ -184,8 +184,8 @@ export class StaffController {
    */
   @ApiDoc({
     summary: 'Delete a staff account',
-    description: 'Deletes the account of someone who works for the business, for good: they are signed out everywhere, and their username is free again. To keep it, deactivate it instead. Owners only.',
-    errors: ['FORBIDDEN', 'NOT_FOUND'],
+    description: 'Deletes the account of someone who works for the business, for good: they are signed out everywhere, and their username is free again. Their past bookings go too, and it is refused while they have bookings to come (CONFLICT). To keep it, deactivate it instead. Owners only.',
+    errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The person's id in the staff list (id, not userId)." })
   @Abilities('staff:view')

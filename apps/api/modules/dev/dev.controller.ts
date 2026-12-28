@@ -35,7 +35,7 @@ export class DevController {
    */
   @ApiDoc({
     summary: 'Update and refill the database',
-    description: `Updates the tables to match the code (with \`DATABASE_SYNC=true\`), then replaces the fake data with fresh data: accounts of every role, and businesses with managers, staff, services, opening hours and blocked times. Accounts you created yourself are kept, unless a fake business created them. The fake ones all have the password \`${SEED_PASSWORD}\`; sign in as \`client@${SEED_EMAIL_DOMAIN}\`, \`owner@${SEED_EMAIL_DOMAIN}\`..., or as \`${SEED_ENTERPRISE_EMAIL}\`, an owner with several businesses. Same as \`bun run db:seed\`. Development and staging only.`,
+    description: `Updates the tables to match the code (with \`DATABASE_SYNC=true\`), then replaces the fake data with fresh data: accounts of every role, and businesses with managers, staff, services, opening hours, blocked times and bookings. Accounts you created yourself are kept, unless a fake business created them. The fake ones all have the password \`${SEED_PASSWORD}\`; sign in as \`client@${SEED_EMAIL_DOMAIN}\`, \`owner@${SEED_EMAIL_DOMAIN}\`..., or as \`${SEED_ENTERPRISE_EMAIL}\`, an owner with several businesses. Same as \`bun run db:seed\`. Development and staging only.`,
     response: seedResponseSchema,
   })
   @HttpCode(HttpStatus.OK)

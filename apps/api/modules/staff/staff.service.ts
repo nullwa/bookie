@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { IsNull, MoreThan, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
 import { ROLE_ABILITIES, staffEmail } from '@bookie/kit'
 import type { AuthUser, Business, BusinessRole, CreateStaffDto, Staff, StaffRole, Workplace } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
@@ -134,7 +135,7 @@ export class StaffService {
       user.password = password
       await manager.save(user)
       await manager.delete(UserSessionEntity, { userId: user.id })
-      await manager.delete(LoginAttemptEntity, { email: user.email })
+      await manager.delete(LoginAttemptEntity, { email: user.email! })
     })
   }
 
@@ -158,16 +159,18 @@ export class StaffService {
 
   /**
    * Deletes the account of someone who works for a business, for good: they are signed out everywhere,
-   * and their username is free again.
+   * and their username is free again. Not while they have bookings to come; past ones go with them.
    *
    * @param me The signed-in owner.
    * @param staffId The person's place in the business.
    * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
+   * @throws ApiException `CONFLICT` (409) while they have bookings to come.
    */
   async remove(me: AuthUser, staffId: number): Promise<void> {
     await this._staffRepository.manager.transaction(async (manager) => {
       const { user } = await this._lockStaff(manager, me, staffId)
+      if (await manager.existsBy(BookingEntity, { staffId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This staff member has bookings to come: move or cancel them first.')
       await manager.delete(UserEntity, { id: user.id })
     })
   }

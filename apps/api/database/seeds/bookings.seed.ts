@@ -1,0 +1,52 @@
+import type { EntityManager } from 'typeorm'
+
+import { BOOKING_CONFIRMATION_DELAY, weekdayOf, zonedInstant } from '@bookie/kit'
+
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import type { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import type { ServiceEntity } from '@/modules/services/entities/service.entity'
+import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
+import { UserEntity } from '@/modules/users/entities/user.entity'
+
+/**
+ * Books every member of each seeded business once a day, on weekdays of last week and of the week after next.
+ * The first client (`client@bookie.test`) has the first booking of each business. The last customer of
+ * each business is a placeholder: sign up with `+21620000001`, `+21620000002`... to get its bookings.
+ * Some bookings are cancelled, and some still pending.
+ *
+ * @param manager The transaction to write through.
+ * @param businesses The seeded businesses.
+ * @param staff Everyone who works for them.
+ * @param services Their services, with who performs each.
+ * @param clients The seeded clients.
+ */
+export async function seedBookings(manager: EntityManager, businesses: BusinessEntity[], staff: StaffEntity[], services: ServiceEntity[], clients: UserEntity[]): Promise<void> {
+  const dateIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  const dates = [-7, -6, -5, -4, 10, 11, 12, 13].map(dateIn).filter((date) => weekdayOf(date) <= 5)
+
+  for (const [index, { id: businessId, timezone }] of businesses.entries()) {
+    const placeholder = await manager.save(manager.create(UserEntity, { firstName: 'Walk-in', lastName: `Customer ${index + 1}`, phone: `+2162000000${index + 1}` }))
+    const customers = [clients[0]!, ...clients.slice(1 + index * 3, 4 + index * 3), placeholder]
+    const team = staff.filter((member) => member.businessId === businessId)
+
+    const bookings = dates.flatMap((date) => team.map((member) => ({ date, member }))).map(({ date, member }, position) => {
+      const service = services.find((candidate) => candidate.businessId === businessId && candidate.isActive && candidate.staff.some(({ id }) => id === member.id))!
+      // Mornings in one business, afternoons in the next: an owner may have both.
+      const startsAt = zonedInstant(date, (index % 2 ? 14 : 10) * 60, timezone)
+      const isPending = position % 4 === 1 && startsAt.getTime() > Date.now()
+      return manager.create(BookingEntity, {
+        businessId,
+        serviceId: service.id,
+        staffId: member.id,
+        customerId: customers[position % customers.length]!.id,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + service.duration * 60_000),
+        confirmsAt: new Date(isPending ? Date.now() + BOOKING_CONFIRMATION_DELAY * 1000 : Math.min(Date.now(), startsAt.getTime())),
+        cancelledAt: position % 7 === 6 ? new Date(Math.min(Date.now(), startsAt.getTime())) : null,
+        // Fake addresses aren't emailed; whoever signs up with a placeholder's number is.
+        confirmationEmailSentAt: position % customers.length === customers.length - 1 ? null : new Date(),
+      })
+    })
+    await manager.save(bookings)
+  }
+}

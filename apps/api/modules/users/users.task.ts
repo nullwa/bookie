@@ -46,6 +46,7 @@ export class UsersTasks {
 
   /**
    * Deletes the accounts left unverified longer than `AUTH_UNVERIFIED_TTL`, every day at 3 AM.
+   * Not those in use, with a booking or a session: clients needn't verify theirs.
    */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async deleteUnverifiedUsers(): Promise<void> {

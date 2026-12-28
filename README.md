@@ -65,7 +65,7 @@ bookie/
 
    A user deletes their own account with `POST /auth/delete-account` and their password; an account that only signs in with Google chooses a password first. Admins can't delete theirs. Deleting an owner's account deletes their businesses.
 
-   Anyone signed in reads their profile at `GET /auth/me` and changes their name or picture with `PATCH /users/me`.
+   Anyone signed in reads their profile at `GET /auth/me` and changes their name, phone number or picture with `PATCH /users/me`.
 
    An owner creates a business with `POST /businesses`, lists theirs at `GET /businesses/mine`, and reads one with its staff, or changes it, at `/businesses/mine/:id`. Their plan (`users.plan`) limits how many they can have: one on `standard`, which every account starts with, and any number on `enterprise` (`PLAN_MAX_BUSINESSES` in `@bookie/kit`). One too many answers `BUSINESS_LIMIT_REACHED`. An admin changes an owner's plan with `PATCH /users/:id/plan`; moving to a lower plan keeps the businesses they have.
 
@@ -75,7 +75,13 @@ bookie/
 
    A business sets its week with `PUT /availability/hours`: ranges per weekday, in its time zone, two on a day with a break. Until then it's closed. `POST /availability/blocked` blocks a time in its calendar, for everyone or for one person (`staffId`), and `DELETE /availability/blocked/:id` frees it. Two dates instead of times block whole days (`endsAt` included), and one person's time can only be blocked within the opening hours. Nothing can be blocked in the past. The owner and managers (`staff:mod`) set the week and block anyone's time; staff see both, and block only their own time. `GET /availability?serviceId=&date=` gives the times a service can start that day, every 15 minutes (`SLOT_STEP`), and who is free then; anyone signed in can ask, clients included.
 
-   Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
+   `POST /bookings` books one of those times (`SLOT_TAKEN` for any other), for the signed-in user, with `staffId` or whoever is free. A customer needs a phone number on their account (`PHONE_REQUIRED`): clients must give one to register, and those who sign up with Google add it with `PATCH /users/me`. The booking takes that person's time at once: they aren't offered then anymore, and the database refuses a second booking (`bookings_no_overlap`, which needs the `btree_gist` extension: TypeORM enables it). It is `pending` for an hour (`BOOKING_CONFIRMATION_DELAY`), then `confirmed` by itself; meanwhile the business can confirm it (`POST /bookings/:id/confirm`). The customer and the business move it with `PATCH /bookings/:id` and cancel it with `POST /bookings/:id/cancel`, until it starts. `GET /bookings` lists the user's own bookings in every business, or those of a business with `?businessId=`.
+
+   The owner, managers and staff book for a customer by adding `customer` (a name and a phone number); that booking is confirmed at once. The number finds the customer, whatever the business, or creates a placeholder: a `users` row without an email, which nobody can sign in to. Whoever signs up as a client with the number, or adds it to their profile, gets its bookings at once. **Nobody checks that the number is theirs**: it's up to the business to ask for the right one, and only placeholders can be taken over this way, never someone's account.
+
+   Customers with an account are emailed when their booking is received, once it's confirmed (`BookingsTasks` checks every minute), and when the business moves or cancels it. The business is never emailed.
+
+   Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address, unless they have a booking or a session. Two days before, at 9 AM, clients are emailed a reminder with a new link, once (`AuthTasks`). Clients can sign in and book without verifying their email; everyone else must verify it first.
 
 3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To update the tables and fill them with fake data, send **POST /dev/seed** from there, or run `bun run db:seed`: accounts of every role, and businesses with their staff and services. Send it again for fresh data; accounts you created yourself are kept.
 

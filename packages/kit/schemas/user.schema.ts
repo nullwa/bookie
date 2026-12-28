@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { PLANS } from '../constants/plan.constant.ts'
 import { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
 import type { User } from '../types/user.type.ts'
+import { phoneSchema } from './api.schema.ts'
 
 /**
  * A new account of any role, as `db:admin` and the seeds create it.
@@ -16,12 +17,13 @@ export const createUserSchema = z.strictObject({
   password: z.string().min(8).max(128),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
+  phone: phoneSchema.optional(),
   role: z.enum(USER_ROLES).default('client'),
 })
 
 /**
  * Body of `PATCH /users/me`: changes to the user's own profile. Only the fields sent are changed.
- * `avatarUrl` is an `http(s)` address, or `null` for no picture.
+ * `avatarUrl` is an `http(s)` address, or `null` for no picture. `phone` is `null` for no number.
  *
  * Email and password have their own flows (verification, reset); role and abilities are an
  * administrator's business. Unknown fields are rejected.
@@ -32,6 +34,7 @@ export const updateUserSchema = z
   .strictObject({
     firstName: createUserSchema.shape.firstName,
     lastName: createUserSchema.shape.lastName,
+    phone: phoneSchema.nullable(),
     avatarUrl: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).max(2048).nullable(),
   })
   .partial()
@@ -55,6 +58,7 @@ export const userSchema = z.object({
   email: z.email(),
   firstName: z.string(),
   lastName: z.string(),
+  phone: z.string().nullable(),
   role: z.enum(USER_ROLES),
   abilities: z.array(z.enum(ABILITIES)),
   plan: z.enum(PLANS),

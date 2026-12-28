@@ -14,6 +14,16 @@ export const idParamsSchema = z.strictObject({
 })
 
 /**
+ * A phone number in a request, in the international format.
+ *
+ * @example '+21671123456'
+ */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+[1-9]\d{7,14}$/, 'Use the international format, e.g. +21671123456')
+
+/**
  * A calendar date in a request, as `YYYY-MM-DD`, from 2000 to 2100.
  *
  * @example '2027-01-04'

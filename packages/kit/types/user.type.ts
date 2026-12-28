@@ -27,6 +27,7 @@ export type Ability = (typeof ABILITIES)[number]
  *   email: 'ada@example.com',
  *   firstName: 'Ada',
  *   lastName: 'Lovelace',
+ *   phone: '+21620123456',
  *   role: 'client',
  *   abilities: [],
  *   plan: 'standard',
@@ -43,6 +44,7 @@ export interface User {
   email: string
   firstName: string
   lastName: string
+  phone: string | null
   role: UserRole
   abilities: Ability[]
   plan: Plan

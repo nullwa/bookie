@@ -4,6 +4,7 @@ import type { SeedResponse } from '@bookie/kit'
 
 import { seedBusinesses } from '@/database/seeds/businesses.seed'
 import { seedAvailabilities } from '@/database/seeds/availability.seed'
+import { seedBookings } from '@/database/seeds/bookings.seed'
 import { seedServices } from '@/database/seeds/services.seed'
 import { seedStaff } from '@/database/seeds/staff.seed'
 import { SEED_ACCOUNTS, SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
@@ -35,11 +36,12 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
     await manager.query("SELECT pg_advisory_xact_lock(hashtext('database_seed'))")
     await clearSeeded(manager)
 
-    const { owner } = await seedUsers(manager)
+    const { owner, client } = await seedUsers(manager)
     const businesses = await seedBusinesses(manager, owner)
     const staff = await seedStaff(manager, businesses)
     const services = await seedServices(manager, businesses, staff)
     await seedAvailabilities(manager, businesses, staff)
+    await seedBookings(manager, businesses, staff, services, client)
     const users = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)
     return { users, businesses: businesses.length, services: services.length, password: SEED_PASSWORD, accounts: SEED_ACCOUNTS }
   })
@@ -50,17 +52,19 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
 //#region Helpers
 
 /**
- * Deletes the seeded accounts, and with them their businesses, staff, services and calendars.
+ * Deletes the seeded accounts, and with them their businesses, staff, services, calendars and bookings.
+ * Placeholders left without any booking go too.
  * In plain SQL, on the few columns it needs: the tables may be older than the entities, or missing.
  *
  * @param manager The transaction, or the default manager.
  */
 async function clearSeeded(manager: EntityManager): Promise<void> {
   const seeded = `%@${SEED_EMAIL_DOMAIN}`
-  const [tables] = await manager.query<{ users: boolean; staff: boolean }[]>("SELECT to_regclass('users') IS NOT NULL AS users, to_regclass('staff') IS NOT NULL AND to_regclass('businesses') IS NOT NULL AS staff")
+  const [tables] = await manager.query<{ users: boolean; staff: boolean; bookings: boolean }[]>("SELECT to_regclass('users') IS NOT NULL AS users, to_regclass('staff') IS NOT NULL AND to_regclass('businesses') IS NOT NULL AS staff, to_regclass('bookings') IS NOT NULL AS bookings")
   // First everyone who works in the seeded businesses, even hired since: their accounts don't go with the owner's.
   if (tables!.users && tables!.staff) await manager.query('DELETE FROM users WHERE id IN (SELECT s.user_id FROM staff s JOIN businesses b ON b.id = s.business_id JOIN users o ON o.id = b.owner_id WHERE o.email LIKE $1)', [seeded])
   if (tables!.users) await manager.query('DELETE FROM users WHERE email LIKE $1', [seeded])
+  if (tables!.users && tables!.bookings) await manager.query('DELETE FROM users WHERE email IS NULL AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = users.id)')
 }
 
 //#endregion

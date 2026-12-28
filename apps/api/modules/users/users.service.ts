@@ -3,9 +3,12 @@ import { createHash } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
-import type { ClientInfo, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, UpdateUserDto, User } from '@bookie/kit'
+import type { ClientInfo, CreateBookingDto, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, UpdateUserDto, User } from '@bookie/kit'
 
+import { ApiException } from '@/common/exceptions/api.exception'
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
@@ -15,7 +18,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  * Reads and writes accounts (`users`), their sessions (`user_sessions`) and refresh tokens (`user_tokens`),
  * and counts the sign-ins tried per address (`login_attempts`).
  * Every method returns plain {@link User} objects, never entities, so a password hash can't leak into
- * a response. Refresh tokens go in and out in clear: only their {@link hashToken | hash} is stored.
+ * a response. Placeholders ({@link UserEntity}) are never returned: they aren't accounts anyone uses. Refresh tokens go in and out in clear: only their {@link hashToken | hash} is stored.
  */
 @Injectable()
 export class UsersService {
@@ -31,16 +34,27 @@ export class UsersService {
   /**
    * Creates an account.
    * The entity hashes the password and gives the role's abilities before the insert
-   * (see {@link UserEntity#hashPassword} and {@link UserEntity#assignAbilitiesByRole}).
+   * (see {@link UserEntity#hashPassword} and {@link UserEntity#assignAbilitiesByRole}). A client with a
+   * phone number takes over the bookings businesses made for it.
    *
    * @param dto The new account, already validated by `createUserSchema`.
    * @returns The saved user, with its id, defaults and timestamps.
    * @throws QueryFailedError on the `users_email_unique` constraint when the email is taken; the
    * exception filter answers it as `EMAIL_ALREADY_USED` (`PG_CONSTRAINT_ERRORS` in `@bookie/kit`).
+   * @throws ApiException `PHONE_ALREADY_USED` (409) if another account holds the phone number.
    */
-  async create(dto: CreateUserDto): Promise<User> {
-    const user: UserEntity = await this._userRepository.save(this._userRepository.create(dto))
-    return user.to()
+  create({ phone, ...account }: CreateUserDto): Promise<User> {
+    return this._userRepository.manager.transaction(async (manager) => {
+      const user = await manager.save(manager.create(UserEntity, account))
+      if (phone) {
+        if (await this._isPhoneTaken(manager, phone)) throw new ApiException('PHONE_ALREADY_USED')
+        // The number comes after the placeholder has gone: they can't both hold it.
+        if (user.role === 'client') await this._takeOverPlaceholder(manager, user.id, phone)
+        await manager.update(UserEntity, { id: user.id }, { phone })
+        user.phone = phone
+      }
+      return user.to()
+    })
   }
 
   /**
@@ -50,7 +64,7 @@ export class UsersService {
    * @returns The user, or `null` if there is none.
    */
   async findById(id: number): Promise<User | null> {
-    const user = await this._userRepository.findOneBy({ id })
+    const user = await this._userRepository.findOneBy({ id, email: Not(IsNull()) })
     return user?.to() ?? null
   }
 
@@ -67,15 +81,23 @@ export class UsersService {
 
   /**
    * Changes a user's profile: only the fields given.
+   * With a new phone number, they take over the bookings businesses made for it.
    *
    * @param id The user's id.
    * @param dto The changes, already validated by `updateUserSchema`.
    * @returns The user as it is now, or `null` if there is none.
+   * @throws ApiException `PHONE_ALREADY_USED` (409) if another account holds the phone number.
    */
-  async update(id: number, dto: UpdateUserDto): Promise<User | null> {
-    const user = await this._userRepository.findOneBy({ id })
-    if (!user) return null
-    return (await this._userRepository.save(this._userRepository.merge(user, dto))).to()
+  update(id: number, dto: UpdateUserDto): Promise<User | null> {
+    return this._userRepository.manager.transaction(async (manager) => {
+      const user = await manager.findOneBy(UserEntity, { id, email: Not(IsNull()) })
+      if (!user) return null
+      if (dto.phone && dto.phone !== user.phone) {
+        if (await this._isPhoneTaken(manager, dto.phone)) throw new ApiException('PHONE_ALREADY_USED')
+        await this._takeOverPlaceholder(manager, id, dto.phone)
+      }
+      return (await manager.save(Object.assign(user, dto))).to()
+    })
   }
 
   /**
@@ -88,7 +110,7 @@ export class UsersService {
    * @returns The user as it is now, or `null` if there is none.
    */
   async setActive(id: number, isActive: boolean): Promise<User | null> {
-    await this._userRepository.update({ id }, { isActive })
+    await this._userRepository.update({ id, email: Not(IsNull()) }, { isActive })
     if (!isActive) await this.revokeAllSessions(id)
     return this.findById(id)
   }
@@ -128,16 +150,45 @@ export class UsersService {
   }
 
   /**
-   * Deletes the accounts whose email address was never verified, past a given age.
+   * Deletes the accounts whose email address was never verified and that nobody uses, past a given age.
    * Whoever registered them never proved they own the address, which becomes free again. Their
-   * sessions and tokens go with them.
+   * sessions and tokens go with them. Those with a booking or
+   * a session are kept, since clients needn't verify theirs, and so are placeholders, which have none.
    *
    * @param olderThan How old an unverified account must be to go, in seconds.
    * @returns How many accounts were deleted.
    */
   async deleteUnverified(olderThan: number): Promise<number> {
-    const { affected } = await this._userRepository.createQueryBuilder().delete().where('email_verified_at IS NULL').andWhere('created_at < now() - make_interval(secs => :olderThan)', { olderThan }).execute()
+    const { affected } = await this._userRepository.createQueryBuilder().delete().where('email IS NOT NULL AND email_verified_at IS NULL').andWhere('created_at < now() - make_interval(secs => :olderThan)', { olderThan })
+      .andWhere('NOT EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = users.id)')
+      .andWhere('NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = users.id AND s.expires_at > now())')
+      .execute()
     return affected ?? 0
+  }
+
+  //#endregion
+
+  //#region Customers
+
+  /**
+   * Finds the customer with a phone number, or makes a placeholder for them.
+   * The same number is the same customer in every business. An account other than
+   * a client's doesn't count until it's verified: it takes over the placeholder then.
+   *
+   * @param manager The transaction of the booking.
+   * @param customer The number, and the name of a new customer; an existing one keeps theirs.
+   * @returns The id of their account or placeholder.
+   */
+  async findOrCreateCustomer(manager: EntityManager, { firstName, lastName, phone }: NonNullable<CreateBookingDto['customer']>): Promise<number> {
+    // Nothing is inserted if someone has the number, even if two bookings for a new one race.
+    await manager.createQueryBuilder().insert().into(UserEntity).values({ firstName, lastName, phone }).orIgnore().execute()
+    const customer = await manager.findOneOrFail(UserEntity, {
+      where: [
+        { phone, role: 'client' },
+        { phone, emailVerifiedAt: Not(IsNull()) },
+      ],
+    })
+    return customer.id
   }
 
   //#endregion
@@ -147,16 +198,41 @@ export class UsersService {
   /**
    * Marks a user's email address as verified, now.
    * Only while the account still has that address, so a link sent to an old address confirms nothing.
-   * Verifying twice is fine: the first date is kept.
+   * Verifying twice is fine: the first date is kept. An owner takes over the bookings businesses made for
+   * their phone number; a client already did.
    *
    * @param id The user's id.
    * @param email The address the link was sent to.
    * @returns `true` if the account has this address (now verified); `false` if there is no such
    * account, or its address has changed.
    */
-  async verifyEmail(id: number, email: string): Promise<boolean> {
-    const { affected } = await this._userRepository.update({ id, email, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() })
-    return Boolean(affected) || this._userRepository.existsBy({ id, email })
+  verifyEmail(id: number, email: string): Promise<boolean> {
+    return this._userRepository.manager.transaction(async (manager) => {
+      const user = await manager.findOne(UserEntity, { where: { id, email }, lock: { mode: 'pessimistic_write' } })
+      if (user && !user.emailVerifiedAt) {
+        await this._markVerified(manager, user)
+        await manager.save(user)
+      }
+      return Boolean(user)
+    })
+  }
+
+  /**
+   * The clients to remind to verify their address: active, unverified past a given age, and not emailed a
+   * link since they reached it. The reminder is such an email, so each is reminded once.
+   *
+   * @param age How old the account must be, in seconds.
+   * @returns The clients.
+   */
+  async findToRemind(age: number): Promise<User[]> {
+    const users = await this._userRepository
+      .createQueryBuilder('u')
+      .where("u.role = 'client' AND u.is_active AND u.email IS NOT NULL AND u.email_verified_at IS NULL")
+      .andWhere('u.created_at < now() - make_interval(secs => :age)', { age })
+      .andWhere('(u.verification_email_sent_at IS NULL OR u.verification_email_sent_at < u.created_at + make_interval(secs => :age))')
+      .orderBy('u.id')
+      .getMany()
+    return users.map((user) => user.to())
   }
 
   /**
@@ -255,6 +331,8 @@ export class UsersService {
    * Sets a new password with a reset token's stamp, which must match the current password's.
    * Also marks the address verified: the reset link proved the user reads it. The entity hashes the
    * new password ({@link UserEntity#hashPassword}), which changes the stamp, so the token works once.
+   * On an address not verified until now, it unlinks Google: whoever linked it never proved they own the
+   * address, and could still sign in.
    *
    * @param id The user's id.
    * @param stamp The stamp the reset token carries.
@@ -266,9 +344,14 @@ export class UsersService {
     const user = await this._withPassword(id)
     if (!user || passwordStamp(user.password) !== stamp) return null
 
-    user.password = password
-    user.emailVerifiedAt ??= new Date()
-    return (await this._userRepository.save(user)).to()
+    return this._userRepository.manager.transaction(async (manager) => {
+      user.password = password
+      if (!user.emailVerifiedAt) {
+        user.googleId = null
+        await this._markVerified(manager, user)
+      }
+      return (await manager.save(user)).to()
+    })
   }
 
   //#endregion
@@ -279,8 +362,8 @@ export class UsersService {
    * Finds or makes the account a Google profile signs in to.
    * - An account already linked to this Google account (`google_id`) is used, whatever its email now.
    * - An account with the same email is linked to it. If its address was never verified, whoever
-   *   registered it never proved they own it: its password is removed and its sessions revoked, so
-   *   only the Google account's owner keeps access. The address is marked verified.
+   *   registered it never proved they own it: its password and any other
+   *   Google account are removed and its sessions revoked, so only the Google account's owner keeps access. The address is marked verified.
    * - Otherwise an account is created with the role asked for, verified, without a password.
    *
    * Only call it with a profile whose email Google verified (`emailVerified`).
@@ -298,7 +381,7 @@ export class UsersService {
       const { sub: googleId, email, firstName, lastName, avatarUrl } = profile
       return (await this._userRepository.save(this._userRepository.create({ email, firstName, lastName, avatarUrl, googleId, role, emailVerifiedAt: new Date() }))).to()
     }
-    if (user.googleId) return null
+    if (user.googleId && user.emailVerifiedAt) return null
 
     const unproven = !user.emailVerifiedAt
     await this._userRepository.update(
@@ -548,6 +631,52 @@ export class UsersService {
   //#endregion
 
   //#region Helpers (collapsed)
+
+  /**
+   * Whether an account holds a phone number: a client's, or any verified one.
+   *
+   * @param manager The transaction, or the default manager.
+   * @param phone The number.
+   * @returns `true` if one does; `false` if none does, or only a placeholder or other accounts not verified yet.
+   */
+  private _isPhoneTaken(manager: EntityManager, phone: string): Promise<boolean> {
+    return manager.existsBy(UserEntity, [
+      { phone, role: 'client', email: Not(IsNull()) },
+      { phone, emailVerifiedAt: Not(IsNull()) },
+    ])
+  }
+
+  /**
+   * Marks an account's address as verified, in memory: save the user to keep it.
+   * From then on it holds its phone number, and has the bookings businesses made for it; a client's
+   * already did. If another account held the number first, this one loses it.
+   *
+   * @param manager The transaction.
+   * @param user The account, not verified yet.
+   */
+  private async _markVerified(manager: EntityManager, user: UserEntity): Promise<void> {
+    user.emailVerifiedAt = new Date()
+    if (!user.phone || user.role === 'client') return
+    if (await this._isPhoneTaken(manager, user.phone)) user.phone = null
+    else await this._takeOverPlaceholder(manager, user.id, user.phone)
+  }
+
+  /**
+   * Gives an account the bookings of the placeholder with a phone number, and deletes the placeholder.
+   * Nothing happens if there is none. Nobody checks that the number is the user's: only placeholders can
+   * be taken over, never an account someone uses.
+   *
+   * @param manager The transaction.
+   * @param userId The account's id.
+   * @param phone The number.
+   */
+  private async _takeOverPlaceholder(manager: EntityManager, userId: number, phone: string): Promise<void> {
+    // Locked first: a booking being made for it is waited for, and moved too.
+    const placeholder = await manager.findOne(UserEntity, { where: { phone, email: IsNull() }, lock: { mode: 'pessimistic_write' } })
+    if (!placeholder) return
+    await manager.update(BookingEntity, { customerId: placeholder.id }, { customerId: userId })
+    await manager.delete(UserEntity, { id: placeholder.id })
+  }
 
   /**
    * A user with their password hash, which isn't loaded by default (`select: false`).

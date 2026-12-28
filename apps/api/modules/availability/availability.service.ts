@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, LessThan, MoreThan, Repository } from 'typeorm'
+import { In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
 import { SLOT_STEP, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
 import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, SetOpeningHoursDto, Slot } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
@@ -14,7 +16,8 @@ import { StaffService } from '@/modules/staff/staff.service'
 
 /**
  * The calendar of businesses (`availabilities`), and when their services can be booked.
- * The weekly hours and the blocked times are stored; the free times are worked out from them.
+ * The weekly hours and the blocked times are stored; the free times are worked out from them, and from
+ * the bookings.
  */
 @Injectable()
 export class AvailabilityService {
@@ -27,8 +30,6 @@ export class AvailabilityService {
 
   /**
    * The times a service can start on a date, and who is free to perform it then.
-   * The business must be open for the whole service, with nothing blocked in its calendar for everyone or
-   * for the person, whose account must be active. Times that have passed are left out.
    *
    * @param me The signed-in user, of any role.
    * @param dto The service, the date and maybe the person, already validated by `findAvailabilitySchema`.
@@ -37,17 +38,51 @@ export class AvailabilityService {
    * part of its business, or `staffId` doesn't perform it.
    */
   async find(me: AuthUser, { serviceId, date, staffId }: FindAvailabilityDto): Promise<Availability> {
+    const service = await this.findService(me, serviceId, staffId)
+    return { serviceId, date, timezone: service.business.timezone, slots: await this.slotsOf(service, date, { staffId }) }
+  }
+
+  /**
+   * A service the user may book, for the bookings too.
+   *
+   * @param me The signed-in user, of any role.
+   * @param serviceId The service's id.
+   * @param staffId Someone who must perform it, if given.
+   * @returns The service, with its business, and the people who perform it with their accounts.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
+   * part of its business, or `staffId` doesn't perform it.
+   */
+  async findService(me: AuthUser, serviceId: number, staffId?: number): Promise<ServiceEntity> {
     const service = await this._availabilityRepository.manager.findOne(ServiceEntity, { where: { id: serviceId }, relations: { business: true, staff: { user: true } } })
     if (!service || !(service.isActive || (await this._staffService.findBusinessOrNull(me, service.businessId)))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     if (staffId !== undefined && !service.staff.some(({ id }) => id === staffId)) throw new ApiException('NOT_FOUND', 'This staff member does not perform this service.')
+    return service
+  }
 
+  /**
+   * The times a service can start on a date, for the bookings too.
+   * The business must be open for the whole service, with nothing blocked in its calendar for everyone or
+   * for the person. The person's account must be active, without a booking then, even in another business
+   * of the same owner. Times that have passed are left out.
+   *
+   * @param service The service, from {@link AvailabilityService#findService}.
+   * @param date The date, as `YYYY-MM-DD`, where the business is.
+   * @param options `staffId` for one person only, `exceptBookingId` to count a booking as free (the one
+   * being moved), and `manager` to read in a transaction.
+   * @returns The times, in order.
+   */
+  async slotsOf(service: ServiceEntity, date: string, { staffId, exceptBookingId, manager = this._availabilityRepository.manager }: { staffId?: number; exceptBookingId?: number; manager?: EntityManager }): Promise<Slot[]> {
     const { businessId, business } = service
-    const at = (minutes: number) => zonedInstant(date, minutes, business.timezone)
-    const [hours, blocked] = await Promise.all([
-      this._availabilityRepository.find({ where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } }),
-      this._availabilityRepository.findBy({ type: 'blocked', businessId, startsAt: LessThan(at(DAY)), endsAt: MoreThan(at(0)) }),
-    ])
     const performers = service.staff.filter(({ id, user }) => user.isActive && (staffId === undefined || id === staffId)).sort((a, b) => a.id - b.id)
+    const at = (minutes: number) => zonedInstant(date, minutes, business.timezone)
+    // One after the other: a transaction has a single connection.
+    const hours = await manager.find(AvailabilityEntity, { where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } })
+    const thatDay = { startsAt: LessThan(at(DAY)), endsAt: MoreThan(at(0)) }
+    const blocked = await manager.findBy(AvailabilityEntity, { type: 'blocked', businessId, ...thatDay })
+    const booked = await manager.find(BookingEntity, {
+      where: { staff: { userId: In(performers.map(({ userId }) => userId)) }, cancelledAt: IsNull(), ...thatDay, ...(exceptBookingId !== undefined && { id: Not(exceptBookingId) }) },
+      relations: { staff: true },
+    })
 
     const slots: Slot[] = []
     for (const { opensAt, closesAt } of joined(hours)) {
@@ -55,12 +90,13 @@ export class AvailabilityService {
       for (let start = at(opensAt).getTime(); start + service.duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
         if (start <= Date.now()) continue
         const end = start + service.duration * MINUTE
-        const overlapping = blocked.filter(({ startsAt, endsAt }) => startsAt!.getTime() < end && endsAt!.getTime() > start)
-        const free = performers.filter(({ id }) => !overlapping.some((block) => block.staffId === null || block.staffId === id))
+        const overlaps = ({ startsAt, endsAt }: { startsAt: Date | null; endsAt: Date | null }) => startsAt!.getTime() < end && endsAt!.getTime() > start
+        const [blocks, bookings] = [blocked.filter(overlaps), booked.filter(overlaps)]
+        const free = performers.filter(({ id, userId }) => !blocks.some((block) => block.staffId === null || block.staffId === id) && !bookings.some(({ staff }) => staff.userId === userId))
         if (free.length) slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), staffIds: free.map(({ id }) => id) })
       }
     }
-    return { serviceId, date, timezone: business.timezone, slots }
+    return slots
   }
 
   //#endregion

@@ -37,7 +37,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Find free times',
     description:
-      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
+      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
     response: availabilitySchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })

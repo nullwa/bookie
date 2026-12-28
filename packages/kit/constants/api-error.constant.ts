@@ -8,7 +8,7 @@
  * To add a business case, add one entry with both fields; `ApiErrorCode` picks it up.
  *
  * @example
- * SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
+ * PAYMENT_REFUSED: { status: 402, message: 'The payment was refused.' },
  *
  * @see ApiErrorDetail for the error body that carries the code and message.
  */
@@ -29,6 +29,9 @@ export const API_ERRORS = {
   NOT_FOUND: { status: 404, message: 'This resource does not exist.' },
   CONFLICT: { status: 409, message: 'This conflicts with existing data.' },
   EMAIL_ALREADY_USED: { status: 409, message: 'An account already exists with this email.' },
+  PHONE_ALREADY_USED: { status: 409, message: 'An account already exists with this phone number.' },
+  PHONE_REQUIRED: { status: 409, message: 'Add your phone number to your profile to book: the business needs it to reach you.' },
+  SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
   BUSINESS_LIMIT_REACHED: { status: 409, message: "Your plan doesn't allow another business. Move to the Enterprise plan to add more." },
   CURRENCY_LOCKED: { status: 409, message: "The currency can't change once the business has services: their prices are in it." },
   TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },

@@ -158,7 +158,7 @@ describe('Staff (e2e)', () => {
         await owner.send('post', '/staff', bad).expect(400)
       }
       for (const query of ['', '?businessId=x', `?businessId=${owner.business.id}&role=staff`]) await owner.send('get', `/staff${query}`).expect(400)
-      await post('/auth/register', { ...ACCOUNT, email: 'grace@salon-owner.bookie' }).expect(400)
+      await post('/auth/register', { ...ACCOUNT, email: 'grace@salon-owner.bookie', phone: '+21620123456' }).expect(400)
     })
 
     it('makes a slug from any name', () => {

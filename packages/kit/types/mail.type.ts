@@ -25,6 +25,12 @@ export interface LinkMailOptions {
 }
 
 /**
+ * What a customer is emailed about their booking: it was received, confirmed, or the business moved or
+ * cancelled it.
+ */
+export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled'
+
+/**
  * The wording of an email whose point is one link (verify an address, reset a password).
  * `intro` leads to the button, `action` is the button's text, `ignore` says what to do if the user
  * didn't ask for the email.

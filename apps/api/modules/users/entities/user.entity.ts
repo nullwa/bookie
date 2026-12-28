@@ -1,4 +1,4 @@
-import { BeforeInsert, BeforeUpdate, Column, Entity, Unique } from 'typeorm'
+import { BeforeInsert, BeforeUpdate, Column, Entity, Index, Unique } from 'typeorm'
 
 import { PLANS, ROLE_ABILITIES, USER_ROLES } from '@bookie/kit'
 import type { Ability, Plan, User, UserRole } from '@bookie/kit'
@@ -10,19 +10,24 @@ import { BaseEntity } from '@/database/entities/base.entity'
  * - Column types are always given: TypeORM can't read `string | null` from decorator metadata.
  * - Never sent as is: the API answers with a {@link User}, made by {@link UserEntity | to()}.
  * - Emails and Google ids are unique (`users_email_unique`, `users_google_id_unique`).
+ * - A placeholder is a customer a business booked for: a name and a phone number, without an email, so
+ *   nobody can sign in to it. Whoever signs up with the number takes over its bookings, and it goes.
+ * - A phone number is unique (`users_phone_held_unique`) among clients, placeholders and verified
+ *   accounts. Another account not verified yet doesn't hold its number.
  */
 @Entity('users')
 @Unique('users_email_unique', ['email'])
 @Unique('users_google_id_unique', ['googleId'])
+@Index('users_phone_held_unique', ['phone'], { unique: true, where: "role = 'client' OR email_verified_at IS NOT NULL" })
 export class UserEntity extends BaseEntity {
   //#region Properties
 
   /**
-   * Sign-in email, unique.
+   * Sign-in email, unique, or `null` for a placeholder.
    * Stored trimmed and lowercased by validation.
    */
-  @Column({ type: 'varchar' })
-  email: string
+  @Column({ type: 'varchar', nullable: true })
+  email: string | null
 
   /**
    * The argon2id hash of the password, or `null` for an account that signs in with Google only.
@@ -42,6 +47,13 @@ export class UserEntity extends BaseEntity {
    */
   @Column({ type: 'varchar' })
   lastName: string
+
+  /**
+   * Phone number in the international format, or `null`.
+   * Links the account to the bookings businesses made for this number. Nothing proves it's the user's.
+   */
+  @Column({ type: 'varchar', nullable: true })
+  phone: string | null
 
   /**
    * What kind of account this is, one of {@link USER_ROLES}.
@@ -181,15 +193,17 @@ export class UserEntity extends BaseEntity {
 
   /**
    * The user as the API sends it.
+   * Not for a placeholder, which has no email: `UsersService` never gives one.
    *
    * @returns A {@link User}: every column but the password and the `…EmailSentAt` ones, dates as ISO 8601 strings.
    */
   to(): User {
     return {
       id: this.id,
-      email: this.email,
+      email: this.email!,
       firstName: this.firstName,
       lastName: this.lastName,
+      phone: this.phone,
       role: this.role,
       abilities: this.abilities,
       plan: this.plan,

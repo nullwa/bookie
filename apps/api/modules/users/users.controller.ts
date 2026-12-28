@@ -30,12 +30,14 @@ export class UsersController {
    * @param dto The fields to change.
    * @returns The user as they are now.
    * @throws ApiException `UNAUTHORIZED` (401) if the account was deleted in the meantime.
+   * @throws ApiException `PHONE_ALREADY_USED` (409) if another account has the phone number.
    */
   @ApiDoc({
     summary: 'Update my profile',
     description:
-      "Changes the signed-in user's first name, last name or picture: only the fields sent. Send avatarUrl null to remove the picture. For every role. The email address, role, abilities and plan can't be changed here (VALIDATION_FAILED); the password has its own route, POST /auth/change-password. Read the profile with GET /auth/me.",
+      "Changes the signed-in user's first name, last name, phone number or picture: only the fields sent. Send avatarUrl or phone null to remove it. A new phone number brings the bookings businesses made for it, and answers PHONE_ALREADY_USED if another account has it. For every role. The email address, role, abilities and plan can't be changed here (VALIDATION_FAILED); the password has its own route, POST /auth/change-password. Read the profile with GET /auth/me.",
     response: userSchema,
+    errors: ['PHONE_ALREADY_USED'],
   })
   @Abilities()
   @Patch('me')

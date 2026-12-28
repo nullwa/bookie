@@ -9,10 +9,11 @@ import type { ApiErrorCode } from '../types/api.type.ts'
  * Codes: https://www.postgresql.org/docs/current/errcodes-appendix.html
  *
  * @example
- * EXCLUSION_VIOLATION: { code: '23P01', apiError: 'CONFLICT' },
+ * LOCK_NOT_AVAILABLE: { code: '55P03', apiError: 'CONFLICT' },
  */
 export const PG_ERRORS = {
   UNIQUE_VIOLATION: { code: '23505', apiError: 'CONFLICT' },
+  EXCLUSION_VIOLATION: { code: '23P01', apiError: 'CONFLICT' },
   FOREIGN_KEY_VIOLATION: { code: '23503', apiError: 'CONFLICT' },
   NOT_NULL_VIOLATION: { code: '23502', apiError: 'BAD_REQUEST' },
   CHECK_VIOLATION: { code: '23514', apiError: 'BAD_REQUEST' },
@@ -27,10 +28,9 @@ export const PG_ERRORS = {
  * Constraints whose violation gets a more precise `API_ERRORS` code than {@link PG_ERRORS} gives.
  * Keyed by the constraint name in the database. Name the constraint in the entity
  * (`@Unique('users_email_unique', ['email'])`), then add it here.
- *
- * @example
- * bookings_no_overlap: 'SLOT_TAKEN',
  */
 export const PG_CONSTRAINT_ERRORS = {
   users_email_unique: 'EMAIL_ALREADY_USED',
+  users_phone_held_unique: 'PHONE_ALREADY_USED',
+  bookings_no_overlap: 'SLOT_TAKEN',
 } as const satisfies Record<string, ApiErrorCode>

@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { In, IsNull, MoreThan, Repository } from 'typeorm'
 
 import type { AuthUser, Business, CreateServiceDto, Service, UpdateServiceDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { StaffService } from '@/modules/staff/staff.service'
@@ -85,15 +86,17 @@ export class ServicesService {
   }
 
   /**
-   * Deletes a service for good.
+   * Deletes a service for good, with its past bookings. Not while it has bookings to come.
    *
    * @param me The signed-in user, someone of the business.
    * @param serviceId The service's id.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of
    * its business.
+   * @throws ApiException `CONFLICT` (409) while it has bookings to come.
    */
   async remove(me: AuthUser, serviceId: number): Promise<void> {
     const { service } = await this._find(me, serviceId)
+    if (await this._serviceRepository.manager.existsBy(BookingEntity, { serviceId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This service has bookings to come: cancel them first, or hide it.')
     await this._serviceRepository.delete({ id: service.id })
   }
 

@@ -28,7 +28,7 @@ import type {
   TokenPurpose,
   User,
 } from '@bookie/kit'
-import { STAFF_ROLES, accountDeletedMail, formatDuration, isStaffEmail, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
+import { STAFF_ROLES, accountDeletedMail, formatDuration, isStaffEmail, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail, verificationReminderMail } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { GOOGLE_FLOW_TTL } from '@/common/strategies/google.strategy'
@@ -59,12 +59,13 @@ export class AuthService {
 
   /**
    * Creates a client or owner account, and emails it a verification link in the background.
-   * No tokens yet: the user signs in once the address is verified.
+   * No tokens yet: a client can sign in right away, an owner once the address is verified.
    *
    * @param dto The new account, already validated by `registerSchema`.
    * @returns The new user, without its password.
    * @throws QueryFailedError when the email is taken; the exception filter answers it as
    * `EMAIL_ALREADY_USED` (see {@link UsersService#create}).
+   * @throws ApiException `PHONE_ALREADY_USED` (409) if another account holds the phone number.
    */
   async register(dto: RegisterDto): Promise<User> {
     const user = await this._usersService.create(dto)
@@ -76,7 +77,8 @@ export class AuthService {
    * Checks the email and password, then gives the user their tokens.
    * An unknown email and a wrong password get the same answer. A deactivated account or an unverified
    * address is only told so once the password is right, so the answer reveals nothing to someone who
-   * doesn't know it. An unverified address also gets a new verification link (within the cooldown).
+   * doesn't know it. A client may sign in with an unverified address;
+   * anyone else is refused, and gets a new verification link (within the cooldown).
    *
    * Sign-ins are counted per address, with an account or not ({@link UsersService#claimLoginAttempt}):
    * past the limit even the right password is refused, until the count expires or a reset link is used.
@@ -91,7 +93,7 @@ export class AuthService {
    * @throws ApiException `INVALID_CREDENTIALS` (401) for an unknown email or a wrong password.
    * @throws ApiException `PASSWORD_NOT_SET` (401) for an active account without a password.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
-   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified, except for a client.
    */
   async login(dto: LoginDto, client: ClientInfo): Promise<AuthResponse> {
     if (!(await this._usersService.claimLoginAttempt(dto.email))) throw new ApiException('TOO_MANY_REQUESTS', `Too many sign-in attempts for this email. Try again in ${formatDuration(LOGIN_ATTEMPTS_WINDOW)}, or reset your password.`)
@@ -106,7 +108,7 @@ export class AuthService {
       throw new ApiException('INVALID_CREDENTIALS')
     }
     await this._usersService.clearLoginAttempts(user.email)
-    if (user.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
+    if (user.isActive && mustVerify(user)) void this._sendVerificationMail(user)
     this._assertCanSignIn(user)
     const ttl = this._env('AUTH_REFRESH_TTL')
     const sessionId = await this._usersService.startSession(user.id, client, new Date(Date.now() + ttl * 1000))
@@ -126,7 +128,7 @@ export class AuthService {
    * @throws ApiException `UNAUTHORIZED` (401) for a token that is invalid, expired, not a refresh
    * token, already used or signed out, or whose user was deleted.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
-   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified, except for a client.
    */
   async refresh(refreshToken: string, client: ClientInfo): Promise<AuthResponse> {
     const payload = await this._readToken<RefreshTokenPayload>(refreshToken, 'refresh', this._env('AUTH_JWT_REFRESH_SECRET'))
@@ -251,6 +253,16 @@ export class AuthService {
   async resendVerification(dto: ResendVerificationDto): Promise<void> {
     const user = await this._usersService.findByEmail(dto.email)
     if (user?.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
+  }
+
+  /**
+   * Emails a new verification link to the clients who still haven't verified their address, once each.
+   * {@link REMINDER_LEAD} before `AUTH_UNVERIFIED_TTL`, when an unused account is deleted; halfway for a
+   * short one. Run every day by `AuthTasks`.
+   */
+  async remindUnverified(): Promise<void> {
+    const ttl = this._env('AUTH_UNVERIFIED_TTL')
+    for (const user of await this._usersService.findToRemind(Math.max(ttl - REMINDER_LEAD, ttl / 2))) await this._sendVerificationMail(user, verificationReminderMail)
   }
 
   //#endregion
@@ -411,15 +423,16 @@ export class AuthService {
    * (see {@link AuthService#_sendSafely}).
    *
    * @param user The user to write to.
+   * @param mail The wording: a first link's, or a reminder's.
    */
-  private _sendVerificationMail(user: User): Promise<void> {
+  private _sendVerificationMail(user: User, mail = verificationMail): Promise<void> {
     return this._sendSafely(user, 'verification', async () => {
       if (!(await this._usersService.claimVerificationEmail(user.id, this._env('AUTH_EMAIL_COOLDOWN')))) return
 
       const validFor = this._env('AUTH_EMAIL_VERIFICATION_TTL')
       const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
       const link = `${this._env('API_URL')}/auth/verify-email?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
-      return verificationMail(user, { link, validFor, supportEmail: this._env('MAIL_SUPPORT_EMAIL') })
+      return mail(user, { link, validFor, supportEmail: this._env('MAIL_SUPPORT_EMAIL') })
     })
   }
 
@@ -536,11 +549,11 @@ export class AuthService {
    *
    * @param user The user, read from the database.
    * @throws ApiException `ACCOUNT_DEACTIVATED` (403) for a deactivated account.
-   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
+   * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified, except for a client.
    */
   private _assertCanSignIn(user: User): void {
     if (!user.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
-    if (!user.emailVerifiedAt) throw new ApiException('EMAIL_NOT_VERIFIED')
+    if (mustVerify(user)) throw new ApiException('EMAIL_NOT_VERIFIED')
   }
 
   /**
@@ -590,6 +603,11 @@ export class AuthService {
 //#region Constants
 
 /**
+ * How long before an unused, unverified account is deleted its client is reminded, in seconds.
+ */
+const REMINDER_LEAD = 2 * 24 * 60 * 60
+
+/**
  * How long after its first use a refresh token still gets a new pair, in seconds.
  * Two tabs that refresh together, or a retry after a lost answer, send the same token twice: without it
  * they would pass for a theft. Short, since a stolen token could be swapped unnoticed meanwhile.
@@ -601,5 +619,18 @@ const REFRESH_GRACE = 30
  * Just enough for the web app to load and swap it, since it travels in a URL.
  */
 const GOOGLE_HANDOFF_TTL = 2 * 60
+
+//#endregion
+
+//#region Helpers
+
+/**
+ * Whether a user must verify their email address before signing in.
+ *
+ * @param user The user.
+ * @returns `true` for an unverified account that isn't a client's; `false` for a verified one, and for any
+ * client: they may book without verifying.
+ */
+const mustVerify = (user: User): boolean => !user.emailVerifiedAt && user.role !== 'client'
 
 //#endregion
