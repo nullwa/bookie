@@ -4,7 +4,6 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 
-import { accountDeletedMail, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 import type {
   AccessTokenPayload,
   AuthResponse,
@@ -26,14 +25,16 @@ import type {
   ResendVerificationDto,
   ResetPasswordDto,
   Session,
+  TokenPurpose,
   User,
 } from '@bookie/kit'
+import { accountDeletedMail, formatDuration, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { GOOGLE_FLOW_TTL } from '@/common/strategies/google.strategy'
 import type { Env } from '@/config/env.config'
 import { MailService } from '@/modules/mail/mail.service'
-import { UsersService } from '@/modules/users/users.service'
+import { LOGIN_ATTEMPTS_WINDOW, UsersService } from '@/modules/users/users.service'
 
 /**
  * Signs users in (with a password or Google) and out, verifies their email address, changes and resets
@@ -93,7 +94,7 @@ export class AuthService {
    * @throws ApiException `EMAIL_NOT_VERIFIED` (403) while the email address isn't verified.
    */
   async login(dto: LoginDto, client: ClientInfo): Promise<AuthResponse> {
-    if (!(await this._usersService.claimLoginAttempt(dto.email))) throw new ApiException('TOO_MANY_REQUESTS', 'Too many sign-in attempts for this email. Try again in 15 minutes, or reset your password.')
+    if (!(await this._usersService.claimLoginAttempt(dto.email))) throw new ApiException('TOO_MANY_REQUESTS', `Too many sign-in attempts for this email. Try again in ${formatDuration(LOGIN_ATTEMPTS_WINDOW)}, or reset your password.`)
 
     const user = await this._usersService.checkPassword(dto.email, dto.password)
     if (!user) {
@@ -107,7 +108,7 @@ export class AuthService {
     await this._usersService.clearLoginAttempts(user.email)
     if (user.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
     this._assertCanSignIn(user)
-    const ttl = this._configService.get('AUTH_REFRESH_TTL', { infer: true })
+    const ttl = this._env('AUTH_REFRESH_TTL')
     const sessionId = await this._usersService.startSession(user.id, client, new Date(Date.now() + ttl * 1000))
     return { ...(await this._generateTokens(user, sessionId, client)), user }
   }
@@ -128,8 +129,8 @@ export class AuthService {
    * @throws ApiException `EMAIL_NOT_VERIFIED` (403) if the email address is no longer verified.
    */
   async refresh(refreshToken: string, client: ClientInfo): Promise<AuthResponse> {
-    const payload = await this._jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }) }).catch(() => null)
-    const consumed = payload?.purpose === 'refresh' ? await this._usersService.consumeToken(refreshToken, payload.handoff ? 0 : REFRESH_GRACE) : null
+    const payload = await this._readToken<RefreshTokenPayload>(refreshToken, 'refresh', this._env('AUTH_JWT_REFRESH_SECRET'))
+    const consumed = payload ? await this._usersService.consumeToken(refreshToken, payload.handoff ? 0 : REFRESH_GRACE) : null
     if (!consumed) throw new ApiException('UNAUTHORIZED')
 
     const user = await this._usersService.findById(consumed.userId)
@@ -148,7 +149,7 @@ export class AuthService {
    * is created (see {@link UsersService#signInWithGoogle}). Google must have verified the address.
    *
    * The sign-in ends with a browser redirect, not a JSON answer, so the web app gets a refresh token
-   * that lives 120 seconds and swaps it at `POST /auth/refresh` for a normal pair, in the same session.
+   * that lives {@link GOOGLE_HANDOFF_TTL} and swaps it at `POST /auth/refresh` for a normal pair, in the same session.
    * It works strictly once ({@link RefreshTokenPayload}), so a copy left in the browser's history is worthless.
    *
    * @param profile What Google's profile says, from `GoogleStrategy`.
@@ -166,8 +167,8 @@ export class AuthService {
     const user = await this._usersService.signInWithGoogle(profile, role)
     if (!user) throw new ApiException('GOOGLE_ACCOUNT_CONFLICT')
     this._assertCanSignIn(user)
-    const sessionId = await this._usersService.startSession(user.id, client, new Date(Date.now() + 120_000))
-    return this._issueRefreshToken(user, sessionId, 120, client, true)
+    const sessionId = await this._usersService.startSession(user.id, client, new Date(Date.now() + GOOGLE_HANDOFF_TTL * 1000))
+    return this._issueRefreshToken(user, sessionId, GOOGLE_HANDOFF_TTL, client, true)
   }
 
   /**
@@ -196,8 +197,8 @@ export class AuthService {
    * else, or the user to another Google account.
    */
   async linkGoogle(linkToken: string, profile: GoogleProfile): Promise<User> {
-    const payload = await this._jwtService.verifyAsync<GoogleLinkTokenPayload>(linkToken).catch(() => null)
-    if (payload?.purpose !== 'google-link') throw new ApiException('GOOGLE_SIGN_IN_FAILED')
+    const payload = await this._readToken<GoogleLinkTokenPayload>(linkToken, 'google-link')
+    if (!payload) throw new ApiException('GOOGLE_SIGN_IN_FAILED')
 
     const user = await this._usersService.findById(Number(payload.sub))
     if (!user?.isActive) throw new ApiException('ACCOUNT_DEACTIVATED')
@@ -233,8 +234,8 @@ export class AuthService {
    * @returns `true` if the address is verified; `false` for a token that isn't valid (any reason).
    */
   async verifyEmail(token: string): Promise<boolean> {
-    const payload = await this._jwtService.verifyAsync<EmailVerificationTokenPayload>(token).catch(() => null)
-    if (payload?.purpose !== 'email-verification') return false
+    const payload = await this._readToken<EmailVerificationTokenPayload>(token, 'email-verification')
+    if (!payload) return false
     return this._usersService.verifyEmail(Number(payload.sub), payload.email)
   }
 
@@ -250,25 +251,6 @@ export class AuthService {
   async resendVerification(dto: ResendVerificationDto): Promise<void> {
     const user = await this._usersService.findByEmail(dto.email)
     if (user?.isActive && !user.emailVerifiedAt) void this._sendVerificationMail(user)
-  }
-
-  /**
-   * Sends a user the verification link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
-   * The link carries a token signed with `AUTH_JWT_SECRET`, valid for `AUTH_EMAIL_VERIFICATION_TTL`,
-   * that only verifies this address ({@link EmailVerificationTokenPayload}). Runs in the background
-   * (see {@link AuthService#_sendSafely}).
-   *
-   * @param user The user to write to.
-   */
-  private _sendVerificationMail(user: User): Promise<void> {
-    return this._sendSafely(user, 'verification', async () => {
-      if (!(await this._usersService.claimVerificationEmail(user.id, this._configService.get('AUTH_EMAIL_COOLDOWN', { infer: true })))) return
-
-      const validFor = this._configService.get('AUTH_EMAIL_VERIFICATION_TTL', { infer: true })
-      const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
-      const link = `${this._configService.get('API_URL', { infer: true })}/auth/verify-email?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
-      return verificationMail(user, { link, validFor, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
-    })
   }
 
   //#endregion
@@ -291,10 +273,7 @@ export class AuthService {
    */
   async changePassword(me: AuthUser, dto: ChangePasswordDto): Promise<User> {
     const user = await this._usersService.changePassword(me.id, dto.currentPassword, dto.password)
-    if (!user) {
-      if (await this._usersService.hasPassword(me.id)) throw new ApiException('WRONG_PASSWORD')
-      throw new ApiException('PASSWORD_NOT_SET', 'This account signs in with Google: choose a first password with "Forgot password".')
-    }
+    if (!user) throw await this._passwordError(me.id, 'This account signs in with Google: choose a first password with "Forgot password".')
 
     await this._usersService.revokeAllSessions(user.id, me.sessionId)
     void this._sendPasswordChangedMail(user)
@@ -325,50 +304,12 @@ export class AuthService {
    * token, or already used.
    */
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
-    const payload = await this._jwtService.verifyAsync<PasswordResetTokenPayload>(dto.token).catch(() => null)
-    const user = payload?.purpose === 'password-reset' ? await this._usersService.resetPassword(Number(payload.sub), payload.stamp, dto.password) : null
+    const payload = await this._readToken<PasswordResetTokenPayload>(dto.token, 'password-reset')
+    const user = payload ? await this._usersService.resetPassword(Number(payload.sub), payload.stamp, dto.password) : null
     if (!user) throw new ApiException('RESET_TOKEN_INVALID')
     await this._usersService.revokeAllSessions(user.id)
     await this._usersService.clearLoginAttempts(user.email)
     void this._sendPasswordChangedMail(user)
-  }
-
-  /**
-   * Sends a user the password reset link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
-   * The link opens the web app (`MAIL_FRONTEND_URL/reset-password?token=…`), whose form sends the token
-   * and the new password to `POST /auth/reset-password`. The token is signed with `AUTH_JWT_SECRET` and
-   * valid for `MAIL_RESET_PASSWORD_VALIDITY`. Runs in the background (see {@link AuthService#_sendSafely}).
-   * An account without a password (Google only) gets the same link, worded to choose a first password.
-   *
-   * @param user The user to write to.
-   */
-  private _sendPasswordResetMail(user: User): Promise<void> {
-    return this._sendSafely(user, 'password reset', async () => {
-      if (!(await this._usersService.claimPasswordResetEmail(user.id, this._configService.get('AUTH_EMAIL_COOLDOWN', { infer: true })))) return
-      const stamp = await this._usersService.passwordStampOf(user.id)
-      if (stamp === null) return
-
-      const validFor = this._configService.get('MAIL_RESET_PASSWORD_VALIDITY', { infer: true })
-      const payload: PasswordResetTokenPayload = { sub: String(user.id), stamp, purpose: 'password-reset' }
-      const link = `${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/reset-password?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
-      const mail = (await this._usersService.hasPassword(user.id)) ? passwordResetMail : passwordSetupMail
-      return mail(user, { link, validFor, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
-    })
-  }
-
-  /**
-   * Tells a user their password was just changed, with a link to reset it in case it wasn't them.
-   * The link opens the web app's "forgot password" page (`MAIL_FRONTEND_URL/forgot-password`). No
-   * cooldown: it follows a change that already needed the password or a reset link. Runs in the
-   * background (see {@link AuthService#_sendSafely}).
-   *
-   * @param user The user to write to.
-   */
-  private _sendPasswordChangedMail(user: User): Promise<void> {
-    return this._sendSafely(user, 'password changed', async () => {
-      const link = `${this._configService.get('MAIL_FRONTEND_URL', { infer: true })}/forgot-password`
-      return passwordChangedMail(user, { link, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
-    })
   }
 
   //#endregion
@@ -454,11 +395,69 @@ export class AuthService {
     if (me.role === 'admin') throw new ApiException('FORBIDDEN', "An admin can't delete their own account.")
 
     const user = await this._usersService.deleteAccount(me.id, dto.password)
-    if (!user) {
-      if (await this._usersService.hasPassword(me.id)) throw new ApiException('WRONG_PASSWORD')
-      throw new ApiException('PASSWORD_NOT_SET', 'This account signs in with Google: choose a password with "Forgot password" before deleting it.')
-    }
+    if (!user) throw await this._passwordError(me.id, 'This account signs in with Google: choose a password with "Forgot password" before deleting it.')
     void this._sendAccountDeletedMail(user)
+  }
+
+  //#endregion
+
+  //#region Emails
+
+  /**
+   * Sends a user the verification link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
+   * The link carries a token signed with `AUTH_JWT_SECRET`, valid for `AUTH_EMAIL_VERIFICATION_TTL`,
+   * that only verifies this address ({@link EmailVerificationTokenPayload}). Runs in the background
+   * (see {@link AuthService#_sendSafely}).
+   *
+   * @param user The user to write to.
+   */
+  private _sendVerificationMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'verification', async () => {
+      if (!(await this._usersService.claimVerificationEmail(user.id, this._env('AUTH_EMAIL_COOLDOWN')))) return
+
+      const validFor = this._env('AUTH_EMAIL_VERIFICATION_TTL')
+      const payload: EmailVerificationTokenPayload = { sub: String(user.id), email: user.email, purpose: 'email-verification' }
+      const link = `${this._env('API_URL')}/auth/verify-email?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
+      return verificationMail(user, { link, validFor, supportEmail: this._env('MAIL_SUPPORT_EMAIL') })
+    })
+  }
+
+  /**
+   * Sends a user the password reset link, unless one was sent within `AUTH_EMAIL_COOLDOWN`.
+   * The link opens the web app (`MAIL_FRONTEND_URL/reset-password?token=…`), whose form sends the token
+   * and the new password to `POST /auth/reset-password`. The token is signed with `AUTH_JWT_SECRET` and
+   * valid for `MAIL_RESET_PASSWORD_VALIDITY`. Runs in the background (see {@link AuthService#_sendSafely}).
+   * An account without a password (Google only) gets the same link, worded to choose a first password.
+   *
+   * @param user The user to write to.
+   */
+  private _sendPasswordResetMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'password reset', async () => {
+      if (!(await this._usersService.claimPasswordResetEmail(user.id, this._env('AUTH_EMAIL_COOLDOWN')))) return
+      const stamp = await this._usersService.passwordStampOf(user.id)
+      if (stamp === null) return
+
+      const validFor = this._env('MAIL_RESET_PASSWORD_VALIDITY')
+      const payload: PasswordResetTokenPayload = { sub: String(user.id), stamp, purpose: 'password-reset' }
+      const link = `${this._env('MAIL_FRONTEND_URL')}/reset-password?token=${this._jwtService.sign(payload, { expiresIn: validFor })}`
+      const mail = (await this._usersService.hasPassword(user.id)) ? passwordResetMail : passwordSetupMail
+      return mail(user, { link, validFor, supportEmail: this._env('MAIL_SUPPORT_EMAIL') })
+    })
+  }
+
+  /**
+   * Tells a user their password was just changed, with a link to reset it in case it wasn't them.
+   * The link opens the web app's "forgot password" page (`MAIL_FRONTEND_URL/forgot-password`). No
+   * cooldown: it follows a change that already needed the password or a reset link. Runs in the
+   * background (see {@link AuthService#_sendSafely}).
+   *
+   * @param user The user to write to.
+   */
+  private _sendPasswordChangedMail(user: User): Promise<void> {
+    return this._sendSafely(user, 'password changed', async () => {
+      const link = `${this._env('MAIL_FRONTEND_URL')}/forgot-password`
+      return passwordChangedMail(user, { link, supportEmail: this._env('MAIL_SUPPORT_EMAIL') })
+    })
   }
 
   /**
@@ -468,9 +467,7 @@ export class AuthService {
    * @param user The user, as they were before the deletion.
    */
   private _sendAccountDeletedMail(user: User): Promise<void> {
-    return this._sendSafely(user, 'account deleted', async () =>
-      accountDeletedMail(user, { link: this._configService.get('MAIL_FRONTEND_URL', { infer: true }), supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) })
-    )
+    return this._sendSafely(user, 'account deleted', async () => accountDeletedMail(user, { link: this._env('MAIL_FRONTEND_URL'), supportEmail: this._env('MAIL_SUPPORT_EMAIL') }))
   }
 
   //#endregion
@@ -491,7 +488,7 @@ export class AuthService {
   private async _generateTokens(user: User, sessionId: number, client: ClientInfo): Promise<AuthTokens> {
     const accessPayload: AccessTokenPayload = { sub: String(user.id), sid: sessionId, role: user.role, abilities: user.abilities, purpose: 'access' }
     const accessToken = this._jwtService.sign(accessPayload)
-    const refreshToken = await this._issueRefreshToken(user, sessionId, this._configService.get('AUTH_REFRESH_TTL', { infer: true }), client)
+    const refreshToken = await this._issueRefreshToken(user, sessionId, this._env('AUTH_REFRESH_TTL'), client)
     return { accessToken, refreshToken }
   }
 
@@ -509,11 +506,24 @@ export class AuthService {
    */
   private async _issueRefreshToken(user: User, sessionId: number, expiresIn: number, client: ClientInfo, handoff = false): Promise<string> {
     const payload: RefreshTokenPayload = { sub: String(user.id), purpose: 'refresh', ...(handoff && { handoff }) }
-    const refreshToken = this._jwtService.sign(payload, { secret: this._configService.get('AUTH_JWT_REFRESH_SECRET', { infer: true }), expiresIn, jwtid: randomUUID() })
+    const refreshToken = this._jwtService.sign(payload, { secret: this._env('AUTH_JWT_REFRESH_SECRET'), expiresIn, jwtid: randomUUID() })
 
     const { exp } = this._jwtService.decode<{ exp: number }>(refreshToken)
     await this._usersService.addToken(user.id, sessionId, refreshToken, new Date(exp * 1000), client)
     return refreshToken
+  }
+
+  /**
+   * Reads a token the API signed, if it's valid and meant for this use.
+   *
+   * @param token The token.
+   * @param purpose What the token must be for.
+   * @param secret The secret it was signed with; `AUTH_JWT_SECRET` unless given.
+   * @returns What the token carries, or `null` if it is invalid, expired or meant for something else.
+   */
+  private async _readToken<T extends { purpose: TokenPurpose }>(token: string, purpose: T['purpose'], secret?: string): Promise<T | null> {
+    const payload = await this._jwtService.verifyAsync<T>(token, secret ? { secret } : undefined).catch(() => null)
+    return payload?.purpose === purpose ? payload : null
   }
 
   //#endregion
@@ -533,6 +543,18 @@ export class AuthService {
   }
 
   /**
+   * Why a signed-in user's current password was refused.
+   *
+   * @param userId The signed-in user.
+   * @param notSetMessage What to tell a user who has no password (Google only).
+   * @returns The error to throw: `WRONG_PASSWORD` (400) if the account has a password,
+   * `PASSWORD_NOT_SET` (401) if it has none.
+   */
+  private async _passwordError(userId: number, notSetMessage: string): Promise<ApiException> {
+    return (await this._usersService.hasPassword(userId)) ? new ApiException('WRONG_PASSWORD') : new ApiException('PASSWORD_NOT_SET', notSetMessage)
+  }
+
+  /**
    * Builds and sends an email in the background: meant to be called with `void`, so it never throws.
    * A failure is logged; the user can ask again once the cooldown is over.
    *
@@ -549,6 +571,16 @@ export class AuthService {
     }
   }
 
+  /**
+   * Reads a validated environment variable.
+   *
+   * @param key The variable's name.
+   * @returns Its value, with the type `Env` gives it.
+   */
+  private _env<K extends keyof Env>(key: K): Env[K] {
+    return this._configService.get(key, { infer: true })
+  }
+
   //#endregion
 }
 
@@ -560,5 +592,11 @@ export class AuthService {
  * they would pass for a theft. Short, since a stolen token could be swapped unnoticed meanwhile.
  */
 const REFRESH_GRACE = 30
+
+/**
+ * How long the refresh token that ends a Google sign-in lives, in seconds.
+ * Just enough for the web app to load and swap it, since it travels in a URL.
+ */
+const GOOGLE_HANDOFF_TTL = 2 * 60
 
 //#endregion
