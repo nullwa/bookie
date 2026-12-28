@@ -10,7 +10,7 @@ import { ROLE_ABILITIES, slugify, staffSchema, workplaceSchema } from '@bookie/k
 import type { MailMessage, StaffRole, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
-import { seedUsers } from '@/database/seeds/users.seed'
+import { seedDatabase } from '@/database/seeds/database.seed'
 import { MailService } from '@/modules/mail/mail.service'
 import { UsersService } from '@/modules/users/users.service'
 
@@ -308,11 +308,11 @@ describe('Staff (e2e)', () => {
   })
 
   it('is seeded: the known owner, manager and staff work together', async () => {
-    await seedUsers(db)
+    await seedDatabase(db, false)
     const send = await signIn('owner@bookie.test', 'password123')
     const [{ id }] = (await send('get', '/businesses/mine').expect(200)).body.data
     await hire({ send, business: { id } }, 'grace')
-    await seedUsers(db)
+    await seedDatabase(db, false)
     const rows: { email: string }[] = await db.query("select u.email from staff s join users u on u.id = s.user_id join businesses b on b.id = s.business_id join users o on o.id = b.owner_id where o.email = 'owner@bookie.test'")
     expect(rows.map(({ email }) => email)).toEqual(expect.arrayContaining(['manager@bookie.test', 'staff@bookie.test']))
     expect(await db.query("select id from users where role in ('manager', 'staff') and id not in (select user_id from staff)")).toEqual([])

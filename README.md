@@ -73,7 +73,7 @@ bookie/
 
    Scheduled tasks (`UsersTasks`): every hour, expired sessions, refresh tokens and sign-in counts are deleted; every day at 3 AM, accounts left unverified longer than `AUTH_UNVERIFIED_TTL` (7 days) are deleted, which frees their address.
 
-3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To fill the database with fake users of every role, send **POST /dev/seed** from there, or run `bun run db:seed`.
+3. Open the API docs at `http://localhost:<API_PORT>/docs` (not served in production). To update the tables and fill them with fake data, send **POST /dev/seed** from there, or run `bun run db:seed`: accounts of every role, and businesses with their staff and services. Send it again for fresh data; accounts you created yourself are kept.
 
 4. Start the API, from the repository root:
 
@@ -91,7 +91,7 @@ From the repository root:
 | `bun run dev:api`                                   | Starts only the API in watch mode                                                                                                                                                     |
 | `bun run build`                                     | Type-checks every app and package                                                                                                                                                     |
 | `bun run lint`                                      | Lints every app (oxlint, type-aware)                                                                                                                                                  |
-| `bun run db:seed`                                   | Fills the dev database with fake users of every role (password `password123`, e.g. `owner@bookie.test`); re-running replaces them and keeps other accounts                            |
+| `bun run db:seed`                                   | Updates the tables (with `DATABASE_SYNC=true`) and fills them with fake accounts, businesses, staff and services (password `password123`, e.g. `owner@bookie.test`, or `enterprise@bookie.test` for several businesses); re-running replaces them and keeps other accounts. Also works when a new required column keeps the API from starting |
 | `bun run db:admin <email> <first name> <last name>` | Creates an admin, in any environment, and asks for the password (or reads it from a pipe). Admins can't register, so this is how the first one is made; the tables must already exist |
 
 From `apps/api`:

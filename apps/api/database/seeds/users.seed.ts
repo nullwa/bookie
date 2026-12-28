@@ -1,17 +1,15 @@
 import { faker } from '@faker-js/faker'
-import { Like } from 'typeorm'
-import type { DataSource } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
 import type { UserRole } from '@bookie/kit'
 
-import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
-import { ServiceEntity } from '@/modules/services/entities/service.entity'
-import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
+//#region Constants
+
 /**
- * Every seeded account's email ends with it, so re-seeding replaces only those.
- * `.test` is reserved: no real inbox.
+ * Every seeded account's email ends with it, except those businesses name after themselves.
+ * Re-seeding replaces only the seeded accounts. `.test` is reserved: no real inbox.
  */
 export const SEED_EMAIL_DOMAIN = 'bookie.test'
 
@@ -25,61 +23,70 @@ export const SEED_PASSWORD = 'password123'
  * The first of each has a known email, always verified so it can sign in: `<role>@bookie.test` (e.g.
  * `owner@bookie.test`).
  */
-export const SEED_COUNTS = { admin: 1, owner: 3, manager: 3, staff: 6, client: 20 } as const satisfies Record<UserRole, number>
+export const SEED_COUNTS = { admin: 1, owner: 3, manager: 4, staff: 8, client: 20 } as const satisfies Record<UserRole, number>
 
 /**
- * Replaces the seeded accounts with fresh fake ones (Faker): names, avatars, most emails verified.
- * The known accounts (`<role>@bookie.test`) are always verified.
- * Accounts outside {@link SEED_EMAIL_DOMAIN} are left alone. The entity hashes the password and gives
- * each role its abilities, as for a real sign-up.
- *
- * Each owner gets a business, and the managers and staff are shared out between them: the known
- * accounts (`owner@`, `manager@` and `staff@bookie.test`) work together. Each business has a few services, the
- * first performed by its owner alone and the others by everyone.
- *
- * @param dataSource The connection to seed through.
- * @returns How many accounts were created.
+ * The second owner, on the enterprise plan, with several businesses.
  */
-export async function seedUsers(dataSource: DataSource): Promise<number> {
-  const repository = dataSource.getRepository(UserEntity)
-  // First the staff accounts created since in the seeded businesses, which go with their owners.
-  await repository.createQueryBuilder().delete().where('id IN (SELECT s.user_id FROM staff s JOIN businesses b ON b.id = s.business_id JOIN users o ON o.id = b.owner_id WHERE o.email LIKE :seeded)', { seeded: `%@${SEED_EMAIL_DOMAIN}` }).execute()
-  await repository.delete({ email: Like(`%@${SEED_EMAIL_DOMAIN}`) })
+export const SEED_ENTERPRISE_EMAIL = `enterprise@${SEED_EMAIL_DOMAIN}`
 
-  const users = Object.entries(SEED_COUNTS).flatMap(([role, count]) =>
-    Array.from({ length: count }, (_, index) => {
-      const firstName = faker.person.firstName()
-      const lastName = faker.person.lastName()
-      const local = index === 0 ? role : `${faker.internet.username({ firstName, lastName })}.${role}${index}`
-      return repository.create({
-        email: `${local}@${SEED_EMAIL_DOMAIN}`.toLowerCase(),
-        password: SEED_PASSWORD,
-        firstName,
-        lastName,
-        role: role as UserRole,
-        avatarUrl: faker.image.avatar(),
-        // A business's own accounts are never left unverified.
-        emailVerifiedAt: index === 0 || role === 'manager' || role === 'staff' || faker.datatype.boolean(0.8) ? faker.date.past() : null,
-      })
+/**
+ * The accounts to sign in with: one of each role, and the owner on the enterprise plan.
+ */
+export const SEED_ACCOUNTS = [...Object.keys(SEED_COUNTS).map((role) => `${role}@${SEED_EMAIL_DOMAIN}`), SEED_ENTERPRISE_EMAIL]
+
+//#endregion
+
+//#region Seeders
+
+/**
+ * Creates the accounts that don't belong to a business: the admin, the owners and the clients.
+ * The known ones ({@link SEED_ACCOUNTS}) can always sign in. Of the other clients, some never verified
+ * their email, and the last one is deactivated.
+ *
+ * @param manager The transaction to write through.
+ * @returns The accounts, by role.
+ */
+export async function seedUsers(manager: EntityManager): Promise<Record<'admin' | 'owner' | 'client', UserEntity[]>> {
+  const create = (role: 'admin' | 'owner' | 'client') =>
+    Array.from({ length: SEED_COUNTS[role] }, (_, index) => {
+      const user = fakeUser(manager, role, index === 0 ? `${role}@${SEED_EMAIL_DOMAIN}` : undefined)
+      if (role === 'owner' && index === 1) Object.assign(user, { email: SEED_ENTERPRISE_EMAIL, plan: 'enterprise' })
+      if (role === 'client' && index > 0 && faker.datatype.boolean(0.2)) user.emailVerifiedAt = null
+      if (role === 'client' && index === SEED_COUNTS.client - 1) user.isActive = false
+      return user
     })
-  )
-  await repository.save(users)
 
-  const withRole = (wanted: UserRole) => users.filter(({ role }) => role === wanted)
-  const businesses = await dataSource.getRepository(BusinessEntity).save(
-    withRole('owner').map(({ id }, index) => ({ ownerId: id, name: faker.company.name(), slug: `bookie-test-${index + 1}`, description: faker.company.catchPhrase(), phone: `+216${faker.string.numeric({ length: 8, allowLeadingZeros: false })}`, address: faker.location.streetAddress(), timezone: 'Africa/Tunis' }))
-  )
-  const members = [withRole('owner'), withRole('manager'), withRole('staff')].flatMap((group) => group.map(({ id }, index) => ({ userId: id, businessId: businesses[index % businesses.length]!.id })))
-  const staff = await dataSource.getRepository(StaffEntity).save(members)
-
-  const services = businesses.flatMap(({ id: businessId, ownerId }) => {
-    const team = staff.filter((member) => member.businessId === businessId)
-    return [
-      { businessId, name: 'Consultation', duration: 30, price: 0, staff: team.filter(({ userId }) => userId === ownerId) },
-      { businessId, name: 'Haircut', duration: 45, price: 25_000, staff: team },
-      { businessId, name: 'Colouring', duration: 120, price: 90_000, staff: team },
-    ]
-  })
-  await dataSource.getRepository(ServiceEntity).save(services)
-  return users.length
+  const users = { admin: create('admin'), owner: create('owner'), client: create('client') }
+  await manager.save(Object.values(users).flat())
+  return users
 }
+
+//#endregion
+
+//#region Helpers
+
+/**
+ * A fake account, verified, not saved yet.
+ * The entity hashes the password and gives the role's abilities once saved, as for a real sign-up.
+ *
+ * @param manager The transaction it will be saved through.
+ * @param role Its role.
+ * @param email Its address; a random one under {@link SEED_EMAIL_DOMAIN} unless given.
+ * @returns The account.
+ */
+export function fakeUser(manager: EntityManager, role: UserRole, email?: string): UserEntity {
+  const firstName = faker.person.firstName()
+  const lastName = faker.person.lastName()
+  return manager.create(UserEntity, {
+    email: email ?? `${role}.${faker.string.alphanumeric({ length: 10, casing: 'lower' })}@${SEED_EMAIL_DOMAIN}`,
+    password: SEED_PASSWORD,
+    firstName,
+    lastName,
+    role,
+    avatarUrl: faker.image.avatar(),
+    emailVerifiedAt: faker.date.past(),
+  })
+}
+
+//#endregion

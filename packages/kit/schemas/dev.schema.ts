@@ -7,6 +7,8 @@ import type { SeedResponse } from '../types/dev.type.ts'
  */
 export const seedResponseSchema = z.object({
   users: z.int().nonnegative(),
+  businesses: z.int().nonnegative(),
+  services: z.int().nonnegative(),
   password: z.string(),
   accounts: z.array(z.email()),
 }) satisfies z.ZodType<SeedResponse>

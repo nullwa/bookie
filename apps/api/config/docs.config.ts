@@ -8,7 +8,7 @@ import { z } from 'zod'
 import * as kit from '@bookie/kit'
 import type { ApiErrorCode } from '@bookie/kit'
 
-import { SEED_EMAIL_DOMAIN, SEED_PASSWORD } from '@/database/seeds/users.seed'
+import { SEED_EMAIL_DOMAIN, SEED_ENTERPRISE_EMAIL, SEED_PASSWORD } from '@/database/seeds/users.seed'
 import { version } from '@/package.json'
 
 /**
@@ -18,8 +18,8 @@ const DESCRIPTION = `
 The API of Bookie, the booking platform for service businesses.
 
 ## Getting started
-1. **Fill the database**: send \`POST /dev/seed\` (Development, below). It creates fake accounts of every role, all with the password \`${SEED_PASSWORD}\`.
-2. **Sign in**: send \`POST /auth/login\`, already filled with \`client@${SEED_EMAIL_DOMAIN}\`. Use \`admin@\`, \`owner@\`, \`manager@\` or \`staff@${SEED_EMAIL_DOMAIN}\` for the other roles. Their email addresses are already verified; an account you register needs the link from its verification email first (caught by your SMTP sandbox, or written to the API's log when \`MAIL_HOST\` is empty).
+1. **Fill the database**: send \`POST /dev/seed\` (Development, below). It updates the tables and creates fake accounts of every role, all with the password \`${SEED_PASSWORD}\`, with businesses, staff and services. Send it again whenever you want fresh data.
+2. **Sign in**: send \`POST /auth/login\`, already filled with \`client@${SEED_EMAIL_DOMAIN}\`. Use \`admin@\`, \`owner@\`, \`manager@\` or \`staff@${SEED_EMAIL_DOMAIN}\` for the other roles, or \`${SEED_ENTERPRISE_EMAIL}\` for an owner with several businesses. Their email addresses are already verified; an account you register needs the link from its verification email first (caught by your SMTP sandbox, or written to the API's log when \`MAIL_HOST\` is empty).
 3. **Authenticate**: copy the \`accessToken\` from the answer into *Authentication › Bearer*. Every request then sends it as \`Authorization: Bearer <accessToken>\`. Routes marked as needing no authentication work without it.
 
 ## Responses
