@@ -5,7 +5,7 @@ import { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
 import type { User } from '../types/user.type.ts'
 
 /**
- * A new account of any role, as an administrator or a business creates it (staff invites, seeding).
+ * A new account of any role, as `db:admin` and the seeds create it.
  * The field rules here are the ones every user form shares: `registerSchema` reuses them.
  * Unknown fields are rejected.
  *

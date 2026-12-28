@@ -1,0 +1,70 @@
+import { z } from 'zod'
+
+import type { Service } from '../types/service.type.ts'
+import { idParamsSchema } from './api.schema.ts'
+
+//#region Requests
+
+/**
+ * Route parameters of `/businesses/:id/services/:serviceId`: the business, and the service.
+ */
+export const serviceParamsSchema = idParamsSchema.extend({
+  serviceId: idParamsSchema.shape.id,
+})
+
+/**
+ * Body of `POST /businesses/:id/services`.
+ * `duration` is in minutes, up to a day; `price` in millimes (`25000` is 25 TND), `0` for a free service.
+ * `staffIds` are the people who perform it (`id` in the staff list); the owner does unless given.
+ * Unknown fields are rejected.
+ *
+ * @example { name: 'Haircut', duration: 45, price: 25000, staffIds: [1, 3] }
+ */
+export const createServiceSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().min(1).max(1000).nullable().default(null),
+  duration: z.int().min(5).max(1_440),
+  price: z.int().min(0).max(1_000_000_000),
+  isActive: z.boolean().default(true),
+  staffIds: z.array(z.int().min(1).max(2_147_483_647)).min(1).max(100).optional(),
+})
+
+/**
+ * Body of `PATCH /businesses/:id/services/:serviceId`: only the fields sent are changed.
+ * `staffIds` replaces everyone who performs the service. Same rules as {@link createServiceSchema},
+ * without its defaults (`unwrap()`): they would overwrite the fields left out. Unknown fields are rejected.
+ *
+ * @example { price: 30000, staffIds: [3] }
+ */
+export const updateServiceSchema = z
+  .strictObject({
+    name: createServiceSchema.shape.name,
+    description: createServiceSchema.shape.description.unwrap(),
+    duration: createServiceSchema.shape.duration,
+    price: createServiceSchema.shape.price,
+    isActive: createServiceSchema.shape.isActive.unwrap(),
+    staffIds: createServiceSchema.shape.staffIds.unwrap(),
+  })
+  .partial()
+
+//#endregion
+
+//#region Responses
+
+/**
+ * A service as the API returns it ({@link Service}).
+ */
+export const serviceSchema = z.object({
+  id: z.int().positive(),
+  businessId: z.int().positive(),
+  name: z.string(),
+  description: z.string().nullable(),
+  duration: z.int().positive(),
+  price: z.int().nonnegative(),
+  isActive: z.boolean(),
+  staffIds: z.array(z.int().positive()),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+}) satisfies z.ZodType<Service>
+
+//#endregion

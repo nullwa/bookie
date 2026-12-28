@@ -28,7 +28,7 @@ import type {
   TokenPurpose,
   User,
 } from '@bookie/kit'
-import { accountDeletedMail, formatDuration, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
+import { STAFF_ROLES, accountDeletedMail, formatDuration, isStaffEmail, passwordChangedMail, passwordResetMail, passwordSetupMail, verificationMail } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { GOOGLE_FLOW_TTL } from '@/common/strategies/google.strategy'
@@ -382,17 +382,18 @@ export class AuthService {
    * about it, in the background.
    *
    * An admin can't delete their own account, like they can't deactivate it, so the platform can't end
-   * up without one.
+   * up without one. Nor can a manager or staff member: their account belongs to the business.
    *
    * @param me The signed-in user.
    * @param dto The current password, already validated by `deleteAccountSchema`.
-   * @throws ApiException `FORBIDDEN` (403) for an admin.
+   * @throws ApiException `FORBIDDEN` (403) for an admin, a manager or a staff member.
    * @throws ApiException `WRONG_PASSWORD` (400) if the password is wrong.
    * @throws ApiException `PASSWORD_NOT_SET` (401) for an account that signs in with Google only: it
    * chooses a first password with a reset link (`POST /auth/forgot-password`).
    */
   async deleteAccount(me: AuthUser, dto: DeleteAccountDto): Promise<void> {
     if (me.role === 'admin') throw new ApiException('FORBIDDEN', "An admin can't delete their own account.")
+    if (STAFF_ROLES.some((role) => role === me.role)) throw new ApiException('FORBIDDEN', 'This account belongs to the business you work for: ask its owner to delete it.')
 
     const user = await this._usersService.deleteAccount(me.id, dto.password)
     if (!user) throw await this._passwordError(me.id, 'This account signs in with Google: choose a password with "Forgot password" before deleting it.')
@@ -556,13 +557,15 @@ export class AuthService {
 
   /**
    * Builds and sends an email in the background: meant to be called with `void`, so it never throws.
-   * A failure is logged; the user can ask again once the cooldown is over.
+   * A failure is logged; the user can ask again once the cooldown is over. Nothing is sent to a staff
+   * account, whose address has no inbox: its business resets its password (`StaffService`).
    *
    * @param user Who the email is for, to name them in the log.
    * @param kind What the email is, for the log (e.g. `verification`).
    * @param build Builds the email, or gives nothing when it shouldn't be sent (e.g. within the cooldown).
    */
   private async _sendSafely(user: User, kind: string, build: () => Promise<MailMessage | undefined>): Promise<void> {
+    if (isStaffEmail(user.email)) return
     try {
       const mail = await build()
       if (mail) await this._mailService.send(mail)

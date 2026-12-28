@@ -2,7 +2,7 @@ import { createUserSchema, updatePlanSchema, updateUserSchema } from '../../sche
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
- * Body of a request that creates an account of any role (staff invites, seeding).
+ * Body of a request that creates an account of any role (seeding).
  * Validated by {@link createUserSchema}: the email comes out trimmed and lowercased, and `role`
  * defaults to `client`.
  */

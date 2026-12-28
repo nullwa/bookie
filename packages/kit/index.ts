@@ -15,6 +15,8 @@ export * from './types/business.type.ts'
 export * from './types/dev.type.ts'
 export * from './types/mail.type.ts'
 export * from './types/plan.type.ts'
+export * from './types/service.type.ts'
+export * from './types/staff.type.ts'
 export * from './types/user.type.ts'
 
 //#endregion
@@ -25,6 +27,8 @@ export * from './schemas/api.schema.ts'
 export * from './schemas/auth.schema.ts'
 export * from './schemas/business.schema.ts'
 export * from './schemas/dev.schema.ts'
+export * from './schemas/service.schema.ts'
+export * from './schemas/staff.schema.ts'
 export * from './schemas/user.schema.ts'
 
 //#endregion
@@ -35,6 +39,8 @@ export * from './validation/create-zod-dto.ts'
 export * from './validation/dtos/api.dto.ts'
 export * from './validation/dtos/auth.dto.ts'
 export * from './validation/dtos/business.dto.ts'
+export * from './validation/dtos/service.dto.ts'
+export * from './validation/dtos/staff.dto.ts'
 export * from './validation/dtos/user.dto.ts'
 
 //#endregion
@@ -43,6 +49,8 @@ export * from './validation/dtos/user.dto.ts'
 
 export * from './utils/format-duration.util.ts'
 export * from './utils/is-time-zone.util.ts'
+export * from './utils/slugify.util.ts'
+export * from './utils/staff-email.util.ts'
 
 //#endregion
 

@@ -53,7 +53,8 @@ export class UserEntity extends BaseEntity {
   /**
    * What the user may do, named `resource:action`.
    * Filled from the role on insert ({@link UserEntity#assignAbilitiesByRole}), then changed one by one with
-   * {@link UserEntity#addAbility} and {@link UserEntity#removeAbility}: a role change doesn't update them.
+   * {@link UserEntity#addAbility} and {@link UserEntity#removeAbility}. When a business changes the role of
+   * someone on its staff, the new role's abilities replace them (`StaffService`).
    */
   @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   abilities: Ability[]

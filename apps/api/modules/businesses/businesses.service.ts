@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
-import { PLAN_MAX_BUSINESSES } from '@bookie/kit'
+import { PLAN_MAX_BUSINESSES, slugify } from '@bookie/kit'
 import type { Business, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
@@ -20,7 +22,7 @@ export class BusinessesService {
   //#region Owner's businesses
 
   /**
-   * Creates a business for an owner, if their plan allows one more.
+   * Creates a business for an owner, if their plan allows one more, and puts them on its staff.
    * Locks the owner's row while it counts, so requests sent together can't go over the limit, nor
    * can one slip past a change of plan.
    *
@@ -40,7 +42,10 @@ export class BusinessesService {
 
       const business = manager.create(BusinessEntity, dto)
       business.ownerId = ownerId
-      return (await manager.save(business)).to()
+      business.slug = await this._freeSlug(manager, dto.name)
+      await manager.save(business)
+      await manager.insert(StaffEntity, { businessId: business.id, userId: ownerId })
+      return business.to()
     })
   }
 
@@ -80,6 +85,28 @@ export class BusinessesService {
     if (!business) return null
 
     return (await this._businessRepository.save(this._businessRepository.merge(business, dto))).to()
+  }
+
+  //#endregion
+
+  //#region Helpers
+
+  /**
+   * A slug no business has, made from a name: `salon`, or `salon-2`, `salon-3`… if it's taken.
+   * Businesses are then created one at a time until the transaction ends, so two can't get the same.
+   *
+   * @param manager The transaction.
+   * @param name The business's name.
+   * @returns The slug; made from `business` for a name without any Latin letter or digit.
+   */
+  private async _freeSlug(manager: EntityManager, name: string): Promise<string> {
+    await manager.query("SELECT pg_advisory_xact_lock(hashtext('businesses_slug'))")
+    const base = slugify(name) || 'business'
+    const rows = await manager.query<{ slug: string }[]>('SELECT slug FROM businesses WHERE slug = $1 OR starts_with(slug, $2)', [base, `${base}-`])
+    const taken = new Set(rows.map(({ slug }) => slug))
+    let slug = base
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+    return slug
   }
 
   //#endregion

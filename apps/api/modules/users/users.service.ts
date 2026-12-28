@@ -96,7 +96,7 @@ export class UsersService {
   /**
    * Deletes an account for good, once its password is checked.
    * Its sessions and tokens go with it, so every device is signed out at once, and its address is free
-   * to register again.
+   * to register again. An owner's businesses go too, with the accounts of their staff.
    *
    * @param id The user's id.
    * @param password The current password in clear.
@@ -107,7 +107,10 @@ export class UsersService {
     const user = await this._withPassword(id)
     if (!user || !(await user.comparePassword(password))) return null
 
-    await this._userRepository.delete({ id })
+    await this._userRepository.manager.transaction(async (manager) => {
+      await manager.createQueryBuilder().delete().from(UserEntity).where('id IN (SELECT s.user_id FROM staff s JOIN businesses b ON b.id = s.business_id WHERE b.owner_id = :id)', { id }).execute()
+      await manager.delete(UserEntity, { id })
+    })
     return user.to()
   }
 

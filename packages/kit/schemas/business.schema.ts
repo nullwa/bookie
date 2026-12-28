@@ -49,6 +49,7 @@ export const businessSchema = z.object({
   id: z.int().positive(),
   ownerId: z.int().positive(),
   name: z.string(),
+  slug: z.string(),
   description: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),

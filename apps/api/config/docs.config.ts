@@ -133,6 +133,8 @@ export function setupDocs(app: INestApplication): void {
     )
     .addTag('Users', "Managing accounts: deactivate and reactivate them, and change an owner's plan. Needs the user:mod ability (admins have it).")
     .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
+    .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
+    .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

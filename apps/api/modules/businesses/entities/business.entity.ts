@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm'
+import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm'
 
 import type { Business } from '@bookie/kit'
 
@@ -12,6 +12,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  * - The API answers with a {@link Business}, made by {@link BusinessEntity#to}.
  */
 @Entity('businesses')
+@Unique('businesses_slug_unique', ['slug'])
 export class BusinessEntity extends BaseEntity {
   //#region Properties
 
@@ -35,6 +36,13 @@ export class BusinessEntity extends BaseEntity {
    */
   @Column({ type: 'varchar' })
   name: string
+
+  /**
+   * Unique short name, made from the first name (`salon-yasmine`) and never changed.
+   * The addresses of its staff end with it, so changing it would break their sign-in.
+   */
+  @Column({ type: 'varchar' })
+  slug: string
 
   /**
    * What the business does, for its clients, or `null`.
@@ -74,6 +82,7 @@ export class BusinessEntity extends BaseEntity {
       id: this.id,
       ownerId: this.ownerId,
       name: this.name,
+      slug: this.slug,
       description: this.description,
       phone: this.phone,
       address: this.address,

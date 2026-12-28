@@ -26,7 +26,7 @@ export class DevController {
    */
   @ApiDoc({
     summary: 'Seed the database',
-    description: `Replaces the fake accounts (\`@${SEED_EMAIL_DOMAIN}\`) with fresh ones of every role, and keeps every other account. They all have the password \`${SEED_PASSWORD}\`; sign in as \`client@${SEED_EMAIL_DOMAIN}\`, \`owner@${SEED_EMAIL_DOMAIN}\`... Same as \`bun run db:seed\`. Development and staging only.`,
+    description: `Replaces the fake accounts (\`@${SEED_EMAIL_DOMAIN}\`) with fresh ones of every role, gives each owner a business with managers, staff and services, and keeps every other account. They all have the password \`${SEED_PASSWORD}\`; sign in as \`client@${SEED_EMAIL_DOMAIN}\`, \`owner@${SEED_EMAIL_DOMAIN}\`... Same as \`bun run db:seed\`. Development and staging only.`,
     response: seedResponseSchema,
   })
   @HttpCode(HttpStatus.OK)

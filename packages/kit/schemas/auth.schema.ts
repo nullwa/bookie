@@ -2,16 +2,18 @@ import { z } from 'zod'
 
 import { REGISTRABLE_ROLES } from '../constants/user.constant.ts'
 import type { AuthResponse, AuthTokens, Session } from '../types/auth.type.ts'
+import { isStaffEmail } from '../utils/staff-email.util.ts'
 import { createUserSchema, userSchema } from './user.schema.ts'
 
 /**
  * Body of `POST /auth/register`.
  * A new user ({@link createUserSchema}) whose role can only be one anyone may pick
- * ({@link REGISTRABLE_ROLES}). Unknown fields are rejected.
+ * ({@link REGISTRABLE_ROLES}), and whose address isn't a staff account's. Unknown fields are rejected.
  *
  * @example { email: 'ada@example.com', password: 'correct horse', firstName: 'Ada', lastName: 'Lovelace', role: 'client' }
  */
 export const registerSchema = createUserSchema.extend({
+  email: createUserSchema.shape.email.refine((email) => !isStaffEmail(email), 'Use an address you can receive emails at'),
   role: z.enum(REGISTRABLE_ROLES).default('client'),
 })
 
