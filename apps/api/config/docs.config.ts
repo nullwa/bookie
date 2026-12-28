@@ -131,7 +131,7 @@ export function setupDocs(app: INestApplication): void {
       'Auth',
       'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
     )
-    .addTag('Users', "Managing accounts: deactivate and reactivate them, and change an owner's plan. Needs the user:mod ability (admins have it).")
+    .addTag('Users', "Change your own profile. For those with the user:mod ability (admins have it), manage accounts: deactivate and reactivate them, and change an owner's plan.")
     .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')

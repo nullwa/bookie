@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 
-import type { ClientInfo, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, User } from '@bookie/kit'
+import type { ClientInfo, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, UpdateUserDto, User } from '@bookie/kit'
 
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
@@ -63,6 +63,19 @@ export class UsersService {
   async findByEmail(email: string): Promise<User | null> {
     const user = await this._userRepository.findOneBy({ email })
     return user?.to() ?? null
+  }
+
+  /**
+   * Changes a user's profile: only the fields given.
+   *
+   * @param id The user's id.
+   * @param dto The changes, already validated by `updateUserSchema`.
+   * @returns The user as it is now, or `null` if there is none.
+   */
+  async update(id: number, dto: UpdateUserDto): Promise<User | null> {
+    const user = await this._userRepository.findOneBy({ id })
+    if (!user) return null
+    return (await this._userRepository.save(this._userRepository.merge(user, dto))).to()
   }
 
   /**

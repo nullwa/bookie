@@ -20,7 +20,9 @@ export const createUserSchema = z.strictObject({
 })
 
 /**
- * Changes to a user's profile: only the fields sent are changed.
+ * Body of `PATCH /users/me`: changes to the user's own profile. Only the fields sent are changed.
+ * `avatarUrl` is an `http(s)` address, or `null` for no picture.
+ *
  * Email and password have their own flows (verification, reset); role and abilities are an
  * administrator's business. Unknown fields are rejected.
  *
@@ -30,7 +32,7 @@ export const updateUserSchema = z
   .strictObject({
     firstName: createUserSchema.shape.firstName,
     lastName: createUserSchema.shape.lastName,
-    avatarUrl: z.url().max(2048).nullable(),
+    avatarUrl: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).max(2048).nullable(),
   })
   .partial()
 

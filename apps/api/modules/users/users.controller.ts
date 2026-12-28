@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common'
 import { ApiParam, ApiTags } from '@nestjs/swagger'
 
-import { IdParamsDto, UpdatePlanDto, userSchema } from '@bookie/kit'
+import { IdParamsDto, UpdatePlanDto, UpdateUserDto, userSchema } from '@bookie/kit'
 import type { AuthUser, User } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
@@ -11,14 +11,41 @@ import { ApiException } from '@/common/exceptions/api.exception'
 import { UsersService } from '@/modules/users/users.service'
 
 /**
- * Routes under `/users`, for managing accounts: every one needs the `user:mod` ability (admins have it).
- * The work is done by {@link UsersService}.
+ * Routes under `/users`, for managing accounts. The work is done by {@link UsersService}.
+ * Every one needs the `user:mod` ability (admins have it), but `/users/me`, for anyone's own account.
  */
 @ApiTags('Users')
 @Abilities('user:mod')
 @Controller('users')
 export class UsersController {
   constructor(private readonly _usersService: UsersService) {}
+
+  //#region Own profile
+
+  /**
+   * `PATCH /users/me`: changes the signed-in user's own profile.
+   * For every role: the empty `@Abilities()` lifts the one of the controller.
+   *
+   * @param me The signed-in user.
+   * @param dto The fields to change.
+   * @returns The user as they are now.
+   * @throws ApiException `UNAUTHORIZED` (401) if the account was deleted in the meantime.
+   */
+  @ApiDoc({
+    summary: 'Update my profile',
+    description:
+      "Changes the signed-in user's first name, last name or picture: only the fields sent. Send avatarUrl null to remove the picture. For every role. The email address, role, abilities and plan can't be changed here (VALIDATION_FAILED); the password has its own route, POST /auth/change-password. Read the profile with GET /auth/me.",
+    response: userSchema,
+  })
+  @Abilities()
+  @Patch('me')
+  async updateMe(@CurrentUser() me: AuthUser, @Body() dto: UpdateUserDto): Promise<User> {
+    const user = await this._usersService.update(me.id, dto)
+    if (!user) throw new ApiException('UNAUTHORIZED')
+    return user
+  }
+
+  //#endregion
 
   //#region Activation
 

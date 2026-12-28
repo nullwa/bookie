@@ -9,7 +9,7 @@ import { createZodDto } from '../create-zod-dto.ts'
 export class CreateUserDto extends createZodDto(createUserSchema) {}
 
 /**
- * Body of a request that changes a user's profile: only the fields sent are changed.
+ * Body of `PATCH /users/me`: only the fields sent are changed.
  * Validated by {@link updateUserSchema}.
  */
 export class UpdateUserDto extends createZodDto(updateUserSchema) {}
