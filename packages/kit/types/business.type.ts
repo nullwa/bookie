@@ -1,4 +1,5 @@
 import type { Currency } from './currency.type.ts'
+import type { Staff } from './staff.type.ts'
 
 /**
  * A business as the API returns it.
@@ -33,4 +34,11 @@ export interface Business {
   currency: Currency
   createdAt: string
   updatedAt: string
+}
+
+/**
+ * A business with the people who work for it, in the order they were added: its owner first.
+ */
+export interface BusinessWithStaff extends Business {
+  staff: Staff[]
 }

@@ -1,20 +1,20 @@
-import { createServiceSchema, serviceParamsSchema, updateServiceSchema } from '../../schemas/service.schema.ts'
+import { createServiceSchema, listServicesSchema, updateServiceSchema } from '../../schemas/service.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
- * Route parameters of `/businesses/:id/services/:serviceId`, for `@Param()`.
- * Validated by {@link serviceParamsSchema}.
+ * Query of `GET /services`, for `@Query()`.
+ * Validated by {@link listServicesSchema}: `businessId` comes out as a positive integer.
  */
-export class ServiceParamsDto extends createZodDto(serviceParamsSchema) {}
+export class ListServicesDto extends createZodDto(listServicesSchema) {}
 
 /**
- * Body of `POST /businesses/:id/services`.
+ * Body of `POST /services`.
  * Validated by {@link createServiceSchema}: `isActive` defaults to `true`.
  */
 export class CreateServiceDto extends createZodDto(createServiceSchema) {}
 
 /**
- * Body of `PATCH /businesses/:id/services/:serviceId`: only the fields sent are changed.
+ * Body of `PATCH /services/:id`: only the fields sent are changed.
  * Validated by {@link updateServiceSchema}.
  */
 export class UpdateServiceDto extends createZodDto(updateServiceSchema) {}

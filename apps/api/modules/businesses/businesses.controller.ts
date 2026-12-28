@@ -2,8 +2,8 @@ import { Body, Controller, Get, HttpStatus, Param, Patch, Post } from '@nestjs/c
 import { ApiParam, ApiTags } from '@nestjs/swagger'
 import { z } from 'zod'
 
-import { CreateBusinessDto, IdParamsDto, UpdateBusinessDto, businessSchema } from '@bookie/kit'
-import type { AuthUser, Business } from '@bookie/kit'
+import { CreateBusinessDto, IdParamsDto, UpdateBusinessDto, businessSchema, businessWithStaffSchema } from '@bookie/kit'
+import type { AuthUser, Business, BusinessWithStaff } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
@@ -64,23 +64,23 @@ export class BusinessesController {
   }
 
   /**
-   * `GET /businesses/mine/:id`: one of the signed-in owner's businesses.
+   * `GET /businesses/mine/:id`: one of the signed-in owner's businesses, with its staff.
    *
    * @param params The id of the business.
    * @param me The signed-in owner.
-   * @returns The business.
+   * @returns The business and its staff.
    * @throws ApiException `FORBIDDEN` (403) for any other role.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
    */
   @ApiDoc({
     summary: 'Get one of my businesses',
-    description: "One of the signed-in owner's businesses. Someone else's answers NOT_FOUND.",
-    response: businessSchema,
+    description: "One of the signed-in owner's businesses, with everyone who works for it in staff: the owner first, then the others in the order they were added. Someone else's answers NOT_FOUND.",
+    response: businessWithStaffSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
   @Get('mine/:id')
-  async findMine(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Business> {
+  async findMine(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<BusinessWithStaff> {
     return orNotFound(await this._businessesService.findByOwner(me.id, id))
   }
 
@@ -116,11 +116,12 @@ export class BusinessesController {
 /**
  * The business found, once checked that there is one.
  *
+ * @template T The business, with or without its staff.
  * @param business What the service found.
  * @returns The business.
  * @throws ApiException `NOT_FOUND` (404) if there is none.
  */
-function orNotFound(business: Business | null): Business {
+function orNotFound<T extends Business>(business: T | null): T {
   if (!business) throw new ApiException('NOT_FOUND', 'This business does not exist.')
   return business
 }

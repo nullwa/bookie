@@ -27,13 +27,12 @@ export class ServicesService {
    * Adds a service to a business.
    *
    * @param me The signed-in user, someone of the business.
-   * @param businessId The business's id.
-   * @param dto The new service, already validated by `createServiceSchema`.
+   * @param dto The new service and its business, already validated by `createServiceSchema`.
    * @returns The service. The owner performs it unless the request names others.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, the user isn't part of it, or
    * one of `staffIds` isn't.
    */
-  async create(me: AuthUser, businessId: number, { staffIds, ...fields }: CreateServiceDto): Promise<Service> {
+  async create(me: AuthUser, { businessId, staffIds, ...fields }: CreateServiceDto): Promise<Service> {
     const { ownerId, currency } = await this._staffService.findBusiness(me, businessId)
     const service = this._serviceRepository.create({ ...fields, businessId })
     service.staff = staffIds ? await this._findPerformers(businessId, staffIds) : await this._serviceRepository.manager.findBy(StaffEntity, { businessId, userId: ownerId })
@@ -55,17 +54,16 @@ export class ServicesService {
   }
 
   /**
-   * Finds one of a business's services.
+   * Finds a service.
    *
    * @param me The signed-in user, someone of the business.
-   * @param businessId The business's id.
    * @param serviceId The service's id.
    * @returns The service.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or service, or the user isn't
-   * part of the business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of
+   * its business.
    */
-  async findOne(me: AuthUser, businessId: number, serviceId: number): Promise<Service> {
-    const { service, business } = await this._find(me, businessId, serviceId)
+  async findOne(me: AuthUser, serviceId: number): Promise<Service> {
+    const { service, business } = await this._find(me, serviceId)
     return service.to(business.currency)
   }
 
@@ -73,17 +71,16 @@ export class ServicesService {
    * Changes a service: only the fields given. `staffIds` replaces everyone who performs it.
    *
    * @param me The signed-in user, someone of the business.
-   * @param businessId The business's id.
    * @param serviceId The service's id.
    * @param dto The changes, already validated by `updateServiceSchema`.
    * @returns The service as it is now.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or service, the user isn't part
-   * of the business, or one of `staffIds` isn't.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
+   * `staffIds` isn't part of its business.
    */
-  async update(me: AuthUser, businessId: number, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<Service> {
-    const { service, business } = await this._find(me, businessId, serviceId)
+  async update(me: AuthUser, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<Service> {
+    const { service, business } = await this._find(me, serviceId)
     this._serviceRepository.merge(service, fields)
-    if (staffIds) service.staff = await this._findPerformers(businessId, staffIds)
+    if (staffIds) service.staff = await this._findPerformers(business.id, staffIds)
     return (await this._serviceRepository.save(service)).to(business.currency)
   }
 
@@ -91,13 +88,12 @@ export class ServicesService {
    * Deletes a service for good.
    *
    * @param me The signed-in user, someone of the business.
-   * @param businessId The business's id.
    * @param serviceId The service's id.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or service, or the user isn't
-   * part of the business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of
+   * its business.
    */
-  async remove(me: AuthUser, businessId: number, serviceId: number): Promise<void> {
-    const { service } = await this._find(me, businessId, serviceId)
+  async remove(me: AuthUser, serviceId: number): Promise<void> {
+    const { service } = await this._find(me, serviceId)
     await this._serviceRepository.delete({ id: service.id })
   }
 
@@ -106,19 +102,19 @@ export class ServicesService {
   //#region Helpers
 
   /**
-   * One of a business's services, with the people who perform it, and the business.
+   * A service, with the people who perform it, and its business.
+   * One of another business answers exactly as an id no service has, so ids tell nothing.
    *
    * @param me The signed-in user.
-   * @param businessId The business's id.
    * @param serviceId The service's id.
    * @returns The service and the business.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or service, or the user isn't
-   * part of the business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of
+   * its business.
    */
-  private async _find(me: AuthUser, businessId: number, serviceId: number): Promise<{ service: ServiceEntity; business: Business }> {
-    const business = await this._staffService.findBusiness(me, businessId)
-    const service = await this._serviceRepository.findOne({ where: { id: serviceId, businessId }, relations: { staff: true } })
-    if (!service) throw new ApiException('NOT_FOUND', 'This service does not exist.')
+  private async _find(me: AuthUser, serviceId: number): Promise<{ service: ServiceEntity; business: Business }> {
+    const service = await this._serviceRepository.findOne({ where: { id: serviceId }, relations: { staff: true } })
+    const business = service && (await this._staffService.findBusinessOrNull(me, service.businessId))
+    if (!business) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     return { service, business }
   }
 

@@ -32,15 +32,14 @@ export class StaffService {
    * marked verified. The entity hashes the password and gives the role's abilities.
    *
    * @param me The signed-in user, its owner or someone there with the `staff:mod` ability.
-   * @param businessId The business's id.
-   * @param dto The new account, already validated by `createStaffSchema`.
+   * @param dto The new account and its business, already validated by `createStaffSchema`.
    * @returns The person, with the address they sign in with.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    * @throws ApiException `FORBIDDEN` (403) for anyone but the owner creating a manager.
    * @throws QueryFailedError when the username is taken in this business; the exception filter answers it
    * as `EMAIL_ALREADY_USED`.
    */
-  create(me: AuthUser, businessId: number, { username, ...account }: CreateStaffDto): Promise<Staff> {
+  create(me: AuthUser, { businessId, username, ...account }: CreateStaffDto): Promise<Staff> {
     return this._staffRepository.manager.transaction(async (manager) => {
       const business = await this._findBusiness(manager, me, businessId)
       this._assertCanManage(me, business, account.role)
@@ -65,6 +64,18 @@ export class StaffService {
   }
 
   /**
+   * A business the user is part of, as {@link StaffService#findBusiness}, without the error.
+   * For modules that found the business through one of its records, and answer about the record.
+   *
+   * @param me The signed-in user.
+   * @param businessId The business's id.
+   * @returns The business, or `null` if there is none, or the user isn't part of it.
+   */
+  async findBusinessOrNull(me: AuthUser, businessId: number): Promise<Business | null> {
+    return (await this._findBusinessOrNull(this._staffRepository.manager, me, businessId))?.to() ?? null
+  }
+
+  /**
    * Lists the people who work for a business, in the order they were added: its owner first.
    *
    * @param me The signed-in user, its owner or one of its staff.
@@ -83,15 +94,14 @@ export class StaffService {
    * It applies at once, on their next request.
    *
    * @param me The signed-in owner.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
    * @param role The new role.
    * @returns The person, with the new role.
-   * @throws ApiException `NOT_FOUND` (404) if the owner has no such business, or nobody there has this id.
+   * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
    */
-  setRole(me: AuthUser, businessId: number, staffId: number, role: StaffRole): Promise<Staff> {
-    return this._change(me, businessId, staffId, async (manager, user) => {
+  setRole(me: AuthUser, staffId: number, role: StaffRole): Promise<Staff> {
+    return this._change(me, staffId, async (manager, user) => {
       await manager.update(UserEntity, { id: user.id }, { role, abilities: [...ROLE_ABILITIES[role]] })
     })
   }
@@ -101,16 +111,15 @@ export class StaffService {
    * They are signed out everywhere, and the sign-ins tried on their address are forgotten.
    *
    * @param me The signed-in user, its owner or someone there with the `staff:mod` ability.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
    * @param password The new password in clear.
    * @returns The person.
-   * @throws ApiException `NOT_FOUND` (404) if the user has no such business, or nobody there has this id.
+   * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or the user isn't part of their business.
    * @throws ApiException `FORBIDDEN` (403) on the owner's account, and for anyone but the owner on a
    * manager's.
    */
-  resetPassword(me: AuthUser, businessId: number, staffId: number, password: string): Promise<Staff> {
-    return this._change(me, businessId, staffId, async (manager, user) => {
+  resetPassword(me: AuthUser, staffId: number, password: string): Promise<Staff> {
+    return this._change(me, staffId, async (manager, user) => {
       user.password = password
       await manager.save(user)
       await manager.delete(UserSessionEntity, { userId: user.id })
@@ -123,15 +132,14 @@ export class StaffService {
    * Deactivated, they are signed out everywhere and can't sign in, but stay in the list.
    *
    * @param me The signed-in owner.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
    * @param isActive `false` to deactivate, `true` to reactivate.
    * @returns The person as they are now.
-   * @throws ApiException `NOT_FOUND` (404) if the owner has no such business, or nobody there has this id.
+   * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
    */
-  setActive(me: AuthUser, businessId: number, staffId: number, isActive: boolean): Promise<Staff> {
-    return this._change(me, businessId, staffId, async (manager, user) => {
+  setActive(me: AuthUser, staffId: number, isActive: boolean): Promise<Staff> {
+    return this._change(me, staffId, async (manager, user) => {
       await manager.update(UserEntity, { id: user.id }, { isActive })
       if (!isActive) await manager.delete(UserSessionEntity, { userId: user.id })
     })
@@ -142,14 +150,13 @@ export class StaffService {
    * and their username is free again.
    *
    * @param me The signed-in owner.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
-   * @throws ApiException `NOT_FOUND` (404) if the owner has no such business, or nobody there has this id.
+   * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
    */
-  async remove(me: AuthUser, businessId: number, staffId: number): Promise<void> {
+  async remove(me: AuthUser, staffId: number): Promise<void> {
     await this._staffRepository.manager.transaction(async (manager) => {
-      const { user } = await this._lockStaff(manager, me, businessId, staffId)
+      const { user } = await this._lockStaff(manager, me, staffId)
       await manager.delete(UserEntity, { id: user.id })
     })
   }
@@ -185,28 +192,42 @@ export class StaffService {
    * @throws ApiException `NOT_FOUND` (404) if there is none, or the user isn't part of it.
    */
   private async _findBusiness(manager: EntityManager, me: AuthUser, businessId: number): Promise<BusinessEntity> {
-    const business = await manager.findOneBy(BusinessEntity, { id: businessId })
-    if (!business || (business.ownerId !== me.id && !(await manager.existsBy(StaffEntity, { businessId, userId: me.id })))) throw new ApiException('NOT_FOUND', 'This business does not exist.')
+    const business = await this._findBusinessOrNull(manager, me, businessId)
+    if (!business) throw new ApiException('NOT_FOUND', 'This business does not exist.')
     return business
   }
 
   /**
+   * A business the user is part of, as {@link StaffService#_findBusiness}, without the error.
+   *
+   * @param manager The transaction, or the default manager.
+   * @param me The signed-in user.
+   * @param businessId The business's id.
+   * @returns The business, or `null` if there is none, or the user isn't part of it.
+   */
+  private async _findBusinessOrNull(manager: EntityManager, me: AuthUser, businessId: number): Promise<BusinessEntity | null> {
+    const business = await manager.findOneBy(BusinessEntity, { id: businessId })
+    if (!business || business.ownerId === me.id) return business
+    return (await manager.existsBy(StaffEntity, { businessId, userId: me.id })) ? business : null
+  }
+
+  /**
    * Someone's place in a business the user is part of, with their account, locked until the transaction ends.
+   * Someone in another business answers exactly as an id nobody has, so ids tell nothing.
    *
    * @param manager The transaction.
    * @param me The signed-in user.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
    * @returns The place, with {@link StaffEntity#user}.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or person, or the user isn't
-   * part of the business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such person, or the user isn't part of
+   * their business.
    * @throws ApiException `FORBIDDEN` (403) on the owner's account, and for anyone but the owner on a
    * manager's.
    */
-  private async _lockStaff(manager: EntityManager, me: AuthUser, businessId: number, staffId: number): Promise<StaffEntity> {
-    const business = await this._findBusiness(manager, me, businessId)
-    const staff = await manager.findOne(StaffEntity, { where: { id: staffId, businessId }, lock: { mode: 'pessimistic_write' } })
-    if (!staff) throw new ApiException('NOT_FOUND', 'This staff member does not exist.')
+  private async _lockStaff(manager: EntityManager, me: AuthUser, staffId: number): Promise<StaffEntity> {
+    const staff = await manager.findOne(StaffEntity, { where: { id: staffId }, lock: { mode: 'pessimistic_write' } })
+    const business = staff && (await this._findBusinessOrNull(manager, me, staff.businessId))
+    if (!business) throw new ApiException('NOT_FOUND', 'This staff member does not exist.')
     staff.user = await manager.findOneOrFail(UserEntity, { where: { id: staff.userId }, lock: { mode: 'pessimistic_write' } })
     this._assertCanManage(me, business, staff.user.role as BusinessRole)
     return staff
@@ -216,15 +237,14 @@ export class StaffService {
    * Changes the account of someone who works for a business, in one transaction.
    *
    * @param me The signed-in user.
-   * @param businessId The business's id.
    * @param staffId The person's place in the business.
    * @param change Makes the change, given the transaction and the account.
    * @returns The person as they are now.
    * @throws ApiException `NOT_FOUND` (404) or `FORBIDDEN` (403), as {@link StaffService#_lockStaff}.
    */
-  private _change(me: AuthUser, businessId: number, staffId: number, change: (manager: EntityManager, user: UserEntity) => Promise<void>): Promise<Staff> {
+  private _change(me: AuthUser, staffId: number, change: (manager: EntityManager, user: UserEntity) => Promise<void>): Promise<Staff> {
     return this._staffRepository.manager.transaction(async (manager) => {
-      const staff = await this._lockStaff(manager, me, businessId, staffId)
+      const staff = await this._lockStaff(manager, me, staffId)
       await change(manager, staff.user)
       staff.user = await manager.findOneByOrFail(UserEntity, { id: staff.userId })
       return staff.to()

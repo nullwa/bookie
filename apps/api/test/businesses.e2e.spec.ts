@@ -6,7 +6,7 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { USER_ROLES, businessSchema } from '@bookie/kit'
+import { USER_ROLES, businessSchema, businessWithStaffSchema } from '@bookie/kit'
 import type { UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
@@ -65,8 +65,23 @@ describe('Businesses (e2e)', () => {
 
     expect(businessSchema.strict().safeParse(created).success).toBe(true)
     expect(created).toMatchObject({ ownerId: id, name: 'Salon Yasmine', description: null, phone: null, address: null, timezone: 'Africa/Tunis' })
-    expect((await send('get', `/businesses/mine/${created.id}`).expect(200)).body.data).toEqual(created)
+    expect((await send('get', `/businesses/mine/${created.id}`).expect(200)).body.data).toMatchObject(created)
     expect((await send('get', '/businesses/mine').expect(200)).body.data).toEqual([created])
+  })
+
+  it('reads one business with its own staff, the owner first', async () => {
+    const ada = await signedInAs('owner', 'ada@example.com')
+    const bob = await signedInAs('owner', 'bob@example.com')
+    const account = { username: 'grace', password: PASSWORD, firstName: 'Grace', lastName: 'Hopper' }
+    const [salon, barber] = await Promise.all([ada, bob].map(async ({ send }) => (await send('post', '/businesses', { name: 'Salon' }).expect(201)).body.data))
+    const grace = (await ada.send('post', '/staff', { ...account, businessId: salon.id }).expect(201)).body.data
+    await bob.send('post', '/staff', { ...account, businessId: barber.id }).expect(201)
+
+    const business = (await ada.send('get', `/businesses/mine/${salon.id}`).expect(200)).body.data
+    expect(businessWithStaffSchema.strict().safeParse(business).success).toBe(true)
+    expect(business).toMatchObject({ ...salon, staff: [{ userId: ada.id, role: 'owner' }, grace] })
+    expect(business.staff).toHaveLength(2)
+    expect(business.staff).toEqual((await ada.send('get', `/staff?businessId=${salon.id}`).expect(200)).body.data)
   })
 
   it('refuses a second business on the standard plan, even when both are sent at once', async () => {

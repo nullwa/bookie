@@ -9,21 +9,25 @@ import { createUserSchema } from './user.schema.ts'
 //#region Requests
 
 /**
- * Route parameters of `/businesses/:id/staff/:staffId`: the business, and the person's place in it.
+ * Query of `GET /staff`: the business whose staff to list.
+ * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
+ *
+ * @example { businessId: 7 }
  */
-export const staffParamsSchema = idParamsSchema.extend({
-  staffId: idParamsSchema.shape.id,
+export const listStaffSchema = z.strictObject({
+  businessId: idParamsSchema.shape.id,
 })
 
 /**
- * Body of `POST /businesses/:id/staff`: the account to create for someone who works for the business.
+ * Body of `POST /staff`: the account to create for someone who works for the business `businessId`.
  * `username` is the start of the address they sign in with (`grace` for `grace@salon-yasmine.bookie`):
  * letters, digits, and `.`, `_` or `-` in between. The other rules are those of any new account.
  * Unknown fields are rejected.
  *
- * @example { username: 'grace', password: 'correct horse', firstName: 'Grace', lastName: 'Hopper', role: 'staff' }
+ * @example { businessId: 7, username: 'grace', password: 'correct horse', firstName: 'Grace', lastName: 'Hopper', role: 'staff' }
  */
 export const createStaffSchema = z.strictObject({
+  businessId: z.int().min(1).max(2_147_483_647),
   username: z
     .string()
     .trim()
@@ -38,7 +42,7 @@ export const createStaffSchema = z.strictObject({
 })
 
 /**
- * Body of `PATCH /businesses/:id/staff/:staffId`.
+ * Body of `PATCH /staff/:id`.
  *
  * @example { role: 'manager' }
  */
@@ -47,7 +51,7 @@ export const updateStaffSchema = z.strictObject({
 })
 
 /**
- * Body of `POST /businesses/:id/staff/:staffId/reset-password`: the password to give them.
+ * Body of `POST /staff/:id/reset-password`: the password to give them.
  *
  * @example { password: 'a brand new passphrase' }
  */

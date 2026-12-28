@@ -89,13 +89,13 @@ describe('Staff (e2e)', () => {
    * Creates an owner with a business.
    *
    * @param email The owner's address.
-   * @returns `send`, which sends a request as them, the business, and the path of its staff routes.
+   * @returns `send`, which sends a request as them, the business, and the path that lists its staff.
    */
   const createBusiness = async (email = 'owner@example.com') => {
     await createUser('owner', email)
     const send = await signIn(email)
     const business = (await send('post', '/businesses', { name: `Salon ${email.split('@')[0]}` }).expect(201)).body.data
-    return { send, business, path: `/businesses/${business.id}/staff` }
+    return { send, business, path: `/staff?businessId=${business.id}` }
   }
 
   type Owner = Awaited<ReturnType<typeof createBusiness>>
@@ -108,8 +108,8 @@ describe('Staff (e2e)', () => {
    * @param role Their role.
    * @returns `send`, which sends a request as them, and their place in the business.
    */
-  const hire = async ({ send, path }: Pick<Owner, 'send' | 'path'>, username: string, role: StaffRole = 'staff') => {
-    const staff = (await send('post', path, { ...ACCOUNT, username, role }).expect(201)).body.data
+  const hire = async ({ send, business }: { send: Owner['send']; business: { id: number } }, username: string, role: StaffRole = 'staff') => {
+    const staff = (await send('post', '/staff', { ...ACCOUNT, businessId: business.id, username, role }).expect(201)).body.data
     return { send: await signIn(staff.email), staff }
   }
 
@@ -144,7 +144,7 @@ describe('Staff (e2e)', () => {
       expect([ada.business.slug, bob.business.slug]).toEqual(['salon-ada', 'salon-ada-2'])
       expect((await hire(ada, 'grace')).staff.email).toBe('grace@salon-ada.bookie')
       expect((await hire(bob, 'grace')).staff.email).toBe('grace@salon-ada-2.bookie')
-      expect((await ada.send('post', ada.path, { ...ACCOUNT, username: 'GRACE' }).expect(409)).body.error.code).toBe('EMAIL_ALREADY_USED')
+      expect((await ada.send('post', '/staff', { ...ACCOUNT, businessId: ada.business.id, username: 'GRACE' }).expect(409)).body.error.code).toBe('EMAIL_ALREADY_USED')
       expect(await db.query('select id from staff')).toHaveLength(4)
 
       await ada.send('patch', `/businesses/mine/${ada.business.id}`, { name: 'Renamed' }).expect(200)
@@ -153,10 +153,11 @@ describe('Staff (e2e)', () => {
 
     it('refuses invalid bodies, and nobody can register such an address', async () => {
       const owner = await createBusiness()
-      const valid = { ...ACCOUNT, username: 'grace' }
-      for (const bad of [{}, { ...valid, username: 'a b' }, { ...valid, username: 'a@b.co' }, { ...valid, username: '-grace' }, { ...valid, password: 'short' }, { ...valid, role: 'owner' }, { ...valid, email: 'a@b.co' }, { ...valid, abilities: [] }]) {
-        await owner.send('post', owner.path, bad).expect(400)
+      const valid = { ...ACCOUNT, businessId: owner.business.id, username: 'grace' }
+      for (const bad of [{}, { ...valid, businessId: undefined }, { ...valid, businessId: 0 }, { ...valid, username: 'a b' }, { ...valid, username: 'a@b.co' }, { ...valid, username: '-grace' }, { ...valid, password: 'short' }, { ...valid, role: 'owner' }, { ...valid, email: 'a@b.co' }, { ...valid, abilities: [] }]) {
+        await owner.send('post', '/staff', bad).expect(400)
       }
+      for (const query of ['', '?businessId=x', `?businessId=${owner.business.id}&role=staff`]) await owner.send('get', `/staff${query}`).expect(400)
       await post('/auth/register', { ...ACCOUNT, email: 'grace@salon-owner.bookie' }).expect(400)
     })
 
@@ -172,7 +173,7 @@ describe('Staff (e2e)', () => {
     expect(staffSchema.strict().safeParse(first).success).toBe(true)
     expect(first).toMatchObject({ userId: owner.business.ownerId, email: 'owner@example.com', role: 'owner' })
 
-    const path = `${owner.path}/${first.id}`
+    const path = `/staff/${first.id}`
     await manager.send('post', `${path}/reset-password`, { password: 'another password' }).expect(403)
     await owner.send('post', `${path}/reset-password`, { password: 'another password' }).expect(403)
     await owner.send('patch', path, { role: 'staff' }).expect(403)
@@ -186,15 +187,15 @@ describe('Staff (e2e)', () => {
     it("lets a manager create staff and reset their passwords, but not touch managers, roles or delete", async () => {
       const owner = await createBusiness()
       const manager = await hire(owner, 'boss', 'manager')
-      const { staff } = await hire({ send: manager.send, path: owner.path }, 'grace')
-      await manager.send('post', `${owner.path}/${staff.id}/reset-password`, { password: 'another password' }).expect(200)
+      const { staff } = await hire({ send: manager.send, business: owner.business }, 'grace')
+      await manager.send('post', `/staff/${staff.id}/reset-password`, { password: 'another password' }).expect(200)
 
-      await manager.send('post', owner.path, { ...ACCOUNT, username: 'boss2', role: 'manager' }).expect(403)
-      await manager.send('post', `${owner.path}/${manager.staff.id}/reset-password`, { password: 'another password' }).expect(403)
-      await manager.send('patch', `${owner.path}/${staff.id}`, { role: 'manager' }).expect(403)
-      await manager.send('post', `${owner.path}/${staff.id}/deactivate`).expect(403)
-      await manager.send('post', `${owner.path}/${staff.id}/reactivate`).expect(403)
-      await manager.send('delete', `${owner.path}/${staff.id}`).expect(403)
+      await manager.send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'boss2', role: 'manager' }).expect(403)
+      await manager.send('post', `/staff/${manager.staff.id}/reset-password`, { password: 'another password' }).expect(403)
+      await manager.send('patch', `/staff/${staff.id}`, { role: 'manager' }).expect(403)
+      await manager.send('post', `/staff/${staff.id}/deactivate`).expect(403)
+      await manager.send('post', `/staff/${staff.id}/reactivate`).expect(403)
+      await manager.send('delete', `/staff/${staff.id}`).expect(403)
       expect((await owner.send('get', owner.path).expect(200)).body.data).toHaveLength(3)
     })
 
@@ -202,12 +203,12 @@ describe('Staff (e2e)', () => {
       const owner = await createBusiness()
       const { send, staff } = await hire(owner, 'grace')
       expect((await send('get', owner.path).expect(200)).body.data.slice(1)).toEqual([staff])
-      await send('post', owner.path, { ...ACCOUNT, username: 'joan' }).expect(403)
-      await send('post', `${owner.path}/${staff.id}/reset-password`, { password: 'another password' }).expect(403)
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'joan' }).expect(403)
+      await send('post', `/staff/${staff.id}/reset-password`, { password: 'another password' }).expect(403)
 
       await db.query("update users set abilities = array_append(abilities, 'staff:mod') where id = $1", [staff.userId])
-      await send('post', owner.path, { ...ACCOUNT, username: 'joan' }).expect(201)
-      await send('post', owner.path, { ...ACCOUNT, username: 'boss', role: 'manager' }).expect(403)
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'joan' }).expect(201)
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'boss', role: 'manager' }).expect(403)
     })
 
     it('shows clients and visitors nothing', async () => {
@@ -217,7 +218,7 @@ describe('Staff (e2e)', () => {
       await client('get', owner.path).expect(403)
       await client('get', '/staff/me').expect(403)
       await request(app.getHttpServer()).get(owner.path).expect(401)
-      await post(owner.path, { ...ACCOUNT, username: 'grace' }).expect(401)
+      await post('/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'grace' }).expect(401)
     })
 
     it("hides a business from other businesses' owners and managers", async () => {
@@ -228,15 +229,15 @@ describe('Staff (e2e)', () => {
 
       for (const { send } of [bob, manager]) {
         await send('get', ada.path).expect(404)
-        await send('post', ada.path, { ...ACCOUNT, username: 'spy' }).expect(404)
-        // Ada's staff, through her business and through Bob's.
-        for (const path of [ada.path, bob.path]) await send('post', `${path}/${staff.id}/reset-password`, { password: 'another password' }).expect(404)
+        await send('post', '/staff', { ...ACCOUNT, businessId: ada.business.id, username: 'spy' }).expect(404)
+        // Someone else's staff answers exactly as an id nobody has.
+        const [theirs, nobody] = await Promise.all([staff.id, 2_000_000_000].map((id) => send('post', `/staff/${id}/reset-password`, { password: 'another password' }).expect(404)))
+        expect(theirs!.body).toEqual(nobody!.body)
       }
-      for (const path of [ada.path, bob.path]) {
-        await bob.send('patch', `${path}/${staff.id}`, { role: 'manager' }).expect(404)
-        await bob.send('post', `${path}/${staff.id}/deactivate`).expect(404)
-        await bob.send('delete', `${path}/${staff.id}`).expect(404)
-      }
+      await bob.send('patch', `/staff/${staff.id}`, { role: 'manager' }).expect(404)
+      await bob.send('post', `/staff/${staff.id}/deactivate`).expect(404)
+      await bob.send('post', `/staff/${staff.id}/reactivate`).expect(404)
+      await bob.send('delete', `/staff/${staff.id}`).expect(404)
       expect((await ada.send('get', ada.path).expect(200)).body.data.slice(1)).toEqual([staff])
       await signIn(staff.email)
     })
@@ -246,12 +247,12 @@ describe('Staff (e2e)', () => {
     it('changes a role and its abilities at once', async () => {
       const owner = await createBusiness()
       const { send, staff } = await hire(owner, 'grace')
-      expect((await owner.send('patch', `${owner.path}/${staff.id}`, { role: 'manager' }).expect(200)).body.data).toEqual({ ...staff, role: 'manager' })
-      await send('post', owner.path, { ...ACCOUNT, username: 'x' }).expect(400)
-      await send('post', owner.path, { ...ACCOUNT, username: 'joan' }).expect(201)
-      await owner.send('patch', `${owner.path}/${staff.id}`, { role: 'staff' }).expect(200)
-      await send('post', owner.path, { ...ACCOUNT, username: 'mary' }).expect(403)
-      await owner.send('patch', `${owner.path}/${staff.id}`, { role: 'owner' }).expect(400)
+      expect((await owner.send('patch', `/staff/${staff.id}`, { role: 'manager' }).expect(200)).body.data).toEqual({ ...staff, role: 'manager' })
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'x' }).expect(400)
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'joan' }).expect(201)
+      await owner.send('patch', `/staff/${staff.id}`, { role: 'staff' }).expect(200)
+      await send('post', '/staff', { ...ACCOUNT, businessId: owner.business.id, username: 'mary' }).expect(403)
+      await owner.send('patch', `/staff/${staff.id}`, { role: 'owner' }).expect(400)
     })
 
     it('resets a password, which signs them out and unlocks their sign-in', async () => {
@@ -260,8 +261,8 @@ describe('Staff (e2e)', () => {
       await db.query("insert into login_attempts (email, count, expires_at) values ($1, 50, now() + interval '10 minutes') on conflict (email) do update set count = 50, expires_at = excluded.expires_at", [staff.email])
       await post('/auth/login', { email: staff.email, password: PASSWORD }).expect(429)
 
-      await owner.send('post', `${owner.path}/${staff.id}/reset-password`, { password: 'short' }).expect(400)
-      expect((await owner.send('post', `${owner.path}/${staff.id}/reset-password`, { password: 'a brand new one' }).expect(200)).body.data).toEqual(staff)
+      await owner.send('post', `/staff/${staff.id}/reset-password`, { password: 'short' }).expect(400)
+      expect((await owner.send('post', `/staff/${staff.id}/reset-password`, { password: 'a brand new one' }).expect(200)).body.data).toEqual(staff)
       await send('get', '/auth/me').expect(401)
       await post('/auth/login', { email: staff.email, password: PASSWORD }).expect(401)
       await signIn(staff.email, 'a brand new one')
@@ -270,12 +271,12 @@ describe('Staff (e2e)', () => {
     it('deactivates an account at once, and reactivates it', async () => {
       const owner = await createBusiness()
       const { send, staff } = await hire(owner, 'grace')
-      expect((await owner.send('post', `${owner.path}/${staff.id}/deactivate`).expect(200)).body.data).toEqual({ ...staff, isActive: false })
+      expect((await owner.send('post', `/staff/${staff.id}/deactivate`).expect(200)).body.data).toEqual({ ...staff, isActive: false })
       await send('get', owner.path).expect(403)
       expect((await post('/auth/login', { email: staff.email, password: PASSWORD }).expect(403)).body.error.code).toBe('ACCOUNT_DEACTIVATED')
       expect((await owner.send('get', owner.path).expect(200)).body.data.slice(1)).toEqual([{ ...staff, isActive: false }])
 
-      await owner.send('post', `${owner.path}/${staff.id}/reactivate`).expect(200)
+      await owner.send('post', `/staff/${staff.id}/reactivate`).expect(200)
       await send('get', '/auth/me').expect(401)
       await signIn(staff.email)
     })
@@ -284,8 +285,8 @@ describe('Staff (e2e)', () => {
       const owner = await createBusiness()
       const { send, staff } = await hire(owner, 'grace', 'manager')
       await send('post', '/auth/delete-account', { password: PASSWORD }).expect(403)
-      await owner.send('delete', `${owner.path}/${staff.id}`).expect(200)
-      await owner.send('delete', `${owner.path}/${staff.id}`).expect(404)
+      await owner.send('delete', `/staff/${staff.id}`).expect(200)
+      await owner.send('delete', `/staff/${staff.id}`).expect(404)
 
       expect(await userOf(staff.email)).toBeUndefined()
       await send('get', '/auth/me').expect(401)
@@ -310,7 +311,7 @@ describe('Staff (e2e)', () => {
     await seedUsers(db)
     const send = await signIn('owner@bookie.test', 'password123')
     const [{ id }] = (await send('get', '/businesses/mine').expect(200)).body.data
-    await hire({ send, path: `/businesses/${id}/staff` }, 'grace')
+    await hire({ send, business: { id } }, 'grace')
     await seedUsers(db)
     const rows: { email: string }[] = await db.query("select u.email from staff s join users u on u.id = s.user_id join businesses b on b.id = s.business_id join users o on o.id = b.owner_id where o.email = 'owner@bookie.test'")
     expect(rows.map(({ email }) => email)).toEqual(expect.arrayContaining(['manager@bookie.test', 'staff@bookie.test']))

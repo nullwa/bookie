@@ -7,22 +7,26 @@ import { idParamsSchema } from './api.schema.ts'
 //#region Requests
 
 /**
- * Route parameters of `/businesses/:id/services/:serviceId`: the business, and the service.
+ * Query of `GET /services`: the business whose services to list.
+ * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
+ *
+ * @example { businessId: 7 }
  */
-export const serviceParamsSchema = idParamsSchema.extend({
-  serviceId: idParamsSchema.shape.id,
+export const listServicesSchema = z.strictObject({
+  businessId: idParamsSchema.shape.id,
 })
 
 /**
- * Body of `POST /businesses/:id/services`.
+ * Body of `POST /services`: the service to add to the business `businessId`.
  * `duration` is in minutes, up to a day; `price` in the smallest unit of the business's currency
  * (`25000` millimes is 25 TND, `2500` cents is 25 EUR), `0` for a free service.
  * `staffIds` are the people who perform it (`id` in the staff list); the owner does unless given.
  * Unknown fields are rejected.
  *
- * @example { name: 'Haircut', duration: 45, price: 25000, staffIds: [1, 3] }
+ * @example { businessId: 7, name: 'Haircut', duration: 45, price: 25000, staffIds: [1, 3] }
  */
 export const createServiceSchema = z.strictObject({
+  businessId: z.int().min(1).max(2_147_483_647),
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(1000).nullable().default(null),
   duration: z.int().min(5).max(1_440),
@@ -32,7 +36,7 @@ export const createServiceSchema = z.strictObject({
 })
 
 /**
- * Body of `PATCH /businesses/:id/services/:serviceId`: only the fields sent are changed.
+ * Body of `PATCH /services/:id`: only the fields sent are changed. A service stays in its business.
  * `staffIds` replaces everyone who performs the service. Same rules as {@link createServiceSchema},
  * without its defaults (`unwrap()`): they would overwrite the fields left out. Unknown fields are rejected.
  *

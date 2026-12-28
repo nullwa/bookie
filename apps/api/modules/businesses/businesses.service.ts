@@ -4,7 +4,7 @@ import { Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
 import { PLAN_MAX_BUSINESSES, slugify } from '@bookie/kit'
-import type { Business, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit'
+import type { Business, BusinessWithStaff, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -62,15 +62,17 @@ export class BusinessesService {
   }
 
   /**
-   * Finds one of an owner's businesses.
+   * Finds one of an owner's businesses, with its staff in the order they were added: the owner first.
    *
    * @param ownerId The owner's id.
    * @param id The business's id.
    * @returns The business, or `null` if there is none, or it is someone else's.
    */
-  async findByOwner(ownerId: number, id: number): Promise<Business | null> {
+  async findByOwner(ownerId: number, id: number): Promise<BusinessWithStaff | null> {
     const business = await this._businessRepository.findOneBy({ id, ownerId })
-    return business?.to() ?? null
+    if (!business) return null
+    const staff = await this._businessRepository.manager.find(StaffEntity, { where: { businessId: id }, relations: { user: true }, order: { id: 'ASC' } })
+    return { ...business.to(), staff: staff.map((member) => member.to()) }
   }
 
   /**

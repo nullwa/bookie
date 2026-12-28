@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpStatus, Param, Patch, Post } from '@nestjs/common'
-import { ApiParam, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Delete, Get, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
+import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateServiceDto, IdParamsDto, ServiceParamsDto, UpdateServiceDto, serviceSchema } from '@bookie/kit'
+import { CreateServiceDto, IdParamsDto, ListServicesDto, UpdateServiceDto, serviceSchema } from '@bookie/kit'
 import type { AuthUser, Service } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
@@ -10,25 +10,26 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { ServicesService } from '@/modules/services/services.service'
 
 /**
- * Routes under `/businesses/:id/services`, for the people of that business.
- * Each needs a `service:*` ability; a business the user isn't part of answers `NOT_FOUND`, as if it
- * didn't exist. The work is done by {@link ServicesService}.
+ * Routes under `/services`, about what a business offers, for the people of that business.
+ * A service's id also says which business it is in. Creating and listing name the business with
+ * `businessId`.
+ *
+ * Each route needs a `service:*` ability. A business the user isn't part of, or its services, answers
+ * `NOT_FOUND`, as if it didn't exist. The work is done by {@link ServicesService}.
  */
 @ApiTags('Services')
-@ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
 @Abilities('service:view')
-@Controller('businesses/:id/services')
+@Controller('services')
 export class ServicesController {
   constructor(private readonly _servicesService: ServicesService) {}
 
   //#region Services
 
   /**
-   * `POST /businesses/:id/services`: adds a service.
+   * `POST /services`: adds a service.
    *
-   * @param params The id of the business.
    * @param me The signed-in user.
-   * @param dto The new service.
+   * @param dto The new service, and its business.
    * @returns The service.
    * @throws ApiException `FORBIDDEN` (403) without the `service:mod` ability.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or one of
@@ -44,14 +45,14 @@ export class ServicesController {
   })
   @Abilities('service:mod')
   @Post()
-  create(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: CreateServiceDto): Promise<Service> {
-    return this._servicesService.create(me, id, dto)
+  create(@CurrentUser() me: AuthUser, @Body() dto: CreateServiceDto): Promise<Service> {
+    return this._servicesService.create(me, dto)
   }
 
   /**
-   * `GET /businesses/:id/services`: the services of a business.
+   * `GET /services`: the services of a business.
    *
-   * @param params The id of the business.
+   * @param query The id of the business.
    * @param me The signed-in user.
    * @returns The services, by name.
    * @throws ApiException `FORBIDDEN` (403) without the `service:view` ability.
@@ -61,21 +62,22 @@ export class ServicesController {
     summary: 'List the services',
     description: 'The services of a business, by name, for the people of that business. Hidden ones are included, with isActive false.',
     response: serviceSchema.array(),
-    errors: ['FORBIDDEN', 'NOT_FOUND'],
+    errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
+  @ApiQuery({ name: 'businessId', type: 'integer', description: "The business's id." })
   @Get()
-  list(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Service[]> {
-    return this._servicesService.list(me, id)
+  list(@Query() { businessId }: ListServicesDto, @CurrentUser() me: AuthUser): Promise<Service[]> {
+    return this._servicesService.list(me, businessId)
   }
 
   /**
-   * `GET /businesses/:id/services/:serviceId`: one service.
+   * `GET /services/:id`: one service.
    *
-   * @param params The ids of the business and of the service.
+   * @param params The id of the service.
    * @param me The signed-in user.
    * @returns The service.
    * @throws ApiException `FORBIDDEN` (403) without the `service:view` ability.
-   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such service.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of its business.
    */
   @ApiDoc({
     summary: 'Get a service',
@@ -83,22 +85,22 @@ export class ServicesController {
     response: serviceSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @ApiParam({ name: 'serviceId', type: 'integer', description: "The service's id." })
-  @Get(':serviceId')
-  findOne(@Param() { id, serviceId }: ServiceParamsDto, @CurrentUser() me: AuthUser): Promise<Service> {
-    return this._servicesService.findOne(me, id, serviceId)
+  @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })
+  @Get(':id')
+  findOne(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Service> {
+    return this._servicesService.findOne(me, id)
   }
 
   /**
-   * `PATCH /businesses/:id/services/:serviceId`: changes a service, or who performs it.
+   * `PATCH /services/:id`: changes a service, or who performs it.
    *
-   * @param params The ids of the business and of the service.
+   * @param params The id of the service.
    * @param me The signed-in user.
    * @param dto The fields to change.
    * @returns The service as it is now.
    * @throws ApiException `FORBIDDEN` (403) without the `service:mod` ability.
-   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, it has no such
-   * service, or one of `staffIds` isn't part of it.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
+   * `staffIds` isn't part of its business.
    */
   @ApiDoc({
     summary: 'Update a service',
@@ -107,31 +109,31 @@ export class ServicesController {
     response: serviceSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @ApiParam({ name: 'serviceId', type: 'integer', description: "The service's id." })
+  @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })
   @Abilities('service:mod')
-  @Patch(':serviceId')
-  update(@Param() { id, serviceId }: ServiceParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateServiceDto): Promise<Service> {
-    return this._servicesService.update(me, id, serviceId, dto)
+  @Patch(':id')
+  update(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateServiceDto): Promise<Service> {
+    return this._servicesService.update(me, id, dto)
   }
 
   /**
-   * `DELETE /businesses/:id/services/:serviceId`: deletes a service.
+   * `DELETE /services/:id`: deletes a service.
    *
-   * @param params The ids of the business and of the service.
+   * @param params The id of the service.
    * @param me The signed-in user.
    * @throws ApiException `FORBIDDEN` (403) without the `service:delete` ability.
-   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such service.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user isn't part of its business.
    */
   @ApiDoc({
     summary: 'Delete a service',
     description: 'Deletes a service for good. To only stop offering it, set isActive to false instead. Needs the service:delete ability (owners have it).',
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @ApiParam({ name: 'serviceId', type: 'integer', description: "The service's id." })
+  @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })
   @Abilities('service:delete')
-  @Delete(':serviceId')
-  remove(@Param() { id, serviceId }: ServiceParamsDto, @CurrentUser() me: AuthUser): Promise<void> {
-    return this._servicesService.remove(me, id, serviceId)
+  @Delete(':id')
+  remove(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<void> {
+    return this._servicesService.remove(me, id)
   }
 
   //#endregion
