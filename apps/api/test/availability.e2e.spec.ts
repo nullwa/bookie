@@ -6,8 +6,8 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { availabilitySchema, dayOffSchema, openingHoursSchema } from '@bookie/kit'
-import type { Availability, OpeningRange, Staff, StaffRole, UserRole } from '@bookie/kit'
+import { availabilitySchema, blockedTimeSchema, openingHoursSchema } from '@bookie/kit'
+import type { Availability, BlockedTime, OpeningRange, Staff, StaffRole, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
 import { UsersService } from '@/modules/users/users.service'
@@ -81,17 +81,19 @@ describe('Availability (e2e)', () => {
    * @param email The owner's address.
    * @param timezone The business's time zone.
    * @returns `send`, which sends a request as the owner, the ids of the business, the service and the
-   * owner's place, and shortcuts: `hire`, `open` (sets a week) and `startsOf` (the free times of a date).
+   * owner's place, and shortcuts: `hire`, `open` (sets the week),
+   * `block`, `find` and `startsOf` (the free times of a date).
    */
   const createBusiness = async (email = 'owner@example.com', timezone = 'Africa/Tunis') => {
     const send = await createUser('owner', email)
     const businessId: number = (await send('post', '/businesses', { name: 'Salon', timezone }).expect(201)).body.data.id
     const { id: serviceId, staffIds } = (await send('post', '/services', { businessId, name: 'Haircut', duration: 60, price: 0 }).expect(201)).body.data as { id: number; staffIds: number[] }
     const hire = async (username: string, role: StaffRole = 'staff') => (await send('post', '/staff', { businessId, username, password: PASSWORD, firstName: 'Grace', lastName: 'Hopper', role }).expect(201)).body.data as Staff
-    const open = (hours: OpeningRange[], staffId?: number) => send('put', '/availability/hours', { businessId, staffId, hours }).expect(200)
+    const open = (hours: OpeningRange[]) => send('put', '/availability/hours', { businessId, hours }).expect(200)
+    const block = async (startsAt: string, endsAt: string, staffId?: number) => (await send('post', '/availability/blocked', { businessId, staffId, startsAt, endsAt }).expect(201)).body.data as BlockedTime
     const find = async (date: string, query = '') => (await send('get', `/availability?serviceId=${serviceId}&date=${date}${query}`).expect(200)).body.data as Availability
     const startsOf = async (date: string, query = '') => (await find(date, query)).slots.map(({ startsAt }) => startsAt.slice(11, 16))
-    return { send, businessId, serviceId, ownerId: staffIds[0]!, hire, open, find, startsOf }
+    return { send, businessId, serviceId, ownerId: staffIds[0]!, hire, open, block, find, startsOf }
   }
 
   const range = (weekday: number, opensAt: string, closesAt: string): OpeningRange => ({ weekday, opensAt, closesAt })
@@ -102,7 +104,7 @@ describe('Availability (e2e)', () => {
     it('is closed at first, then replaces the whole week, in order', async () => {
       const { send, businessId, open } = await createBusiness()
       const read = async () => (await send('get', `/availability/hours?businessId=${businessId}`).expect(200)).body.data
-      expect(await read()).toEqual({ businessId, staffId: null, inherited: false, hours: [] })
+      expect(await read()).toEqual({ businessId, hours: [] })
 
       const set = (await open([range(2, '09:00', '24:00'), range(1, '14:00', '18:00'), range(1, '09:00', '13:00')])).body.data
       expect(openingHoursSchema.strict().safeParse(set).success).toBe(true)
@@ -113,97 +115,159 @@ describe('Availability (e2e)', () => {
       expect((await read()).hours).toEqual([range(7, '10:00', '12:00')])
     })
 
-    it("gives someone their own week, or the business's", async () => {
-      const { send, businessId, hire, open } = await createBusiness()
-      const { id } = await hire('grace')
-      const read = async () => (await send('get', `/availability/hours?businessId=${businessId}&staffId=${id}`).expect(200)).body.data
-      await open([range(1, '09:00', '17:00')])
-      expect(await read()).toEqual({ businessId, staffId: id, inherited: true, hours: [range(1, '09:00', '17:00')] })
-      await open([range(3, '10:00', '12:00')], id)
-      expect(await read()).toEqual({ businessId, staffId: id, inherited: false, hours: [range(3, '10:00', '12:00')] })
-      await open([], id)
-      expect((await read()).inherited).toBe(true)
-    })
-
     it('rejects impossible and overlapping hours', async () => {
       const { send, businessId, open } = await createBusiness()
       for (const hours of [undefined, [range(0, '09:00', '17:00')], [range(8, '09:00', '17:00')], [range(1, '17:00', '09:00')], [range(1, '09:00', '09:00')], [range(1, '9:00', '17:00')], [range(1, '24:00', '24:00')], [range(1, '09:00', '24:30')], [range(1, '09:00', '13:00'), range(1, '12:00', '18:00')]]) {
         await send('put', '/availability/hours', { businessId, hours }).expect(400)
       }
+      await send('put', '/availability/hours', { businessId, staffId: 1, hours: [] }).expect(400)
       await open([range(1, '09:00', '12:00'), range(1, '12:00', '18:00')])
     })
   })
 
-  describe('days off', () => {
-    it('adds, lists and deletes them', async () => {
-      const { send, businessId, hire } = await createBusiness()
+  describe('blocked time', () => {
+    it('blocks, lists and unblocks times, for everyone or for one person', async () => {
+      const { send, businessId, hire, open, block } = await createBusiness()
+      await open([range(1, '09:00', '17:00')])
       const { id: staffId } = await hire('grace')
-      const theirs = (await send('post', '/availability/days-off', { businessId, staffId, startsOn: '2030-08-01', endsOn: '2030-08-15', reason: 'Holidays' }).expect(201)).body.data
-      const closed = (await send('post', '/availability/days-off', { businessId, startsOn: '2030-01-01', endsOn: '2030-01-01' }).expect(201)).body.data
-      expect(dayOffSchema.strict().safeParse(theirs).success).toBe(true)
-      expect(theirs).toMatchObject({ businessId, staffId, startsOn: '2030-08-01', endsOn: '2030-08-15', reason: 'Holidays' })
+      const theirs = (await send('post', '/availability/blocked', { businessId, staffId, startsAt: '2030-08-05T14:00:00+01:00', endsAt: '2030-08-05T17:00:00+01:00', reason: 'Holidays' }).expect(201)).body.data
+      const closed = await block('2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')
+      expect(blockedTimeSchema.strict().safeParse(theirs).success).toBe(true)
+      expect(theirs).toMatchObject({ businessId, staffId, startsAt: '2030-08-05T13:00:00.000Z', endsAt: '2030-08-05T16:00:00.000Z', reason: 'Holidays' })
       expect(closed).toMatchObject({ staffId: null, reason: null })
-      expect((await send('get', `/availability/days-off?businessId=${businessId}`).expect(200)).body.data).toEqual([closed, theirs])
+      expect((await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data).toEqual([closed, theirs])
 
-      await send('delete', `/availability/days-off/${closed.id}`).expect(200)
-      await send('delete', `/availability/days-off/${closed.id}`).expect(404)
+      await send('delete', `/availability/blocked/${closed.id}`).expect(200)
+      await send('delete', `/availability/blocked/${closed.id}`).expect(404)
       await send('delete', `/staff/${staffId}`).expect(200)
-      expect((await send('get', `/availability/days-off?businessId=${businessId}`).expect(200)).body.data).toEqual([])
+      expect((await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data).toEqual([])
     })
 
-    it("keeps hours and days off apart: an hours row can't be deleted as a day off", async () => {
-      const { send, open } = await createBusiness()
+    it('rejects impossible times', async () => {
+      const { send, businessId } = await createBusiness()
+      for (const [startsAt, endsAt] of [['2030-01-01T10:00:00Z', '2030-01-01T10:00:00Z'], ['2030-01-01T10:00:00Z', '2030-01-01T10:30:00+01:00'], ['2030-01-01T10:00:00', '2030-01-01T11:00:00'], ['2030-01-02', '2030-01-01'], ['2030-02-30', '2030-03-01'], ['2030-01-01', '2030-01-02T00:00:00Z'], ['2030-01-01T10:00:00Z', '2030-01-02'], ['0001-01-01T00:00:00Z', '2030-01-01T00:00:00Z'], ['2030-01-01T10:00:00Z', undefined]]) {
+        await send('post', '/availability/blocked', { businessId, startsAt, endsAt }).expect(400)
+      }
+    })
+
+    it('blocks whole days, midnight to midnight where the business is', async () => {
+      const { ownerId, open, block, startsOf } = await createBusiness('owner@example.com', 'Europe/Paris')
+      await open([1, 2, 3].map((weekday) => range(weekday, '09:00', '10:00')))
+      expect(await block(MONDAY, MONDAY)).toMatchObject({ staffId: null, startsAt: '2030-01-06T23:00:00.000Z', endsAt: '2030-01-07T23:00:00.000Z' })
+      expect(await block('2030-01-08', '2030-01-08', ownerId)).toMatchObject({ staffId: ownerId, startsAt: '2030-01-07T23:00:00.000Z', endsAt: '2030-01-08T23:00:00.000Z' })
+      expect(await Promise.all([MONDAY, '2030-01-08', '2030-01-09'].map((date) => startsOf(date)))).toEqual([[], [], ['08:00']])
+
+      // The clocks go forward on 31 March: that day lasts 23 hours.
+      expect(await block('2030-03-31', '2030-03-31')).toMatchObject({ startsAt: '2030-03-30T23:00:00.000Z', endsAt: '2030-03-31T22:00:00.000Z' })
+    })
+
+    it("keeps one person's time within the opening hours, but not the whole business's", async () => {
+      const { send, businessId, ownerId: staffId, open, block } = await createBusiness()
+      const refuse = async (startsAt: string, endsAt: string) => {
+        const { body } = await send('post', '/availability/blocked', { businessId, staffId, startsAt, endsAt }).expect(400)
+        expect(body.error.code, startsAt).toBe('VALIDATION_FAILED')
+      }
+      const at = (time: string, date = MONDAY) => `${date}T${time}:00+01:00`
+      await refuse(at('10:00'), at('11:00'))
+      await refuse(MONDAY, MONDAY)
+      await open([range(1, '09:00', '13:00'), range(1, '14:00', '18:00'), range(2, '09:00', '13:00')])
+
+      // The whole morning, over the break, to closing time, and the same hour said in UTC.
+      for (const [from, to] of [['09:00', '13:00'], ['12:00', '15:00'], ['17:00', '18:00']]) await block(at(from!), at(to!), staffId)
+      await block(`${MONDAY}T08:00:00Z`, `${MONDAY}T09:00:00Z`, staffId)
+      // Before opening, past closing, in or up to the break, a closed day, and from one day to the next.
+      for (const [from, to] of [['08:59', '10:00'], ['17:00', '18:01'], ['13:15', '13:45'], ['12:00', '13:30'], ['13:00', '15:00'], ['18:00', '19:00']]) await refuse(at(from!), at(to!))
+      await refuse(at('10:00', '2030-01-09'), at('11:00', '2030-01-09'))
+      await refuse(at('17:00'), at('10:00', '2030-01-08'))
+
+      // Whole days need one the business opens on: Wednesday to Sunday has none, up to Monday has.
+      await refuse('2030-01-09', '2030-01-13')
+      await block('2030-01-09', '2030-01-14', staffId)
+      await block('2030-01-09', '2030-02-28', staffId)
+
+      await block(at('02:00', '2030-01-09'), at('20:00', '2030-01-10'))
+      await block('2030-01-13', '2030-01-13')
+    })
+
+    it('blocks nothing in the past, for everyone or for one person', async () => {
+      const { send, businessId, ownerId, open, block } = await createBusiness('owner@example.com', 'UTC')
+      await open([1, 2, 3, 4, 5, 6, 7].map((weekday) => range(weekday, '00:00', '24:00')))
+      const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+      const day = (days: number) => later(days * 24 * 60).slice(0, 10)
+      for (const staffId of [undefined, ownerId]) {
+        for (const [startsAt, endsAt] of [[later(-120), later(-60)], [later(-5), later(60)], [day(-1), day(-1)], [day(-1), day(1)]]) {
+          const { body } = await send('post', '/availability/blocked', { businessId, staffId, startsAt, endsAt }).expect(400)
+          expect(body.error.message).toBe("You can't block a time in the past.")
+        }
+        await block(day(0), day(0), staffId)
+      }
+      await block(later(0), later(60))
+    })
+
+    it('keeps the two kinds of rows apart, in the database too', async () => {
+      const { send, ownerId, open } = await createBusiness()
       await open([range(1, '09:00', '17:00')])
       const [{ id }] = await db.query<{ id: number }[]>('select id from availabilities')
-      await send('delete', `/availability/days-off/${id}`).expect(404)
-      expect(await db.query("insert into availabilities (type, business_id) select 'day-off', id from businesses").catch((error: Error) => error.message)).toContain('availabilities_type_check')
+      await send('delete', `/availability/blocked/${id}`).expect(404)
+      const failure = (sql: string, values: unknown[] = []) => db.query(sql, values).then(() => '', (error: Error) => error.message)
+      expect(await failure("insert into availabilities (type, business_id) select 'blocked', id from businesses")).toContain('availabilities_columns_check')
+      expect(await failure('update availabilities set staff_id = $1', [ownerId])).toContain('availabilities_columns_check')
+      expect(await failure("insert into availabilities (type, business_id, starts_at, ends_at) values ('blocked', 2000000000, now(), now() + interval '1 hour')")).toContain('foreign key')
     })
 
-    it('rejects impossible dates', async () => {
-      const { send, businessId } = await createBusiness()
-      for (const [startsOn, endsOn] of [['2030-02-30', '2030-03-01'], ['2030-01-02', '2030-01-01'], ['01/01/2030', '2030-01-02'], ['0001-01-01', '2030-01-01'], ['2030-01-01', undefined]]) {
-        await send('post', '/availability/days-off', { businessId, startsOn, endsOn }).expect(400)
-      }
+    it('goes with the business', async () => {
+      const { send, open, block } = await createBusiness()
+      await open([range(1, '09:00', '17:00')])
+      await block('2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')
+      await send('post', '/auth/delete-account', { password: PASSWORD }).expect(200)
+      expect(await db.query('select id from availabilities')).toEqual([])
     })
   })
 
   describe('rights', () => {
-    it('lets managers change schedules, staff read them, and clients neither', async () => {
-      const { businessId, hire } = await createBusiness()
-      const manager = await signIn((await hire('boss', 'manager')).email)
-      const staff = await signIn((await hire('grace')).email)
+    it('lets managers change the calendar, staff only their own time, and clients nothing', async () => {
+      const { send: owner, businessId, ownerId, hire } = await createBusiness()
+      const boss = await hire('boss', 'manager')
+      const grace = await hire('grace')
+      const [manager, staff] = [await signIn(boss.email), await signIn(grace.email)]
       const client = await createUser('client', 'client@example.com')
-      const week = { businessId, hours: [] }
-      const dayOff = { businessId, startsOn: MONDAY, endsOn: MONDAY }
+      const week = { businessId, hours: [range(1, '09:00', '17:00')] }
+      const time = { businessId, startsAt: `${MONDAY}T10:00:00Z`, endsAt: `${MONDAY}T11:00:00Z` }
 
       await manager('put', '/availability/hours', week).expect(200)
-      const { id } = (await manager('post', '/availability/days-off', dayOff).expect(201)).body.data
-      for (const send of [staff, client]) {
-        await send('put', '/availability/hours', week).expect(403)
-        await send('post', '/availability/days-off', dayOff).expect(403)
-        await send('delete', `/availability/days-off/${id}`).expect(403)
-      }
-      for (const path of [`/availability/hours?businessId=${businessId}`, `/availability/days-off?businessId=${businessId}`]) {
+      await staff('put', '/availability/hours', week).expect(403)
+      const everyones = (await manager('post', '/availability/blocked', time).expect(201)).body.data
+      const owners = (await manager('post', '/availability/blocked', { ...time, staffId: ownerId }).expect(201)).body.data
+      for (const staffId of [undefined, ownerId, boss.id]) await staff('post', '/availability/blocked', { ...time, staffId }).expect(403)
+      for (const { id } of [everyones, owners]) await staff('delete', `/availability/blocked/${id}`).expect(403)
+
+      const own = (await staff('post', '/availability/blocked', { ...time, staffId: grace.id }).expect(201)).body.data
+      await staff('delete', `/availability/blocked/${own.id}`).expect(200)
+      const other = (await staff('post', '/availability/blocked', { ...time, staffId: grace.id }).expect(201)).body.data
+      await owner('delete', `/availability/blocked/${other.id}`).expect(200)
+
+      await client('put', '/availability/hours', week).expect(403)
+      await client('post', '/availability/blocked', time).expect(403)
+      await client('delete', `/availability/blocked/${owners.id}`).expect(403)
+      for (const path of [`/availability/hours?businessId=${businessId}`, `/availability/blocked?businessId=${businessId}`]) {
         await staff('get', path).expect(200)
         await client('get', path).expect(403)
         await request(app.getHttpServer()).get(path).expect(401)
       }
-      await manager('delete', `/availability/days-off/${id}`).expect(200)
     })
 
     it('keeps businesses apart, and their staff', async () => {
       const ada = await createBusiness('ada@example.com')
       const bob = await createBusiness('bob@example.com')
-      const { id } = (await ada.send('post', '/availability/days-off', { businessId: ada.businessId, startsOn: MONDAY, endsOn: MONDAY }).expect(201)).body.data
+      const [startsAt, endsAt] = [`${MONDAY}T10:00:00Z`, `${MONDAY}T11:00:00Z`]
+      const { id } = await ada.block(startsAt, endsAt)
       await bob.send('get', `/availability/hours?businessId=${ada.businessId}`).expect(404)
-      await bob.send('get', `/availability/days-off?businessId=${ada.businessId}`).expect(404)
+      await bob.send('get', `/availability/blocked?businessId=${ada.businessId}`).expect(404)
       await bob.send('put', '/availability/hours', { businessId: ada.businessId, hours: [] }).expect(404)
-      const [theirs, none] = await Promise.all([id, 2_000_000_000].map((id) => bob.send('delete', `/availability/days-off/${id}`).expect(404)))
+      await bob.send('post', '/availability/blocked', { businessId: ada.businessId, startsAt, endsAt }).expect(404)
+      await bob.send('post', '/availability/blocked', { businessId: bob.businessId, staffId: ada.ownerId, startsAt, endsAt }).expect(404)
+      const [theirs, none] = await Promise.all([id, 2_000_000_000].map((id) => bob.send('delete', `/availability/blocked/${id}`).expect(404)))
       expect(theirs!.body).toEqual(none!.body)
-
-      await bob.send('get', `/availability/hours?businessId=${bob.businessId}&staffId=${ada.ownerId}`).expect(404)
-      await bob.send('put', '/availability/hours', { businessId: bob.businessId, staffId: ada.ownerId, hours: [] }).expect(404)
-      await bob.send('post', '/availability/days-off', { businessId: bob.businessId, staffId: ada.ownerId, startsOn: MONDAY, endsOn: MONDAY }).expect(404)
     })
   })
 
@@ -228,25 +292,30 @@ describe('Availability (e2e)', () => {
       expect(await startsOf(MONDAY)).toEqual(['21:30', '21:45', '22:00'])
     })
 
-    it("counts each person's hours, days off and account", async () => {
-      const { send, businessId, serviceId, ownerId, hire, open, find, startsOf } = await createBusiness()
+    it('leaves out the times blocked for everyone, and the people whose time is blocked', async () => {
+      const { send, serviceId, ownerId, hire, open, block, find, startsOf } = await createBusiness()
       const { id } = await hire('grace')
-      await send('patch', `/services/${serviceId}`, { staffIds: [ownerId, id] }).expect(200)
-      await open([range(1, '09:00', '10:00')])
-      await open([range(1, '09:00', '10:15')], id)
-      const free = async () => (await find(MONDAY)).slots.map(({ staffIds }) => staffIds)
-      expect(await free()).toEqual([[ownerId, id], [id]])
-      expect(await startsOf(MONDAY, `&staffId=${ownerId}`)).toEqual(['08:00'])
+      await send('patch', `/services/${serviceId}`, { staffIds: [id, ownerId] }).expect(200)
+      await open([range(1, '09:00', '12:00')])
+      const free = async () => Object.fromEntries((await find(MONDAY)).slots.map(({ startsAt, staffIds }) => [startsAt.slice(11, 16), staffIds]))
+      const both = [ownerId, id]
+      const allDay = { '08:00': both, '08:15': both, '08:30': both, '08:45': both, '09:00': both, '09:15': both, '09:30': both, '09:45': both, '10:00': both }
+      expect(await free()).toEqual(allDay)
 
-      const away = (await send('post', '/availability/days-off', { businessId, staffId: id, startsOn: '2030-01-01', endsOn: MONDAY }).expect(201)).body.data
-      expect(await free()).toEqual([[ownerId]])
-      await send('delete', `/availability/days-off/${away.id}`).expect(200)
+      // 09:30 to 10:00 UTC: an hour-long service can end when it starts, and start when it ends.
+      const hers = await block(`${MONDAY}T09:30:00Z`, `${MONDAY}T10:00:00Z`, id)
+      const alone = [ownerId]
+      expect(await free()).toEqual({ ...allDay, '08:45': alone, '09:00': alone, '09:15': alone, '09:30': alone, '09:45': alone })
+      expect(await startsOf(MONDAY, `&staffId=${id}`)).toEqual(['08:00', '08:15', '08:30', '10:00'])
+
+      const everyones = await block('2030-01-01T00:00:00Z', `${MONDAY}T09:00:00Z`)
+      expect(await free()).toEqual({ '09:00': alone, '09:15': alone, '09:30': alone, '09:45': alone, '10:00': both })
+      for (const { id } of [hers, everyones]) await send('delete', `/availability/blocked/${id}`).expect(200)
+      expect(await free()).toEqual(allDay)
+
       await send('post', `/staff/${id}/deactivate`).expect(200)
-      expect(await free()).toEqual([[ownerId]])
-
-      await send('post', '/availability/days-off', { businessId, startsOn: MONDAY, endsOn: MONDAY }).expect(201)
-      expect(await free()).toEqual([])
-      expect(await startsOf('2030-01-14')).toEqual(['08:00'])
+      expect(await startsOf(MONDAY, `&staffId=${id}`)).toEqual([])
+      expect((await find(MONDAY)).slots.every(({ staffIds }) => staffIds.length === 1)).toBe(true)
     })
 
     it('stays right the day the clocks change', async () => {

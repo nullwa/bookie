@@ -46,8 +46,8 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   timezone: () => 'Africa/Tunis',
   opensAt: () => '09:00',
   closesAt: () => '17:00',
-  startsOn: () => '2027-08-01',
-  endsOn: () => '2027-08-15',
+  startsAt: () => `${nextWeek()}T13:00:00.000Z`,
+  endsAt: () => `${nextWeek()}T14:00:00.000Z`,
   accessToken: () => fakeJwt(),
   refreshToken: () => fakeJwt(),
 }
@@ -59,6 +59,13 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
 const EXAMPLE_OVERRIDES: Record<string, object> = {
   LoginDto: { email: `client@${SEED_EMAIL_DOMAIN}`, password: SEED_PASSWORD },
 }
+
+/**
+ * The date in a week, so that examples aren't in the past.
+ *
+ * @returns The date, as `YYYY-MM-DD`.
+ */
+const nextWeek = () => new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
 
 /**
  * A fake token, shaped like a real JWT.
@@ -140,7 +147,7 @@ export function setupDocs(app: INestApplication): void {
     .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
-    .addTag('Availability', 'When a service can be booked, and with whom, for anyone signed in. And what decides it, for the people of a business: its weekly hours, those of each person, and the days off.')
+    .addTag('Availability', 'When a service can be booked, and with whom, for anyone signed in. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

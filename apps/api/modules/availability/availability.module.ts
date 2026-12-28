@@ -7,7 +7,7 @@ import { AvailabilityEntity } from '@/modules/availability/entities/availability
 import { StaffModule } from '@/modules/staff/staff.module'
 
 /**
- * When businesses are open and their staff work, and when services can be booked.
+ * The calendar of businesses (opening hours and blocked times), and when their services can be booked.
  * Registers the `availabilities` repository, and the routes of {@link AvailabilityController}.
  */
 @Module({

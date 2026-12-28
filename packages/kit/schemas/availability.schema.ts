@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
-import type { Availability, DayOff, OpeningHours, OpeningRange, Slot } from '../types/availability.type.ts'
+import type { Availability, BlockedTime, OpeningHours, OpeningRange, Slot } from '../types/availability.type.ts'
 import { minutesOf } from '../utils/time-of-day.util.ts'
-import { dateSchema, idParamsSchema } from './api.schema.ts'
+import { isDate } from '../utils/zoned-time.util.ts'
+import { dateSchema, idParamsSchema, instantSchema } from './api.schema.ts'
 
 //#region Opening hours
 
@@ -21,27 +22,23 @@ export const openingRangeSchema = z
   .refine(({ opensAt, closesAt }) => minutesOf(opensAt) < minutesOf(closesAt), { path: ['closesAt'], error: 'Must be after opensAt' }) satisfies z.ZodType<OpeningRange>
 
 /**
- * Query of `GET /availability/hours`: the business, and someone who works there to read their own week.
- * The ids come as text in the URL and are read as positive integers. Unknown parameters are rejected.
+ * Query of `GET /availability/hours`: the business whose week to read.
+ * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
  *
- * @example { businessId: 7, staffId: 3 }
+ * @example { businessId: 7 }
  */
 export const readOpeningHoursSchema = z.strictObject({
   businessId: idParamsSchema.shape.id,
-  staffId: idParamsSchema.shape.id.optional(),
 })
 
 /**
- * Body of `PUT /availability/hours`: the whole week, which replaces the previous one.
- * For the business, or for someone who works there with `staffId`. An empty `hours` closes the business
- * all week, and puts someone back on the business's hours. Ranges of a day can't overlap. Unknown fields
- * are rejected.
+ * Body of `PUT /availability/hours`: the whole week of a business, which replaces the previous one.
+ * An empty `hours` closes it all week. Ranges of a day can't overlap. Unknown fields are rejected.
  *
  * @example { businessId: 7, hours: [{ weekday: 1, opensAt: '09:00', closesAt: '17:00' }] }
  */
 export const setOpeningHoursSchema = z.strictObject({
   businessId: z.int().min(1).max(2_147_483_647),
-  staffId: z.int().min(1).max(2_147_483_647).nullable().default(null),
   hours: z
     .array(openingRangeSchema)
     .max(50)
@@ -49,57 +46,60 @@ export const setOpeningHoursSchema = z.strictObject({
 })
 
 /**
- * The week of a business, or of someone who works there ({@link OpeningHours}).
+ * The week of a business ({@link OpeningHours}).
  */
 export const openingHoursSchema = z.object({
   businessId: z.int().positive(),
-  staffId: z.int().positive().nullable(),
-  inherited: z.boolean(),
   hours: z.array(openingRangeSchema),
 }) satisfies z.ZodType<OpeningHours>
 
 //#endregion
 
-//#region Days off
+//#region Blocked time
 
 /**
- * Query of `GET /availability/days-off`: the business whose days off to list, its staff's included.
+ * Query of `GET /availability/blocked`: the business whose blocked times to list.
  * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
  *
  * @example { businessId: 7 }
  */
-export const listDaysOffSchema = z.strictObject({
+export const listBlockedTimesSchema = z.strictObject({
   businessId: idParamsSchema.shape.id,
 })
 
 /**
- * Body of `POST /availability/days-off`: whole days off, for the business, or for someone who works there with `staffId`.
- * Both dates are off; the same one twice is a single day. Unknown fields are rejected.
+ * Body of `POST /availability/blocked`: a time nobody can book, from a minute to several weeks.
+ * For the whole business, or for one person with `staffId`. Unknown fields are rejected.
  *
- * @example { businessId: 7, staffId: 3, startsOn: '2027-08-01', endsOn: '2027-08-15', reason: 'Holidays' }
+ * `startsAt` and `endsAt` are either two instants, or two dates for whole days in the business's time
+ * zone: `endsAt` is then the last day blocked, the same as `startsAt` for a single one.
+ *
+ * @example { businessId: 7, startsAt: '2027-01-04', endsAt: '2027-01-04', reason: 'Closed for works' }
+ * @example { businessId: 7, staffId: 3, startsAt: '2027-01-04T14:00:00+01:00', endsAt: '2027-01-04T15:00:00+01:00', reason: 'Dentist' }
  */
-export const createDayOffSchema = z
+export const createBlockedTimeSchema = z
   .strictObject({
     businessId: z.int().min(1).max(2_147_483_647),
     staffId: z.int().min(1).max(2_147_483_647).nullable().default(null),
-    startsOn: dateSchema,
-    endsOn: dateSchema,
+    startsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
+    endsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
     reason: z.string().trim().min(1).max(255).nullable().default(null),
   })
-  .refine(({ startsOn, endsOn }) => startsOn <= endsOn, { path: ['endsOn'], error: "Can't be before startsOn" })
+  .refine(({ startsAt, endsAt }) => isDate(startsAt) === isDate(endsAt), { path: ['endsAt'], error: 'Must be a date if startsAt is one, and a date and time otherwise', abort: true })
+  .refine(({ startsAt, endsAt }) => (isDate(startsAt) ? startsAt <= endsAt : Date.parse(startsAt) < Date.parse(endsAt)), { path: ['endsAt'], error: 'Must be after startsAt' })
 
 /**
- * Days off as the API returns them ({@link DayOff}).
+ * A blocked time as the API returns it ({@link BlockedTime}).
  */
-export const dayOffSchema = z.object({
+export const blockedTimeSchema = z.object({
   id: z.int().positive(),
   businessId: z.int().positive(),
   staffId: z.int().positive().nullable(),
-  startsOn: z.iso.date(),
-  endsOn: z.iso.date(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
   reason: z.string().nullable(),
   createdAt: z.iso.datetime(),
-}) satisfies z.ZodType<DayOff>
+}) satisfies z.ZodType<BlockedTime>
 
 //#endregion
 

@@ -1,4 +1,12 @@
 /**
+ * Tells a date from a date and time, both already validated as ISO 8601.
+ *
+ * @param value The date, or the date and time.
+ * @returns `true` for a date alone (`YYYY-MM-DD`), `false` for a date and time.
+ */
+export const isDate = (value: string): boolean => value.length === 10
+
+/**
  * The day of the week of a date.
  *
  * @param date The date, as `YYYY-MM-DD`.
@@ -6,6 +14,16 @@
  * @example weekdayOf('2027-01-04') // 1
  */
 export const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay() || 7
+
+/**
+ * The date it is in a time zone, at an instant.
+ *
+ * @param instant The instant.
+ * @param timeZone The IANA name of the time zone.
+ * @returns The date there, as `YYYY-MM-DD`.
+ * @example zonedDate(new Date('2027-01-04T23:30:00Z'), 'Africa/Tunis') // '2027-01-05'
+ */
+export const zonedDate = (instant: Date, timeZone: string): string => new Date(instant.getTime() + offsetAt(instant.getTime(), timeZone)).toISOString().slice(0, 10)
 
 /**
  * The instant a clock in a time zone shows a time, on a date.

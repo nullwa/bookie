@@ -50,7 +50,7 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
 //#region Helpers
 
 /**
- * Deletes the seeded accounts, and with them their businesses, staff, services and schedules.
+ * Deletes the seeded accounts, and with them their businesses, staff, services and calendars.
  * In plain SQL, on the few columns it needs: the tables may be older than the entities, or missing.
  *
  * @param manager The transaction, or the default manager.

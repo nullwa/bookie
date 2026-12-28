@@ -1,29 +1,29 @@
-import { createDayOffSchema, findAvailabilitySchema, listDaysOffSchema, readOpeningHoursSchema, setOpeningHoursSchema } from '../../schemas/availability.schema.ts'
+import { createBlockedTimeSchema, findAvailabilitySchema, listBlockedTimesSchema, readOpeningHoursSchema, setOpeningHoursSchema } from '../../schemas/availability.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
  * Query of `GET /availability/hours`, for `@Query()`.
- * Validated by {@link readOpeningHoursSchema}: the ids come out as positive integers.
+ * Validated by {@link readOpeningHoursSchema}: `businessId` comes out as a positive integer.
  */
 export class ReadOpeningHoursDto extends createZodDto(readOpeningHoursSchema) {}
 
 /**
  * Body of `PUT /availability/hours`.
- * Validated by {@link setOpeningHoursSchema}: `staffId` defaults to `null`, the business itself.
+ * Validated by {@link setOpeningHoursSchema}.
  */
 export class SetOpeningHoursDto extends createZodDto(setOpeningHoursSchema) {}
 
 /**
- * Query of `GET /availability/days-off`, for `@Query()`.
- * Validated by {@link listDaysOffSchema}: `businessId` comes out as a positive integer.
+ * Query of `GET /availability/blocked`, for `@Query()`.
+ * Validated by {@link listBlockedTimesSchema}: `businessId` comes out as a positive integer.
  */
-export class ListDaysOffDto extends createZodDto(listDaysOffSchema) {}
+export class ListBlockedTimesDto extends createZodDto(listBlockedTimesSchema) {}
 
 /**
- * Body of `POST /availability/days-off`.
- * Validated by {@link createDayOffSchema}: `staffId` defaults to `null`, the business itself.
+ * Body of `POST /availability/blocked`.
+ * Validated by {@link createBlockedTimeSchema}: `staffId` defaults to `null`, the whole business.
  */
-export class CreateDayOffDto extends createZodDto(createDayOffSchema) {}
+export class CreateBlockedTimeDto extends createZodDto(createBlockedTimeSchema) {}
 
 /**
  * Query of `GET /availability`, for `@Query()`.

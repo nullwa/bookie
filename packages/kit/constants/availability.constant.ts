@@ -1,9 +1,10 @@
 /**
  * What a row of `availabilities` says.
  * - `hours`: a stretch of time open each week (`weekday`, `opensAt`, `closesAt`).
- * - `day-off`: whole days off (`startsOn`, `endsOn`, maybe a `reason`).
+ * - `blocked`: a time nobody can book (`startsAt`, `endsAt`, maybe a `reason`), for the whole business or
+ *   for one person of its staff.
  */
-export const AVAILABILITY_TYPES = ['hours', 'day-off'] as const
+export const AVAILABILITY_TYPES = ['hours', 'blocked'] as const
 
 /**
  * How far apart two times a client can pick are, in minutes, counted from each opening.

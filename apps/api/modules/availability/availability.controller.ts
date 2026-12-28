@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpStatus, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateDayOffDto, FindAvailabilityDto, IdParamsDto, ListDaysOffDto, ReadOpeningHoursDto, SetOpeningHoursDto, availabilitySchema, dayOffSchema, openingHoursSchema } from '@bookie/kit'
-import type { AuthUser, Availability, DayOff, OpeningHours } from '@bookie/kit'
+import { CreateBlockedTimeDto, FindAvailabilityDto, IdParamsDto, ListBlockedTimesDto, ReadOpeningHoursDto, SetOpeningHoursDto, availabilitySchema, blockedTimeSchema, openingHoursSchema } from '@bookie/kit'
+import type { AuthUser, Availability, BlockedTime, OpeningHours } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
@@ -10,10 +10,10 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator'
 import { AvailabilityService } from '@/modules/availability/availability.service'
 
 /**
- * Routes under `/availability`: when a service can be booked, and the schedules that decide it.
+ * Routes under `/availability`: when a service can be booked, and the calendar of the business that decides it.
  * - `/availability`: the free times, for anyone signed in, clients included.
- * - `/availability/hours` and `/availability/days-off`: for the people of a business. Reading needs the
- *   `staff:view` ability, changing `staff:mod`.
+ * - `/availability/hours` and `/availability/blocked`: for the people of a business. Reading needs the
+ *   `staff:view` ability, changing `staff:mod`; anyone there can block their own time.
  *
  * A business the user isn't part of answers `NOT_FOUND`, as if it didn't exist. The work is done by
  * {@link AvailabilityService}.
@@ -37,7 +37,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Find free times',
     description:
-      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours, the hours of each person, and the days off; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
+      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
     response: availabilitySchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })
@@ -54,44 +54,39 @@ export class AvailabilityController {
   //#region Opening hours
 
   /**
-   * `GET /availability/hours`: the week of a business, or of someone who works there.
+   * `GET /availability/hours`: the week of a business.
    *
-   * @param query The business, and the person if any.
+   * @param query The id of the business.
    * @param me The signed-in user.
    * @returns The week, from Monday.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:view` ability.
-   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such
-   * staff member.
+   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
     summary: 'Read the opening hours',
-    description:
-      "The week of a business, or of someone who works there with staffId. weekday goes from 1 (Monday) to 7 (Sunday), and times are in the business's time zone. Someone without hours of their own gets the business's, with inherited true.",
+    description: "The week of a business. weekday goes from 1 (Monday) to 7 (Sunday), and times are in the business's time zone.",
     response: openingHoursSchema,
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
   @ApiQuery({ name: 'businessId', type: 'integer', description: "The business's id." })
-  @ApiQuery({ name: 'staffId', type: 'integer', required: false, description: "Someone's id in the staff list, for their week." })
   @Abilities('staff:view')
   @Get('hours')
-  readHours(@Query() query: ReadOpeningHoursDto, @CurrentUser() me: AuthUser): Promise<OpeningHours> {
-    return this._availabilityService.readHours(me, query)
+  readHours(@Query() { businessId }: ReadOpeningHoursDto, @CurrentUser() me: AuthUser): Promise<OpeningHours> {
+    return this._availabilityService.readHours(me, businessId)
   }
 
   /**
-   * `PUT /availability/hours`: replaces the week of a business, or of someone who works there.
+   * `PUT /availability/hours`: replaces the week of a business.
    *
    * @param me The signed-in user.
    * @param dto The whole week.
    * @returns The week as it is now.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability.
-   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such
-   * staff member.
+   * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
     summary: 'Set the opening hours',
-    description:
-      "Replaces the whole week of a business, or of someone who works there with staffId: their hours then count instead of the business's. A day with a break has two ranges, a closed day none. An empty hours closes the business all week, or puts someone back on the business's hours. Needs the staff:mod ability (the owner and managers have it).",
+    description: 'Replaces the whole week of a business. A day with a break has two ranges, a closed day none; an empty hours closes the business all week. Needs the staff:mod ability (the owner and managers have it).',
     response: openingHoursSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
@@ -103,72 +98,74 @@ export class AvailabilityController {
 
   //#endregion
 
-  //#region Days off
+  //#region Blocked time
 
   /**
-   * `POST /availability/days-off`: adds days off, for a business or for someone who works there.
+   * `POST /availability/blocked`: blocks a time in a business's calendar.
    *
    * @param me The signed-in user.
-   * @param dto The days off.
-   * @returns The days off.
-   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability.
+   * @param dto The time, and who it is for.
+   * @returns The blocked time.
+   * @throws ApiException `VALIDATION_FAILED` (400) for a time in the past, or a person's outside the
+   * opening hours.
+   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such
    * staff member.
    */
   @ApiDoc({
-    summary: 'Add days off',
+    summary: 'Block a time',
     description:
-      "Closes the business on whole days, or marks someone who works there as away with staffId. startsOn and endsOn are both off; give the same date twice for a single day. To change days off, delete them and add new ones. Needs the staff:mod ability (the owner and managers have it).",
+      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, or for one person with staffId (their id in the staff list). startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, staff only their own.",
     status: HttpStatus.CREATED,
-    response: dayOffSchema,
+    response: blockedTimeSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @Abilities('staff:mod')
-  @Post('days-off')
-  createDayOff(@CurrentUser() me: AuthUser, @Body() dto: CreateDayOffDto): Promise<DayOff> {
-    return this._availabilityService.createDayOff(me, dto)
+  @Abilities('staff:view')
+  @Post('blocked')
+  block(@CurrentUser() me: AuthUser, @Body() dto: CreateBlockedTimeDto): Promise<BlockedTime> {
+    return this._availabilityService.block(me, dto)
   }
 
   /**
-   * `GET /availability/days-off`: the days off of a business and of its staff.
+   * `GET /availability/blocked`: the blocked times of a business.
    *
    * @param query The id of the business.
    * @param me The signed-in user.
-   * @returns The days off, by date.
+   * @returns The blocked times, by date.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:view` ability.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
-    summary: 'List the days off',
-    description: 'The days off of a business (staffId null) and of the people who work there, by date, past ones included.',
-    response: dayOffSchema.array(),
+    summary: 'List the blocked times',
+    description: 'The times blocked in the calendar of a business, for everyone (staffId null) or for one person, by date, past ones included.',
+    response: blockedTimeSchema.array(),
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
   @ApiQuery({ name: 'businessId', type: 'integer', description: "The business's id." })
   @Abilities('staff:view')
-  @Get('days-off')
-  listDaysOff(@Query() { businessId }: ListDaysOffDto, @CurrentUser() me: AuthUser): Promise<DayOff[]> {
-    return this._availabilityService.listDaysOff(me, businessId)
+  @Get('blocked')
+  listBlocked(@Query() { businessId }: ListBlockedTimesDto, @CurrentUser() me: AuthUser): Promise<BlockedTime[]> {
+    return this._availabilityService.listBlocked(me, businessId)
   }
 
   /**
-   * `DELETE /availability/days-off/:id`: deletes days off, which are worked again.
+   * `DELETE /availability/blocked/:id`: unblocks a time.
    *
-   * @param params The id of the days off.
+   * @param params The id of the blocked time.
    * @param me The signed-in user.
-   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability.
-   * @throws ApiException `NOT_FOUND` (404) if there are none, or the user isn't part of their business.
+   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
+   * @throws ApiException `NOT_FOUND` (404) if there is none, or the user isn't part of its business.
    */
   @ApiDoc({
-    summary: 'Delete days off',
-    description: 'Deletes days off: the usual hours apply again. Needs the staff:mod ability (the owner and managers have it).',
+    summary: 'Unblock a time',
+    description: "Deletes a blocked time: it can be booked again. The owner and managers (staff:mod) unblock anyone's time, staff only their own.",
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
-  @ApiParam({ name: 'id', type: 'integer', description: 'The id of the days off.' })
-  @Abilities('staff:mod')
-  @Delete('days-off/:id')
-  removeDayOff(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<void> {
-    return this._availabilityService.removeDayOff(me, id)
+  @ApiParam({ name: 'id', type: 'integer', description: 'The id of the blocked time.' })
+  @Abilities('staff:view')
+  @Delete('blocked/:id')
+  unblock(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<void> {
+    return this._availabilityService.unblock(me, id)
   }
 
   //#endregion

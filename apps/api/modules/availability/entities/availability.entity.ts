@@ -1,20 +1,23 @@
-import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm'
+import { Check, Column, Entity, ForeignKey, Index } from 'typeorm'
 
 import { AVAILABILITY_TYPES, timeOfDay } from '@bookie/kit'
-import type { DayOff, OpeningRange, AvailabilityType } from '@bookie/kit'
+import type { AvailabilityType, BlockedTime, OpeningRange } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 
 /**
- * A part of the schedule of a business, or of someone who works there: weekly hours, or days off.
- * - The columns of the other type are `null`; `availabilities_type_check` makes sure its own are set.
- * - Someone with any `hours` row follows their own week; without one, the business's.
- * - Times and dates are in the business's time zone: 09:00 stays 09:00 all year.
+ * A part of a business's calendar: a stretch of time open each week, or a time nobody can book.
+ * - The columns of the other type are `null`; `availabilities_columns_check` makes sure its own are set.
+ * - Weekly hours are in the business's time zone: 09:00 stays 09:00 all year. Blocked times are instants.
+ * - Bookings aren't here: they make their staff member busy on their own.
  */
 @Entity('availabilities')
-@Check('availabilities_type_check', "(type = 'hours' AND weekday IS NOT NULL AND opens_at IS NOT NULL AND closes_at IS NOT NULL) OR (type = 'day-off' AND starts_on IS NOT NULL AND ends_on IS NOT NULL)")
+@Check(
+  'availabilities_columns_check',
+  "(type = 'hours' AND staff_id IS NULL AND weekday IS NOT NULL AND opens_at IS NOT NULL AND closes_at IS NOT NULL) OR (type = 'blocked' AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)"
+)
 export class AvailabilityEntity extends BaseEntity {
   //#region Properties
 
@@ -25,34 +28,13 @@ export class AvailabilityEntity extends BaseEntity {
   type: AvailabilityType
 
   /**
-   * Id of the business.
+   * Id of the business whose calendar it is.
+   * Deleting the business deletes the row.
    */
   @Index('availabilities_business_id_index')
+  @ForeignKey(() => BusinessEntity, { onDelete: 'CASCADE' })
   @Column({ type: 'integer' })
   businessId: number
-
-  /**
-   * The business.
-   * Not loaded unless asked for.
-   */
-  @ManyToOne(() => BusinessEntity, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'business_id' })
-  business: BusinessEntity
-
-  /**
-   * Whose schedule it is (their place in the business), or `null` for the business itself.
-   */
-  @Index('availabilities_staff_id_index')
-  @Column({ type: 'integer', nullable: true })
-  staffId: number | null
-
-  /**
-   * The person, or `null` for the business itself.
-   * Not loaded unless asked for.
-   */
-  @ManyToOne(() => StaffEntity, { onDelete: 'CASCADE', nullable: true })
-  @JoinColumn({ name: 'staff_id' })
-  staff: StaffEntity | null
 
   //#endregion
 
@@ -78,19 +60,28 @@ export class AvailabilityEntity extends BaseEntity {
 
   //#endregion
 
-  //#region Days off
+  //#region Blocked time
 
   /**
-   * The first day off, as `YYYY-MM-DD`.
+   * Who can't be booked then (their place in the business), or `null` for the whole business.
+   * Deleting the person deletes the row.
    */
-  @Column({ type: 'date', nullable: true })
-  startsOn: string | null
+  @Index('availabilities_staff_id_index')
+  @ForeignKey(() => StaffEntity, { onDelete: 'CASCADE' })
+  @Column({ type: 'integer', nullable: true })
+  staffId: number | null
 
   /**
-   * The last day off, as `YYYY-MM-DD`; the first one again for a single day.
+   * When it starts.
    */
-  @Column({ type: 'date', nullable: true })
-  endsOn: string | null
+  @Column({ type: 'timestamptz', nullable: true })
+  startsAt: Date | null
+
+  /**
+   * When it ends: bookings can start again from then.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  endsAt: Date | null
 
   /**
    * Why, for the people of the business, or `null`.
@@ -112,12 +103,12 @@ export class AvailabilityEntity extends BaseEntity {
   }
 
   /**
-   * A `day-off` row as the API sends it.
+   * A `blocked` row as the API sends it.
    *
-   * @returns A {@link DayOff}.
+   * @returns A {@link BlockedTime}.
    */
-  toDayOff(): DayOff {
-    return { id: this.id, businessId: this.businessId, staffId: this.staffId, startsOn: this.startsOn!, endsOn: this.endsOn!, reason: this.reason, createdAt: this.createdAt.toISOString() }
+  toBlockedTime(): BlockedTime {
+    return { id: this.id, businessId: this.businessId, staffId: this.staffId, startsAt: this.startsAt!.toISOString(), endsAt: this.endsAt!.toISOString(), reason: this.reason, createdAt: this.createdAt.toISOString() }
   }
 
   //#endregion

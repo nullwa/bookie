@@ -1,20 +1,20 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm'
+import { In, LessThan, MoreThan, Repository } from 'typeorm'
 
-import { SLOT_STEP, minutesOf, weekdayOf, zonedInstant } from '@bookie/kit'
-import type { AuthUser, Availability, CreateDayOffDto, DayOff, FindAvailabilityDto, OpeningHours, SetOpeningHoursDto } from '@bookie/kit'
+import { SLOT_STEP, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
+import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, SetOpeningHoursDto, Slot } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
+import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { StaffService } from '@/modules/staff/staff.service'
 
 /**
- * When businesses are open and their staff work (`availabilities`), and when services can be booked.
- * The weekly hours and the days off are stored; the free times are worked out from them. Someone without
- * hours of their own follows the business's.
+ * The calendar of businesses (`availabilities`), and when their services can be booked.
+ * The weekly hours and the blocked times are stored; the free times are worked out from them.
  */
 @Injectable()
 export class AvailabilityService {
@@ -27,9 +27,8 @@ export class AvailabilityService {
 
   /**
    * The times a service can start on a date, and who is free to perform it then.
-   * Someone is free during their hours (the business's unless they have their own), when neither they nor
-   * the business is off and their account is active. The whole service must fit before closing. Times that
-   * have passed are left out.
+   * The business must be open for the whole service, with nothing blocked in its calendar for everyone or
+   * for the person, whose account must be active. Times that have passed are left out.
    *
    * @param me The signed-in user, of any role.
    * @param dto The service, the date and maybe the person, already validated by `findAvailabilitySchema`.
@@ -42,30 +41,25 @@ export class AvailabilityService {
     if (!service || !(service.isActive || (await this._staffService.findBusinessOrNull(me, service.businessId)))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     if (staffId !== undefined && !service.staff.some(({ id }) => id === staffId)) throw new ApiException('NOT_FOUND', 'This staff member does not perform this service.')
 
-    const { businessId, business, duration } = service
-    const [hours, daysOff] = await Promise.all([
-      this._availabilityRepository.find({ where: { type: 'hours', businessId }, order: { opensAt: 'ASC' } }),
-      this._availabilityRepository.findBy({ type: 'day-off', businessId, startsOn: LessThanOrEqual(date), endsOn: MoreThanOrEqual(date) }),
+    const { businessId, business } = service
+    const at = (minutes: number) => zonedInstant(date, minutes, business.timezone)
+    const [hours, blocked] = await Promise.all([
+      this._availabilityRepository.find({ where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } }),
+      this._availabilityRepository.findBy({ type: 'blocked', businessId, startsAt: LessThan(at(DAY)), endsAt: MoreThan(at(0)) }),
     ])
-    const isOff = (id: number | null) => daysOff.some((dayOff) => dayOff.staffId === id)
-    const performers = isOff(null) ? [] : service.staff.filter(({ id, user }) => user.isActive && !isOff(id) && (staffId === undefined || id === staffId))
+    const performers = service.staff.filter(({ id, user }) => user.isActive && (staffId === undefined || id === staffId)).sort((a, b) => a.id - b.id)
 
-    // By start time, so people with different hours share the times they have in common.
-    const free = new Map<number, number[]>()
-    for (const { id } of performers) {
-      const own = hours.filter((range) => range.staffId === id)
-      const week = own.length ? own : hours.filter((range) => range.staffId === null)
-      for (const { opensAt, closesAt } of joined(week.filter(({ weekday }) => weekday === weekdayOf(date)))) {
-        const closing = zonedInstant(date, closesAt, business.timezone).getTime()
-        for (let start = zonedInstant(date, opensAt, business.timezone).getTime(); start + duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
-          if (start > Date.now()) free.set(start, [...(free.get(start) ?? []), id])
-        }
+    const slots: Slot[] = []
+    for (const { opensAt, closesAt } of joined(hours)) {
+      const closing = at(closesAt).getTime()
+      for (let start = at(opensAt).getTime(); start + service.duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
+        if (start <= Date.now()) continue
+        const end = start + service.duration * MINUTE
+        const overlapping = blocked.filter(({ startsAt, endsAt }) => startsAt!.getTime() < end && endsAt!.getTime() > start)
+        const free = performers.filter(({ id }) => !overlapping.some((block) => block.staffId === null || block.staffId === id))
+        if (free.length) slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), staffIds: free.map(({ id }) => id) })
       }
     }
-
-    const slots = [...free]
-      .sort(([a], [b]) => a - b)
-      .map(([start, staffIds]) => ({ startsAt: new Date(start).toISOString(), endsAt: new Date(start + duration * MINUTE).toISOString(), staffIds: staffIds.sort((a, b) => a - b) }))
     return { serviceId, date, timezone: business.timezone, slots }
   }
 
@@ -74,90 +68,99 @@ export class AvailabilityService {
   //#region Opening hours
 
   /**
-   * The week of a business, or of someone who works there.
+   * The week of a business.
    *
    * @param me The signed-in user, someone of the business.
-   * @param dto The business, and the person if any.
-   * @returns The week, from Monday; the business's, `inherited`, for someone without their own.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or person in it, or the user
-   * isn't part of the business.
+   * @param businessId The business's id.
+   * @returns The week, from Monday.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
-  async readHours(me: AuthUser, { businessId, staffId = null }: { businessId: number; staffId?: number | null }): Promise<OpeningHours> {
+  async readHours(me: AuthUser, businessId: number): Promise<OpeningHours> {
     await this._staffService.findBusiness(me, businessId)
-    if (staffId !== null) await this._staffService.assertWorksFor(businessId, staffId)
-
-    const own = await this._findHours(businessId, staffId)
-    const inherited = staffId !== null && !own.length
-    const hours = inherited ? await this._findHours(businessId, null) : own
-    return { businessId, staffId, inherited, hours: hours.map((range) => range.toRange()) }
+    const hours = await this._availabilityRepository.find({ where: { type: 'hours', businessId }, order: { weekday: 'ASC', opensAt: 'ASC' } })
+    return { businessId, hours: hours.map((range) => range.toRange()) }
   }
 
   /**
-   * Replaces the week of a business, or of someone who works there.
+   * Replaces the week of a business.
    * Locks the business, so two weeks saved together don't mix.
    *
    * @param me The signed-in user, someone of the business.
    * @param dto The whole week, already validated by `setOpeningHoursSchema`.
    * @returns The week as it is now.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or person in it, or the user
-   * isn't part of the business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
-  async setHours(me: AuthUser, { businessId, staffId, hours }: SetOpeningHoursDto): Promise<OpeningHours> {
+  async setHours(me: AuthUser, { businessId, hours }: SetOpeningHoursDto): Promise<OpeningHours> {
     await this._staffService.findBusiness(me, businessId)
-    if (staffId !== null) await this._staffService.assertWorksFor(businessId, staffId)
-
     await this._availabilityRepository.manager.transaction(async (manager) => {
       await manager.findOne(BusinessEntity, { where: { id: businessId }, lock: { mode: 'pessimistic_write' } })
-      await manager.delete(AvailabilityEntity, { type: 'hours', businessId, staffId: staffId ?? IsNull() })
-      await manager.save(hours.map(({ weekday, opensAt, closesAt }) => manager.create(AvailabilityEntity, { type: 'hours', businessId, staffId, weekday, opensAt: minutesOf(opensAt), closesAt: minutesOf(closesAt) })))
+      await manager.delete(AvailabilityEntity, { type: 'hours', businessId })
+      await manager.save(hours.map(({ weekday, opensAt, closesAt }) => manager.create(AvailabilityEntity, { type: 'hours', businessId, weekday, opensAt: minutesOf(opensAt), closesAt: minutesOf(closesAt) })))
     })
-    return this.readHours(me, { businessId, staffId })
+    return this.readHours(me, businessId)
   }
 
   //#endregion
 
-  //#region Days off
+  //#region Blocked time
 
   /**
-   * Adds days off, for a business or for someone who works there.
+   * Blocks a time in a business's calendar, for everyone or for one person.
+   * Two dates block whole days, from midnight to midnight in the business's time zone. A person's time can
+   * only be blocked within the opening hours; the whole business's, at any time. Nothing can be blocked in
+   * the past, but today can still be blocked whole.
    *
    * @param me The signed-in user, someone of the business.
-   * @param dto The days off, already validated by `createDayOffSchema`.
-   * @returns The days off.
+   * @param dto The time, already validated by `createBlockedTimeSchema`.
+   * @returns The blocked time.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business or person in it, or the user
    * isn't part of the business.
+   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
+   * @throws ApiException `VALIDATION_FAILED` (400) for a time in the past, or a person's outside the
+   * opening hours.
    */
-  async createDayOff(me: AuthUser, { businessId, staffId, startsOn, endsOn, reason }: CreateDayOffDto): Promise<DayOff> {
-    await this._staffService.findBusiness(me, businessId)
+  async block(me: AuthUser, { businessId, staffId, startsAt, endsAt, reason }: CreateBlockedTimeDto): Promise<BlockedTime> {
+    const { timezone } = await this._staffService.findBusiness(me, businessId)
     if (staffId !== null) await this._staffService.assertWorksFor(businessId, staffId)
-    return (await this._availabilityRepository.save(this._availabilityRepository.create({ type: 'day-off', businessId, staffId, startsOn, endsOn, reason }))).toDayOff()
+    await this._assertCanBlock(me, businessId, staffId)
+
+    const wholeDays = isDate(startsAt)
+    const start = wholeDays ? zonedInstant(startsAt, 0, timezone) : new Date(startsAt)
+    const end = wholeDays ? zonedInstant(endsAt, DAY, timezone) : new Date(endsAt)
+    // Times are chosen to the minute, so the current one isn't past yet.
+    const isPast = wholeDays ? startsAt < zonedDate(new Date(), timezone) : start.getTime() <= Date.now() - MINUTE
+    if (isPast) throw new ApiException('VALIDATION_FAILED', "You can't block a time in the past.")
+    if (staffId !== null) await (wholeDays ? this._assertOpenBetween(businessId, startsAt, endsAt) : this._assertWithinHours(businessId, timezone, start, end))
+    return (await this._availabilityRepository.save(this._availabilityRepository.create({ type: 'blocked', businessId, staffId, startsAt: start, endsAt: end, reason }))).toBlockedTime()
   }
 
   /**
-   * Lists the days off of a business and of its staff, by date, past ones included.
+   * Lists the blocked times of a business, by date, past ones included.
    *
    * @param me The signed-in user, someone of the business.
    * @param businessId The business's id.
-   * @returns The days off, empty if there is none.
+   * @returns The blocked times, empty if there is none.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
-  async listDaysOff(me: AuthUser, businessId: number): Promise<DayOff[]> {
+  async listBlocked(me: AuthUser, businessId: number): Promise<BlockedTime[]> {
     await this._staffService.findBusiness(me, businessId)
-    const daysOff = await this._availabilityRepository.find({ where: { type: 'day-off', businessId }, order: { startsOn: 'ASC', id: 'ASC' } })
-    return daysOff.map((dayOff) => dayOff.toDayOff())
+    const blocked = await this._availabilityRepository.find({ where: { type: 'blocked', businessId }, order: { startsAt: 'ASC', id: 'ASC' } })
+    return blocked.map((block) => block.toBlockedTime())
   }
 
   /**
-   * Deletes days off: they are worked again.
-   * Those of another business answer exactly as an id that doesn't exist, so ids tell nothing.
+   * Unblocks a time: it can be booked again.
+   * One of another business answers exactly as an id that doesn't exist, so ids tell nothing.
    *
    * @param me The signed-in user, someone of the business.
-   * @param id The id of the days off.
-   * @throws ApiException `NOT_FOUND` (404) if there are none, or the user isn't part of their business.
+   * @param id The id of the blocked time.
+   * @throws ApiException `NOT_FOUND` (404) if there is none, or the user isn't part of its business.
+   * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
    */
-  async removeDayOff(me: AuthUser, id: number): Promise<void> {
-    const dayOff = await this._availabilityRepository.findOneBy({ id, type: 'day-off' })
-    if (!dayOff || !(await this._staffService.findBusinessOrNull(me, dayOff.businessId))) throw new ApiException('NOT_FOUND', 'These days off do not exist.')
+  async unblock(me: AuthUser, id: number): Promise<void> {
+    const block = await this._availabilityRepository.findOneBy({ id, type: 'blocked' })
+    if (!block || !(await this._staffService.findBusinessOrNull(me, block.businessId))) throw new ApiException('NOT_FOUND', 'This blocked time does not exist.')
+    await this._assertCanBlock(me, block.businessId, block.staffId)
     await this._availabilityRepository.delete({ id })
   }
 
@@ -166,14 +169,51 @@ export class AvailabilityService {
   //#region Helpers
 
   /**
-   * The ranges saved for a business, or for someone who works there.
+   * Checks that the user may block or unblock a time: with the `staff:mod` ability, anyone's; without it,
+   * only their own.
+   *
+   * @param me The signed-in user, someone of the business.
+   * @param businessId The business's id.
+   * @param staffId The person it is for, or `null` for the whole business.
+   * @throws ApiException `FORBIDDEN` (403) otherwise.
+   */
+  private async _assertCanBlock(me: AuthUser, businessId: number, staffId: number | null): Promise<void> {
+    if (me.abilities.includes('staff:mod')) return
+    if (staffId === null || !(await this._availabilityRepository.manager.existsBy(StaffEntity, { id: staffId, businessId, userId: me.id }))) throw new ApiException('FORBIDDEN', 'You can only block your own time.')
+  }
+
+  /**
+   * Checks that a business opens on at least one of the days to block for a person.
+   * Closed days in between are fine: a week of holidays runs over the weekend.
    *
    * @param businessId The business's id.
-   * @param staffId The person's place in it, or `null` for the business itself.
-   * @returns The ranges, from Monday, earliest first.
+   * @param from The first day, as `YYYY-MM-DD`.
+   * @param to The last day, included.
+   * @throws ApiException `VALIDATION_FAILED` (400) if it is closed on all of them.
    */
-  private _findHours(businessId: number, staffId: number | null): Promise<AvailabilityEntity[]> {
-    return this._availabilityRepository.find({ where: { type: 'hours', businessId, staffId: staffId ?? IsNull() }, order: { weekday: 'ASC', opensAt: 'ASC' } })
+  private async _assertOpenBetween(businessId: number, from: string, to: string): Promise<void> {
+    const days = Math.min(7, (Date.parse(to) - Date.parse(from)) / (DAY * MINUTE) + 1)
+    const weekdays = Array.from({ length: days }, (_, day) => ((weekdayOf(from) - 1 + day) % 7) + 1)
+    if (!(await this._availabilityRepository.existsBy({ type: 'hours', businessId, weekday: In(weekdays) }))) throw new ApiException('VALIDATION_FAILED', 'The business is closed then.')
+  }
+
+  /**
+   * Checks that a time to block for a person starts and ends while the business is open, on the same day.
+   * It may run over a break.
+   *
+   * @param businessId The business's id.
+   * @param timezone The business's time zone.
+   * @param start When the time starts.
+   * @param end When it ends.
+   * @throws ApiException `VALIDATION_FAILED` (400) otherwise.
+   */
+  private async _assertWithinHours(businessId: number, timezone: string, start: Date, end: Date): Promise<void> {
+    const date = zonedDate(start, timezone)
+    const hours = await this._availabilityRepository.findBy({ type: 'hours', businessId, weekday: weekdayOf(date) })
+    const ranges = hours.map(({ opensAt, closesAt }) => ({ opening: zonedInstant(date, opensAt!, timezone), closing: zonedInstant(date, closesAt!, timezone) }))
+    const starts = ranges.some(({ opening, closing }) => opening <= start && start < closing)
+    const ends = ranges.some(({ opening, closing }) => opening < end && end <= closing)
+    if (!starts || !ends) throw new ApiException('VALIDATION_FAILED', "A staff member's time can only be blocked within the opening hours of one day. Send dates to block whole days.")
   }
 
   //#endregion
@@ -185,6 +225,11 @@ export class AvailabilityService {
  * A minute, in milliseconds.
  */
 const MINUTE = 60_000
+
+/**
+ * A day, in minutes: as a time of day, the next midnight.
+ */
+const DAY = 24 * 60
 
 /**
  * The ranges of a day, those that touch made one: a service can run from one into the next.

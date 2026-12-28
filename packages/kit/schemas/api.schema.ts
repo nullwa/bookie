@@ -21,6 +21,13 @@ export const idParamsSchema = z.strictObject({
 export const dateSchema = z.iso.date().refine((date) => date >= '2000-01-01' && date <= '2100-12-31', 'Must be between 2000 and 2100')
 
 /**
+ * An instant in a request, as an ISO 8601 date and time with its offset (`Z` or `+01:00`), from 2000 to 2100.
+ *
+ * @example '2027-01-04T14:00:00+01:00'
+ */
+export const instantSchema = z.iso.datetime({ offset: true }).refine((instant) => instant >= '2000' && instant < '2101', 'Must be between 2000 and 2100')
+
+/**
  * The body of every successful response (`ApiSuccess`), around the data a route returns.
  * Not checked against `ApiSuccess` with `satisfies`: TypeScript can't check it for a generic `data`.
  *

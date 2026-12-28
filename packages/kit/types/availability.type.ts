@@ -3,7 +3,7 @@ import type { AVAILABILITY_TYPES } from '../constants/availability.constant.ts'
 //#region Kinds
 
 /**
- * One of {@link AVAILABILITY_TYPES}: weekly hours, or days off.
+ * One of {@link AVAILABILITY_TYPES}: weekly hours, or a blocked time.
  */
 export type AvailabilityType = (typeof AVAILABILITY_TYPES)[number]
 
@@ -25,34 +25,32 @@ export interface OpeningRange {
 }
 
 /**
- * The week of a business (`staffId` is `null`), or of someone who works there.
- * `inherited` is `true` for someone without hours of their own: `hours` are then the business's.
+ * The week of a business, from Monday. It is closed all week without `hours`.
  *
- * @example { businessId: 1, staffId: 3, inherited: false, hours: [{ weekday: 1, opensAt: '14:00', closesAt: '20:00' }] }
+ * @example { businessId: 1, hours: [{ weekday: 1, opensAt: '09:00', closesAt: '17:00' }] }
  */
 export interface OpeningHours {
   businessId: number
-  staffId: number | null
-  inherited: boolean
   hours: OpeningRange[]
 }
 
 //#endregion
 
-//#region Days off
+//#region Blocked time
 
 /**
- * Whole days off, of a business (`staffId` is `null`) or of someone who works there.
- * `startsOn` and `endsOn` are `YYYY-MM-DD` dates in the business's time zone, both off.
+ * A time blocked in a business's calendar, which nobody can book.
+ * `staffId` is the person it is for (`id` in the staff list), or `null` for the whole business. Dates are
+ * ISO 8601 strings, in UTC.
  *
- * @example { id: 1, businessId: 1, staffId: null, startsOn: '2027-03-20', endsOn: '2027-03-21', reason: 'Eid', createdAt: '2026-12-28T10:00:00.000Z' }
+ * @example { id: 1, businessId: 1, staffId: 3, startsAt: '2027-01-04T13:00:00.000Z', endsAt: '2027-01-04T14:00:00.000Z', reason: 'Dentist', createdAt: '2026-12-28T10:00:00.000Z' }
  */
-export interface DayOff {
+export interface BlockedTime {
   id: number
   businessId: number
   staffId: number | null
-  startsOn: string
-  endsOn: string
+  startsAt: string
+  endsAt: string
   reason: string | null
   createdAt: string
 }
