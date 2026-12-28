@@ -14,6 +14,13 @@ export const idParamsSchema = z.strictObject({
 })
 
 /**
+ * A calendar date in a request, as `YYYY-MM-DD`, from 2000 to 2100.
+ *
+ * @example '2027-01-04'
+ */
+export const dateSchema = z.iso.date().refine((date) => date >= '2000-01-01' && date <= '2100-12-31', 'Must be between 2000 and 2100')
+
+/**
  * The body of every successful response (`ApiSuccess`), around the data a route returns.
  * Not checked against `ApiSuccess` with `satisfies`: TypeScript can't check it for a generic `data`.
  *

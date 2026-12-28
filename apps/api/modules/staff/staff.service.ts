@@ -76,6 +76,17 @@ export class StaffService {
   }
 
   /**
+   * Checks that someone works for a business, for the other modules that keep something about them.
+   *
+   * @param businessId The business's id, which the user is part of.
+   * @param staffId The person's place in it.
+   * @throws ApiException `NOT_FOUND` (404) if they don't.
+   */
+  async assertWorksFor(businessId: number, staffId: number): Promise<void> {
+    if (!(await this._staffRepository.existsBy({ id: staffId, businessId }))) throw new ApiException('NOT_FOUND', 'This staff member does not exist.')
+  }
+
+  /**
    * Lists the people who work for a business, in the order they were added: its owner first.
    *
    * @param me The signed-in user, its owner or one of its staff.

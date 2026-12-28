@@ -44,6 +44,10 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   googleId: () => faker.string.numeric(21),
   phone: () => `+216${faker.string.numeric(8)}`,
   timezone: () => 'Africa/Tunis',
+  opensAt: () => '09:00',
+  closesAt: () => '17:00',
+  startsOn: () => '2027-08-01',
+  endsOn: () => '2027-08-15',
   accessToken: () => fakeJwt(),
   refreshToken: () => fakeJwt(),
 }
@@ -76,6 +80,7 @@ function exampleOf(schema: z.core.JSONSchema._JSONSchema, field?: string): unkno
   if (field && EXAMPLE_FIELDS[field]) return EXAMPLE_FIELDS[field]()
   if (schema.enum) return faker.helpers.arrayElement(schema.enum)
   if (schema.format === 'date-time') return faker.date.recent().toISOString()
+  if (schema.format === 'date') return faker.date.soon({ days: 30 }).toISOString().slice(0, 10)
   if (schema.format === 'email') return EXAMPLE_FIELDS.email!()
 
   switch (schema.type) {
@@ -135,6 +140,7 @@ export function setupDocs(app: INestApplication): void {
     .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
+    .addTag('Availability', 'When a service can be booked, and with whom, for anyone signed in. And what decides it, for the people of a business: its weekly hours, those of each person, and the days off.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

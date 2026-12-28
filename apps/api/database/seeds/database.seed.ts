@@ -3,6 +3,7 @@ import type { DataSource, EntityManager } from 'typeorm'
 import type { SeedResponse } from '@bookie/kit'
 
 import { seedBusinesses } from '@/database/seeds/businesses.seed'
+import { seedAvailabilities } from '@/database/seeds/availability.seed'
 import { seedServices } from '@/database/seeds/services.seed'
 import { seedStaff } from '@/database/seeds/staff.seed'
 import { SEED_ACCOUNTS, SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
@@ -38,6 +39,7 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
     const businesses = await seedBusinesses(manager, owner)
     const staff = await seedStaff(manager, businesses)
     const services = await seedServices(manager, businesses, staff)
+    await seedAvailabilities(manager, businesses, staff)
     const users = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)
     return { users, businesses: businesses.length, services: services.length, password: SEED_PASSWORD, accounts: SEED_ACCOUNTS }
   })
@@ -48,7 +50,7 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
 //#region Helpers
 
 /**
- * Deletes the seeded accounts, and with them their businesses, staff and services.
+ * Deletes the seeded accounts, and with them their businesses, staff, services and schedules.
  * In plain SQL, on the few columns it needs: the tables may be older than the entities, or missing.
  *
  * @param manager The transaction, or the default manager.

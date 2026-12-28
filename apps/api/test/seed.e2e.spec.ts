@@ -66,6 +66,7 @@ describe('Seed (e2e)', () => {
       const roles: { role: string }[] = await db.query('select distinct u.role from staff s join users u on u.id = s.user_id where s.business_id = $1', [id])
       expect(roles.map(({ role }) => role).sort()).toEqual(['manager', 'owner', 'staff'])
     }
+    expect(await db.query("select id from businesses where id not in (select business_id from availabilities where type = 'hours' and staff_id is null) or id not in (select business_id from availabilities where type = 'day-off')")).toEqual([])
     expect(await db.query('select id from services where not exists (select 1 from services_staff where service_id = services.id)')).toEqual([])
     expect(await db.query("select id from users where role in ('manager', 'staff') and id not in (select user_id from staff)")).toEqual([])
   })
@@ -88,7 +89,7 @@ describe('Seed (e2e)', () => {
   })
 
   it('creates the tables of an empty database', async () => {
-    await db.query('drop table services_staff, services, staff, businesses, user_sessions, user_tokens, users cascade')
+    await db.query('drop table availabilities, services_staff, services, staff, businesses, user_sessions, user_tokens, users cascade')
     await seedDatabase(db, true)
     expect(await countByRole()).toEqual(SEED_COUNTS)
   })
