@@ -120,7 +120,7 @@ export class ResourcesController {
    */
   @ApiDoc({
     summary: 'Delete a type of resource',
-    description: 'Deletes a type from the list, or refuses one an owner suggested. Refused while a resource or a service of any business has it (CONFLICT). For admins only.',
+    description: 'Deletes a type from the list, or refuses one an owner suggested. Refused while a resource, a service or an old booking of any business has it (CONFLICT). For admins only.',
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The type's id." })
@@ -215,7 +215,7 @@ export class ResourcesController {
    */
   @ApiDoc({
     summary: 'Delete a resource',
-    description: 'Deletes a resource for good, with its past bookings. Refused while it has bookings to come (CONFLICT): move them to another resource first. Needs the service:delete ability (owners have it).',
+    description: 'Deletes a resource for good. Its past bookings are kept, with its name, which is free again. Refused while it has bookings to come (CONFLICT): move them to another resource first. Needs the service:delete ability (owners have it).',
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The resource's id." })

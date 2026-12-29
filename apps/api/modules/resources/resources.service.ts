@@ -7,6 +7,7 @@ import type { AuthUser, CreateResourceDto, CreateResourceTypeDto, Resource, Reso
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { lockTeam } from '@/common/utils/calendar.util'
+import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffService } from '@/modules/staff/staff.service'
@@ -85,13 +86,14 @@ export class ResourcesService {
    *
    * @param typeId The type's id.
    * @throws ApiException `NOT_FOUND` (404) if there is no such type.
-   * @throws ApiException `CONFLICT` (409) while a resource or a service has it.
+   * @throws ApiException `CONFLICT` (409) while a resource or a service has it, even a deleted one that old
+   * bookings show.
    */
   async removeType(typeId: number): Promise<void> {
     await this._findType(typeId)
     const { manager } = this._typeRepository
-    const isUsed = (await manager.existsBy(ResourceEntity, { typeId })) || (await manager.existsBy(ServiceEntity, { resourceTypeId: typeId }))
-    if (isUsed) throw new ApiException('CONFLICT', 'Some businesses use this type.')
+    const isUsed = (await manager.exists(ResourceEntity, { where: { typeId }, withDeleted: true })) || (await manager.exists(ServiceEntity, { where: { resourceTypeId: typeId }, withDeleted: true }))
+    if (isUsed) throw new ApiException('CONFLICT', 'Some businesses use this type, or have old bookings with it.')
     await this._typeRepository.delete({ id: typeId })
   }
 
@@ -161,7 +163,9 @@ export class ResourcesService {
   remove(me: AuthUser, resourceId: number): Promise<void> {
     return this._change(me, resourceId, async (manager) => {
       if (await this._isBooked(manager, resourceId)) throw new ApiException('CONFLICT', 'This resource has bookings to come: move or cancel them first.')
-      await manager.delete(ResourceEntity, { id: resourceId })
+      await manager.delete(AvailabilityEntity, { resourceId })
+      if (await manager.existsBy(BookingEntity, { resourceId })) await manager.softDelete(ResourceEntity, { id: resourceId })
+      else await manager.delete(ResourceEntity, { id: resourceId })
     })
   }
 

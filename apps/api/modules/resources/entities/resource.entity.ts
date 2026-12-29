@@ -1,4 +1,4 @@
-import { Column, Entity, ForeignKey, JoinColumn, ManyToOne, Unique } from 'typeorm'
+import { Column, DeleteDateColumn, Entity, ForeignKey, Index, JoinColumn, ManyToOne } from 'typeorm'
 
 import type { Resource } from '@bookie/kit'
 
@@ -9,10 +9,11 @@ import { ResourceTypeEntity } from '@/modules/resources/entities/resource-type.e
 /**
  * Something of a business that bookings take instead of someone's time: a table, a room, a court...
  * The business names it, and gives it a type from the admins' list. Its services of that type book it.
- * Deleting the business deletes its resources.
+ * Deleting the business deletes its resources. One with bookings is kept once deleted, for them only
+ * ({@link ResourceEntity#deletedAt}); its name is free again.
  */
 @Entity('resources')
-@Unique('resources_business_id_name_unique', ['businessId', 'name'])
+@Index('resources_business_id_name_unique', ['businessId', 'name'], { unique: true, where: 'deleted_at IS NULL' })
 export class ResourceEntity extends BaseEntity {
   //#region Properties
 
@@ -48,6 +49,13 @@ export class ResourceEntity extends BaseEntity {
    */
   @Column({ type: 'integer' })
   capacity: number
+
+  /**
+   * When it was deleted, or `null`. Only one with bookings is kept, so they still show its name.
+   * TypeORM leaves it out of everything else, unless asked with `withDeleted`.
+   */
+  @DeleteDateColumn({ type: 'timestamptz' })
+  deletedAt: Date | null
 
   //#endregion
 
