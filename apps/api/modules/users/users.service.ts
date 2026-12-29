@@ -238,7 +238,7 @@ export class UsersService {
   //#region Customers
 
   /**
-   * Finds the customer with a phone number, or makes a placeholder for them.
+   * Finds the customer with a phone number, or makes a placeholder for them. Without a number, always makes one.
    * The same number is the same customer in every business. An account other than
    * a client's doesn't count until it's verified: it takes over the placeholder then.
    *
@@ -247,6 +247,7 @@ export class UsersService {
    * @returns The id of their account or placeholder.
    */
   async findOrCreateCustomer(manager: EntityManager, { firstName, lastName, phone }: NonNullable<CreateBookingDto['customer']>): Promise<number> {
+    if (!phone) return (await manager.save(manager.create(UserEntity, { firstName, lastName }))).id
     // Nothing is inserted if someone has the number, even if two bookings for a new one race.
     await manager.createQueryBuilder().insert().into(UserEntity).values({ firstName, lastName, phone }).orIgnore().execute()
     const customer = await manager.findOneOrFail(UserEntity, {

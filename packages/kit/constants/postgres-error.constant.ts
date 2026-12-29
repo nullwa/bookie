@@ -32,6 +32,6 @@ export const PG_ERRORS = {
 export const PG_CONSTRAINT_ERRORS = {
   users_email_unique: 'EMAIL_ALREADY_USED',
   users_phone_held_unique: 'PHONE_ALREADY_USED',
-  bookings_staff_no_overlap: 'SLOT_TAKEN',
-  bookings_resource_no_overlap: 'SLOT_TAKEN',
+  bookings_staff_busy_exclusion: 'SLOT_TAKEN',
+  bookings_resource_busy_exclusion: 'SLOT_TAKEN',
 } as const satisfies Record<string, ApiErrorCode>

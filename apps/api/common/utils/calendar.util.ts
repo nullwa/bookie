@@ -1,4 +1,4 @@
-import { In, IsNull, LessThan, MoreThan, Not } from 'typeorm'
+import { Equal, In, IsNull, LessThan, MoreThan, Not, Or } from 'typeorm'
 import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
 import { zonedShift } from '@bookie/kit'
@@ -43,14 +43,17 @@ export class Calendar {
 
   /**
    * Reads the calendar of a business during a period.
+   * And a day around it: a booking that must move may start before the period, or end after.
    *
    * @param manager The transaction, or the default manager.
    * @param businessId The business's id.
-   * @param from When the period starts.
-   * @param to When it ends.
+   * @param start When the period starts.
+   * @param end When it ends.
    * @returns The calendar.
    */
-  static async load(manager: EntityManager, businessId: number, from: Date, to: Date): Promise<Calendar> {
+  static async load(manager: EntityManager, businessId: number, start: Date, end: Date): Promise<Calendar> {
+    // A service lasts a day at most.
+    const [from, to] = [new Date(start.getTime() - DAY), new Date(end.getTime() + DAY)]
     // One after the other: a transaction has a single connection.
     const team = await manager.find(StaffEntity, { where: { businessId }, relations: { user: true }, order: { id: 'ASC' } })
     const resources = await manager.find(ResourceEntity, { where: { businessId }, order: { capacity: 'ASC', id: 'ASC' } })
@@ -64,7 +67,7 @@ export class Calendar {
         { type: 'blocked' as const, ...whose, weekly: true, startsAt: LessThan(to) },
       ])
     )
-    const during = { cancelledAt: IsNull(), startsAt: LessThan(to), endsAt: MoreThan(from) }
+    const during = { cancelledAt: IsNull(), came: Or(IsNull(), Equal(true)), startsAt: LessThan(to), endsAt: MoreThan(from) }
     const bookings = await manager.find(BookingEntity, {
       where: [{ staff: { userId: In(team.map(({ userId }) => userId)) }, ...during }, { businessId, resourceId: Not(IsNull()), ...during }],
       relations: { staff: true },
@@ -250,9 +253,14 @@ export function bookingsToCome(manager: EntityManager, ...where: FindOptionsWher
 //#region Helpers
 
 /**
+ * A day, in milliseconds.
+ */
+const DAY = 24 * 60 * 60 * 1000
+
+/**
  * A week, in milliseconds.
  */
-const WEEK = 7 * 24 * 60 * 60 * 1000
+const WEEK = 7 * DAY
 
 /**
  * Whether two periods share some time. Touching isn't enough.

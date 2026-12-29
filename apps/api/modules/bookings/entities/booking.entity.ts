@@ -12,13 +12,13 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
  * A customer's booking of a service, with someone who performs it or with a resource.
- * - It takes that person's time until it's cancelled: `bookings_staff_no_overlap` refuses another one
+ * - It takes that person's time unless it's cancelled or the customer didn't come: `bookings_staff_busy_exclusion` refuses another one
  *   then. Checked at the end of a transaction, so two bookings can swap people.
  * - Until someone takes it (`is_assigned`), it only holds the time of someone who could. 2 hours before it starts, it
  *   is theirs.
- * - When its service books a type of resource, it takes one for some guests instead (`bookings_resource_no_overlap`):
+ * - When its service books a type of resource, it takes one for some guests instead (`bookings_resource_busy_exclusion`):
  *   `bookings_place_check` makes sure it has one or the other.
- * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at` and the time, so a pending
+ * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at`, `came` and the time, so a pending
  *   booking confirms itself without any task running.
  * - It outlives its business, service, staff member, resource and customer: those are kept, hidden, once
  *   deleted. Load them with `withDeleted`.
@@ -26,8 +26,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 @Entity('bookings')
 @Check('bookings_times_check', 'starts_at < ends_at')
 @Check('bookings_place_check', '((staff_id IS NULL) <> (resource_id IS NULL)) AND ((resource_id IS NULL) = (guests IS NULL))')
-@Exclusion('bookings_staff_no_overlap', 'USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL)', { deferrable: 'INITIALLY DEFERRED' })
-@Exclusion('bookings_resource_no_overlap', 'USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL)', { deferrable: 'INITIALLY DEFERRED' })
+@Exclusion('bookings_staff_busy_exclusion', 'USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
+@Exclusion('bookings_resource_busy_exclusion', 'USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
 export class BookingEntity extends BaseEntity {
   //#region Properties
 
@@ -159,6 +159,20 @@ export class BookingEntity extends BaseEntity {
   cancelledAt: Date | null
 
   /**
+   * Whether the customer came: `false` for a no-show, which frees the time, `true` if the business said they did.
+   * `null` while it didn't say: they are taken to have come once it's over.
+   */
+  @Column({ type: 'boolean', nullable: true })
+  came: boolean | null
+
+  /**
+   * Whether the business chose a time it is closed: `true` keeps it out of the bookings a change of the opening hours
+   * affects; `false` for any other.
+   */
+  @Column({ type: 'boolean', default: false })
+  isOutsideHours: boolean
+
+  /**
    * When its customer was emailed that it's confirmed, or `null` if they weren't.
    * Sends that email once. `null` for a placeholder, so whoever takes it over is emailed then.
    */
@@ -176,6 +190,8 @@ export class BookingEntity extends BaseEntity {
    */
   status(): BookingStatus {
     if (this.cancelledAt) return 'cancelled'
+    if (this.came === false) return 'no_show'
+    if (this.came || this.endsAt.getTime() <= Date.now()) return 'completed'
     return this.confirmsAt.getTime() <= Date.now() ? 'confirmed' : 'pending'
   }
 
@@ -204,6 +220,7 @@ export class BookingEntity extends BaseEntity {
       guests: this.guests,
       price: this.price,
       currency: this.currency,
+      isOutsideHours: this.isOutsideHours,
       customer: { id: customer.id, firstName: customer.firstName, lastName: customer.lastName, phone: customer.phone },
       createdAt: this.createdAt.toISOString(),
     }

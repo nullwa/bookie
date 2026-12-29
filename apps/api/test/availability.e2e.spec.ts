@@ -374,8 +374,13 @@ describe('Availability (e2e)', () => {
       const { send, serviceId, hire, open } = await createBusiness()
       const { id } = await hire('grace')
       const client = await createUser('client', 'client@example.com')
-      const path = `/availability?serviceId=${serviceId}&date=${MONDAY}`
-      await open([range(1, '09:00', '10:00')])
+      const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+      const path = `/availability?serviceId=${serviceId}&date=${inDays(20)}`
+      await open([1, 2, 3, 4, 5, 6, 7].map((weekday) => range(weekday, '09:00', '10:00')))
+      // Too far ahead for anyone but the business.
+      const far = `/availability?serviceId=${serviceId}&date=${inDays(92)}`
+      expect((await client('get', far).expect(200)).body.data.slots).toEqual([])
+      expect((await send('get', far).expect(200)).body.data.slots).toHaveLength(1)
       expect((await client('get', path).expect(200)).body.data.slots).toHaveLength(1)
       await client('get', `${path}&staffId=${id}`).expect(404)
       await client('get', `/availability?serviceId=${serviceId}`).expect(400)

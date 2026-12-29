@@ -111,7 +111,8 @@ export interface Period {
 /**
  * What a booking asks for, besides its service and time.
  * `staffId` and `resourceId` are the only person or resource it may take. `guests` is how many people a
- * resource is for, `1` unless given. `exceptBookingId` is the booking being moved, whose own time counts as free.
+ * resource is for, `1` unless given. `isAnyTime` is `true` to start whenever someone is free, open or not, as the business
+ * may; `false`, unless given, for one of the times offered to customers. `exceptBookingId` is the booking being moved, whose own time counts as free.
  *
  * @example { guests: 4, exceptBookingId: 12 }
  */
@@ -119,6 +120,7 @@ export interface SlotOptions {
   staffId?: number
   resourceId?: number
   guests?: number
+  isAnyTime?: boolean
   exceptBookingId?: number
 }
 

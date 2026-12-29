@@ -13,7 +13,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  * Books every member of each seeded business once a day, or every table of the restaurant, on weekdays of last week and of the week after next.
  * The first client (`client@bookie.test`) has the first booking of each business. The last customer of
  * each business is a placeholder: sign up with `+21620000001`, `+21620000002`... to get its bookings.
- * Some bookings are cancelled, some still pending, and some wait for anyone to take them.
+ * Some bookings are cancelled, some past ones are no-shows, some still pending, and some wait for anyone to take them.
  *
  * @param manager The transaction to write through.
  * @param businesses The seeded businesses.
@@ -51,6 +51,7 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
         endsAt: new Date(startsAt.getTime() + service.duration * 60_000),
         confirmsAt: new Date(isPending ? Date.now() + BOOKING_CONFIRMATION_DELAY * 1000 : Math.min(Date.now(), startsAt.getTime())),
         cancelledAt: position % 7 === 6 ? new Date(Math.min(Date.now(), startsAt.getTime())) : null,
+        came: position % 5 === 2 && startsAt.getTime() < Date.now() ? false : null,
         // Fake addresses aren't emailed; whoever signs up with a placeholder's number is.
         confirmationEmailSentAt: position % customers.length === customers.length - 1 ? null : new Date(),
       })

@@ -1,4 +1,4 @@
-import { createBookingSchema, listBookingsSchema, updateBookingSchema } from '../../schemas/booking.schema.ts'
+import { createBookingSchema, listBookingsSchema, setAttendanceSchema, updateBookingSchema } from '../../schemas/booking.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -18,3 +18,9 @@ export class CreateBookingDto extends createZodDto(createBookingSchema) {}
  * Validated by {@link updateBookingSchema}.
  */
 export class UpdateBookingDto extends createZodDto(updateBookingSchema) {}
+
+/**
+ * Body of `POST /bookings/:id/attendance`.
+ * Validated by {@link setAttendanceSchema}.
+ */
+export class SetAttendanceDto extends createZodDto(setAttendanceSchema) {}

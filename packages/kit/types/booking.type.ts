@@ -16,7 +16,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  * `business.timezone`.
  *
  * `price` is what the service cost when it was booked, in the smallest unit of `currency`. What was deleted since still
- * shows its name; a customer who deleted their account shows `DELETED_USER_NAME`.
+ * shows its name; a customer who deleted their account shows `DELETED_USER_NAME`. `isOutsideHours` is `true` when the
+ * business chose a time it is closed, `false` otherwise.
  *
  * @example
  * {
@@ -32,6 +33,7 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   guests: null,
  *   price: 25000,
  *   currency: 'TND',
+ *   isOutsideHours: false,
  *   customer: { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' },
  *   createdAt: '2027-01-02T10:00:00.000Z'
  * }
@@ -49,6 +51,7 @@ export interface Booking {
   guests: number | null
   price: number
   currency: Currency
+  isOutsideHours: boolean
   customer: { id: number; firstName: string; lastName: string; phone: string | null }
   createdAt: string
 }

@@ -32,6 +32,7 @@ export const API_ERRORS = {
   PHONE_ALREADY_USED: { status: 409, message: 'An account already exists with this phone number.' },
   PHONE_REQUIRED: { status: 409, message: 'Add your phone number to your profile to book: the business needs it to reach you.' },
   SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
+  BOOKING_LIMIT_REACHED: { status: 409, message: 'You already have as many bookings to come as you can in this business. Contact it to book more.' },
   BUSINESS_LIMIT_REACHED: { status: 409, message: "Your plan doesn't allow another business. Move to the Enterprise plan to add more." },
   CURRENCY_LOCKED: { status: 409, message: "The currency can't change once the business has services: their prices are in it." },
   TOO_MANY_REQUESTS: { status: 429, message: 'Too many requests, try again later.' },

@@ -10,19 +10,20 @@ import { createUserSchema } from './user.schema.ts'
 
 /**
  * A customer the business books for, found by their phone number.
- * The names are only used when nobody has this number yet. Unknown fields are rejected.
+ * The names are only used when nobody has this number yet. Without a number, for a walk-in, it is a new customer each
+ * time, and nobody can take over the booking. Unknown fields are rejected.
  *
  * @example { firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' }
  */
 export const bookingCustomerSchema = z.strictObject({
   firstName: createUserSchema.shape.firstName,
   lastName: createUserSchema.shape.lastName,
-  phone: phoneSchema,
+  phone: phoneSchema.optional(),
 })
 
 /**
  * Body of `POST /bookings`: the service, when it starts, and maybe who performs it.
- * `startsAt` is one of the times `GET /availability` gives. Without `staffId`, it waits
+ * `startsAt` is one of the times `GET /availability` gives, or any time from now on for the business. Without `staffId`, it waits
  * for someone of the business to take it. When the service books a resource, there is no `staffId`: the
  * smallest one free for the `guests` who come, `1` unless given, is kept. With `customer`, the business books for them; without, the user books for themselves.
  * Unknown fields are rejected.
@@ -49,6 +50,15 @@ export const updateBookingSchema = createBookingSchema
   .pick({ startsAt: true, staffId: true, guests: true })
   .extend({ resourceId: z.int().min(1).max(2_147_483_647) })
   .partial()
+
+/**
+ * Body of `POST /bookings/:id/attendance`: whether the customer came. Unknown fields are rejected.
+ *
+ * @example { came: false }
+ */
+export const setAttendanceSchema = z.strictObject({
+  came: z.boolean(),
+})
 
 /**
  * Query of `GET /bookings`: the business whose bookings to list, or nothing for the user's own.
@@ -80,6 +90,7 @@ export const bookingSchema = z.object({
   guests: z.int().positive().nullable(),
   price: z.int().nonnegative(),
   currency: z.enum(CURRENCIES),
+  isOutsideHours: z.boolean(),
   customer: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<Booking>

@@ -153,7 +153,7 @@ export function setupDocs(app: INestApplication): void {
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Resources', "What customers book instead of someone's time: tables, rooms, courts... The types are the same for every business, kept by the admins; each business defines its own resources.")
     .addTag('Availability', 'When a service can be booked, and with whom, for anyone, signed in or not. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
-    .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings.')
+    .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings, and say who came.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')
