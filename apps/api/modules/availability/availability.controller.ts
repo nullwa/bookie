@@ -38,7 +38,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Find free times',
     description:
-      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out, and those more than 90 days ahead, but for the people of the business. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. For a service that books a resource, staffIds is empty and guests, 1 unless given, is how many seats are needed. Empty on a closed day. For anyone, without signing in; booking a time needs an account. A hidden service answers NOT_FOUND, but to the people of its business, signed in.",
+      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out, and those more than 90 days ahead, but for the people of the business. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. The times are those that start on that date: a night open until 02:00 gives its last ones on the next date. For a service that takes a resource, one must be free too, for guests, 1 unless given; staffIds is empty if nobody performs it. Empty on a closed day. For anyone, without signing in; booking a time needs an account. A hidden service answers NOT_FOUND, but to the people of its business, signed in.",
     response: availabilitySchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })
@@ -89,7 +89,7 @@ export class AvailabilityController {
    */
   @ApiDoc({
     summary: 'Set the opening hours',
-    description: 'Replaces the whole week of a business. A day with a break has two ranges, a closed day none; an empty hours closes the business all week. Bookings to come outside the new hours are not cancelled: they are listed in bookings, to move or cancel. Needs the staff:mod ability (the owner and managers have it).',
+    description: 'Replaces the whole week of a business. A day with a break has two ranges, a closed day none; a range that closes after midnight has a closesAt no later than its opensAt (18:00 to 02:00, on the weekday it opens). Ranges can\'t overlap; an empty hours closes the business all week. Bookings to come outside the new hours are not cancelled: they are listed in bookings, to move or cancel. Needs the staff:mod ability (the owner and managers have it).',
     response: openingHoursSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
@@ -118,7 +118,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Block a time',
     description:
-      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, for one person with staffId (their id in the staff list), or for one resource with resourceId, never both. An owner's own time is blocked in all of their businesses. startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. With weekly, the same time is blocked every week from then on, until it's deleted; it then lasts a week at most. Bookings already made then are not cancelled: they are listed in bookings, to move or cancel. One nobody has taken goes to someone else if possible. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, a resource and the whole business, staff only their own time.",
+      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, for one person with staffId (their id in the staff list), or for one resource with resourceId, never both. An owner's own time is blocked in all of their businesses. startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. With weekly, the same time is blocked every week from then on, until it's deleted; it then lasts a week at most. Bookings already made then are not cancelled: they are listed in bookings, to move or cancel. One nobody has taken goes to someone else if possible. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day or night, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, a resource and the whole business, staff only their own time.",
     status: HttpStatus.CREATED,
     response: blockedTimeSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],

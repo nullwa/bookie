@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
-import { BOOKING_MAX_AHEAD, SLOT_STEP, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
+import { BOOKING_MAX_AHEAD, SLOT_STEP, closingOf, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
 import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, Period, SetOpeningHoursDto, Slot, SlotOptions } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
@@ -70,17 +70,17 @@ export class AvailabilityService {
   /**
    * Takes a time for a booking, until the transaction ends or the booking is saved.
    * Someone with nothing then is chosen first; else a booking nobody has taken is moved out of the way.
-   * For a resource, the smallest one that is big enough. With `isAnyTime`, it may start between two of the times offered,
+   * A resource is the smallest one that is big enough, unless one is preferred. With `isAnyTime`, it may start between two of the times offered,
    * or while the business is closed, but not during a blocked time.
    *
    * @param manager The transaction, which locked no booking before calling `lockTeam`.
    * @param service The service, from {@link AvailabilityService#findService}.
    * @param startsAt When it starts.
    * @param options Who or which resource, and the booking being moved.
-   * @returns Who performs it or holds its time, or which resource is kept, and when. `isOutsideHours` is `true` if the
+   * @returns Who performs it or holds its time, which resource is kept, and when. `isOutsideHours` is `true` if the
    * business is closed for a part of it, `false` otherwise.
    * @throws ApiException `NOT_FOUND` (404) if the service was deleted in the meantime.
-   * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then, or no such resource is free.
+   * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then, or it needs a resource and none is free.
    */
   async take(manager: EntityManager, service: ServiceEntity, startsAt: Date, options: SlotOptions): Promise<Period & { staffId: number | null; resourceId: number | null; isOutsideHours: boolean }> {
     await lockTeam(manager, service.businessId)
@@ -94,17 +94,20 @@ export class AvailabilityService {
     const calendar = await Calendar.load(manager, service.businessId, period.startsAt, period.endsAt)
     const isOutsideHours = !isOpenDuring(await manager.findBy(AvailabilityEntity, { type: 'hours', businessId: service.businessId }), service.business.timezone, period)
 
+    let resourceId: number | null = null
     if (service.resourceTypeId !== null) {
-      const [resource] = resourcesFor(calendar, service.resourceTypeId, period, options)
+      const resources = resourcesFor(calendar, service.resourceTypeId, period, options)
+      const resource = resources.find(({ id }) => id === options.preferredResourceId) ?? resources[0]
       if (!resource) throw new ApiException('SLOT_TAKEN')
-      return { ...period, staffId: null, resourceId: resource.id, isOutsideHours }
+      resourceId = resource.id
     }
+    if (!service.needsStaff()) return { ...period, staffId: null, resourceId, isOutsideHours }
 
     const candidates = performersOf(service, calendar, options).filter((member) => calendar.movesFor(member, period, options.exceptBookingId))
     const chosen = candidates.find((member) => calendar.isFree(member, period, options.exceptBookingId)) ?? candidates[0]
     if (!chosen) throw new ApiException('SLOT_TAKEN')
     await applyMoves(manager, calendar.movesFor(chosen, period, options.exceptBookingId)!)
-    return { ...period, staffId: chosen.id, resourceId: null, isOutsideHours }
+    return { ...period, staffId: chosen.id, resourceId, isOutsideHours }
   }
 
   //#endregion
@@ -141,7 +144,7 @@ export class AvailabilityService {
     await this._availabilityRepository.manager.transaction(async (manager) => {
       await lockTeam(manager, businessId)
       await manager.delete(AvailabilityEntity, { type: 'hours', businessId })
-      await manager.save(hours.map(({ weekday, opensAt, closesAt }) => manager.create(AvailabilityEntity, { type: 'hours', businessId, weekday, opensAt: minutesOf(opensAt), closesAt: minutesOf(closesAt) })))
+      await manager.save(hours.map(({ weekday, opensAt, closesAt }) => manager.create(AvailabilityEntity, { type: 'hours', businessId, weekday, opensAt: minutesOf(opensAt), closesAt: closingOf(opensAt, closesAt) })))
     })
     return this.readHours(me, businessId)
   }
@@ -233,17 +236,17 @@ export class AvailabilityService {
    * @param manager The transaction, or the default manager.
    * @param service The service, with its business.
    * @param date The date, as `YYYY-MM-DD`, where the business is.
-   * @returns The calendar, from midnight to midnight.
+   * @returns The calendar, from midnight until the last service that starts that day ends.
    */
-  private _loadDay(manager: EntityManager, { businessId, business }: ServiceEntity, date: string): Promise<Calendar> {
-    return Calendar.load(manager, businessId, zonedInstant(date, 0, business.timezone), zonedInstant(date, DAY, business.timezone))
+  private _loadDay(manager: EntityManager, { businessId, business, duration }: ServiceEntity, date: string): Promise<Calendar> {
+    return Calendar.load(manager, businessId, zonedInstant(date, 0, business.timezone), zonedInstant(date, DAY + duration, business.timezone))
   }
 
   /**
    * The times a service can start on a date.
    * The business must be open for the whole service, and someone who performs it must be free, or be once
-   * a booking nobody has taken goes to someone else; for a service that books a resource, one must be. Times that have
-   * passed are left out.
+   * a booking nobody has taken goes to someone else; for a service that takes a resource, one must be free too, or only
+   * that. Times that have passed are left out. Those of a night that started the day before are included.
    *
    * @param service The service, from {@link AvailabilityService#findService}.
    * @param date The date, as `YYYY-MM-DD`, where the business is.
@@ -255,16 +258,17 @@ export class AvailabilityService {
   private async _slotsOf(service: ServiceEntity, date: string, calendar: Calendar, options: SlotOptions, manager: EntityManager): Promise<Slot[]> {
     const { businessId, business } = service
     const performers = performersOf(service, calendar, options)
-    const hours = await manager.find(AvailabilityEntity, { where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } })
+    const hours = await manager.findBy(AvailabilityEntity, { type: 'hours', businessId })
+    const [midnight, nextMidnight] = [0, DAY].map((minutes) => zonedInstant(date, minutes, business.timezone).getTime()) as [number, number]
 
     const slots: Slot[] = []
-    for (const { opensAt, closesAt } of joined(hours)) {
-      const closing = zonedInstant(date, closesAt, business.timezone).getTime()
-      for (let start = zonedInstant(date, opensAt, business.timezone).getTime(); start + service.duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
-        if (start <= Date.now()) continue
+    for (const { startsAt: opening, endsAt: closing } of openPeriods(hours, date, business.timezone)) {
+      for (let start = opening.getTime(); start < nextMidnight && start + service.duration * MINUTE <= closing.getTime(); start += SLOT_STEP * MINUTE) {
+        if (start < midnight || start <= Date.now()) continue
         const period = { startsAt: new Date(start), endsAt: new Date(start + service.duration * MINUTE) }
         const staffIds = performers.filter((member) => calendar.movesFor(member, period, options.exceptBookingId)).map(({ id }) => id)
-        if (service.resourceTypeId !== null ? resourcesFor(calendar, service.resourceTypeId, period, options).length : staffIds.length) slots.push({ startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(), staffIds })
+        if (service.needsStaff() && !staffIds.length) continue
+        if (service.resourceTypeId === null || resourcesFor(calendar, service.resourceTypeId, period, options).length) slots.push({ startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(), staffIds })
       }
     }
     return slots
@@ -322,7 +326,7 @@ export class AvailabilityService {
   }
 
   /**
-   * Checks that a business opens on at least one of the days to block for a person.
+   * Checks that a business is open on at least one of the days to block for a person, if only until the night before ends.
    * Closed days in between are fine: a week of holidays runs over the weekend.
    *
    * @param businessId The business's id.
@@ -333,12 +337,14 @@ export class AvailabilityService {
   private async _assertOpenBetween(businessId: number, from: string, to: string): Promise<void> {
     const days = Math.min(7, (Date.parse(to) - Date.parse(from)) / (DAY * MINUTE) + 1)
     const weekdays = Array.from({ length: days }, (_, day) => ((weekdayOf(from) - 1 + day) % 7) + 1)
-    if (!(await this._availabilityRepository.existsBy({ type: 'hours', businessId, weekday: In(weekdays) }))) throw new ApiException('VALIDATION_FAILED', 'The business is closed then.')
+    const hours = await this._availabilityRepository.findBy({ type: 'hours', businessId })
+    const isOpen = hours.some(({ weekday, closesAt }) => weekdays.includes(weekday!) || (closesAt! > DAY && weekdays.includes((weekday! % 7) + 1)))
+    if (!isOpen) throw new ApiException('VALIDATION_FAILED', 'The business is closed then.')
   }
 
   /**
-   * Checks that a time to block for a person starts and ends while the business is open, on the same day.
-   * It may run over a break.
+   * Checks that a time to block for a person starts and ends while the business is open, on the same day or
+   * the same night. It may run over a break.
    *
    * @param businessId The business's id.
    * @param timezone The business's time zone.
@@ -348,11 +354,13 @@ export class AvailabilityService {
    */
   private async _assertWithinHours(businessId: number, timezone: string, start: Date, end: Date): Promise<void> {
     const date = zonedDate(start, timezone)
-    const hours = await this._availabilityRepository.findBy({ type: 'hours', businessId, weekday: weekdayOf(date) })
-    const ranges = hours.map(({ opensAt, closesAt }) => ({ opening: zonedInstant(date, opensAt!, timezone), closing: zonedInstant(date, closesAt!, timezone) }))
-    const starts = ranges.some(({ opening, closing }) => opening <= start && start < closing)
-    const ends = ranges.some(({ opening, closing }) => opening < end && end <= closing)
-    if (!starts || !ends) throw new ApiException('VALIDATION_FAILED', "A staff member's time can only be blocked within the opening hours of one day. Send dates to block whole days.")
+    const hours = await this._availabilityRepository.findBy({ type: 'hours', businessId })
+    // Within what opens that day, or opened the day before and closes after midnight.
+    const isWithinDay = [addDays(date, -1), date].some((day) => {
+      const ranges = rangesOn(hours, day, timezone)
+      return ranges.some(({ startsAt, endsAt }) => startsAt <= start && start < endsAt) && ranges.some(({ startsAt, endsAt }) => startsAt < end && end <= endsAt)
+    })
+    if (!isWithinDay && !isOpenDuring(hours, timezone, { startsAt: start, endsAt: end })) throw new ApiException('VALIDATION_FAILED', "A staff member's time can only be blocked within the opening hours of one day. Send dates to block whole days.")
   }
 
   //#endregion
@@ -379,10 +387,51 @@ const performersOf = (service: ServiceEntity, calendar: Calendar, { staffId }: S
  * @returns `true` if it doesn't close from its start to its end; `false` otherwise.
  */
 function isOpenDuring(hours: AvailabilityEntity[], timezone: string, { startsAt, endsAt }: Period): boolean {
-  const date = zonedDate(startsAt, timezone)
-  const ranges = hours.filter(({ weekday }) => weekday === weekdayOf(date)).sort((a, b) => a.opensAt! - b.opensAt!)
-  return joined(ranges).some(({ opensAt, closesAt }) => zonedInstant(date, opensAt, timezone) <= startsAt && endsAt <= zonedInstant(date, closesAt, timezone))
+  return openPeriods(hours, zonedDate(startsAt, timezone), timezone).some((open) => open.startsAt <= startsAt && endsAt <= open.endsAt)
 }
+
+/**
+ * When a business is open around a date: that day, the one before, whose night may run into it, and the one after, which a
+ * service may run into. Ranges that touch are made one, at midnight too: a service can run from one into the next.
+ *
+ * @param hours Its week, in any order.
+ * @param date The date, as `YYYY-MM-DD`, where the business is.
+ * @param timezone Its time zone.
+ * @returns The periods, earliest first, with a gap between each.
+ */
+function openPeriods(hours: AvailabilityEntity[], date: string, timezone: string): Period[] {
+  const ranges = [-1, 0, 1].flatMap((days) => rangesOn(hours, addDays(date, days), timezone)).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+  const periods: Period[] = []
+  for (const range of ranges) {
+    const last = periods.at(-1)
+    if (!last || last.endsAt < range.startsAt) periods.push(range)
+    else if (last.endsAt < range.endsAt) last.endsAt = range.endsAt
+  }
+  return periods
+}
+
+/**
+ * The ranges that open on a date, as instants.
+ *
+ * @param hours The week of the business, in any order.
+ * @param date The date, as `YYYY-MM-DD`, where the business is.
+ * @param timezone Its time zone.
+ * @returns The ranges, even if they close the next day, without any the clocks skip.
+ */
+const rangesOn = (hours: AvailabilityEntity[], date: string, timezone: string): Period[] =>
+  hours
+    .filter(({ weekday }) => weekday === weekdayOf(date))
+    .map(({ opensAt, closesAt }) => ({ startsAt: zonedInstant(date, opensAt!, timezone), endsAt: zonedInstant(date, closesAt!, timezone) }))
+    .filter(({ startsAt, endsAt }) => startsAt < endsAt)
+
+/**
+ * A date some days from another.
+ *
+ * @param date The date, as `YYYY-MM-DD`.
+ * @param days How many days later, or before if negative.
+ * @returns The date, as `YYYY-MM-DD`.
+ */
+const addDays = (date: string, days: number): string => new Date(Date.parse(date) + days * DAY * MINUTE).toISOString().slice(0, 10)
 
 /**
  * The resources a booking could take.
@@ -405,22 +454,5 @@ const MINUTE = 60_000
  * A day, in minutes: as a time of day, the next midnight.
  */
 const DAY = 24 * 60
-
-/**
- * The ranges of a day, those that touch made one: a service can run from one into the next.
- *
- * @param ranges The ranges, earliest first, in minutes since midnight.
- * @returns The ranges, with a gap between each.
- */
-function joined(ranges: Pick<AvailabilityEntity, 'opensAt' | 'closesAt'>[]): { opensAt: number; closesAt: number }[] {
-  const result: { opensAt: number; closesAt: number }[] = []
-  for (const range of ranges) {
-    const [opensAt, closesAt] = [range.opensAt!, range.closesAt!]
-    const last = result.at(-1)
-    if (last && last.closesAt >= opensAt) last.closesAt = Math.max(last.closesAt, closesAt)
-    else result.push({ opensAt, closesAt })
-  }
-  return result
-}
 
 //#endregion

@@ -13,7 +13,7 @@ export interface ResourceType {
 }
 
 /**
- * Something of a business customers can book instead of someone's time, as the API returns it: a table, a room...
+ * Something of a business customers can book, with someone's time or instead of it, as the API returns it: a table, a room...
  * `type` is one of the platform's list ({@link ResourceType}). `capacity` is how many people it's for. Dates
  * are ISO 8601 strings.
  *

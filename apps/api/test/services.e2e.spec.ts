@@ -99,16 +99,24 @@ describe('Services (e2e)', () => {
     expect((await send('post', '/services', haircut).expect(201)).body.data.staffIds).toEqual(team.map(({ id }) => id))
   })
 
-  it('is performed by nobody when it books a resource, for good', async () => {
-    const { send, owner, haircut } = await createBusiness()
+  it('takes a resource, with someone to perform it or nobody, for good', async () => {
+    const { send, owner, haircut, hire } = await createBusiness()
     const [type] = await db.query<{ id: number; name: string }[]>("insert into resource_types (name) values ('Table') returning id, name")
     const resourceTypeId = type!.id
     const { id, ...service } = (await send('post', '/services', { ...haircut, resourceTypeId }).expect(201)).body.data
-    expect(service).toMatchObject({ resourceType: type, staffIds: [] })
-    await send('post', '/services', { ...haircut, resourceTypeId, staffIds: [owner.id] }).expect(400)
+    expect(service).toMatchObject({ resourceType: type, needsStaff: false, staffIds: [] })
     await send('post', '/services', { ...haircut, resourceTypeId: 2_000_000_000 }).expect(404)
     for (const change of [{ staffIds: [owner.id] }, { resourceTypeId: null }]) await send('patch', `/services/${id}`, change).expect(400)
     expect((await send('patch', `/services/${id}`, { price: 5 }).expect(200)).body.data).toMatchObject({ resourceType: type, price: 5, staffIds: [] })
+
+    const both = (await send('post', '/services', { ...haircut, resourceTypeId, staffIds: [owner.id] }).expect(201)).body.data
+    expect(serviceSchema.strict().safeParse(both).success).toBe(true)
+    expect(both).toMatchObject({ resourceType: type, needsStaff: true, staffIds: [owner.id] })
+    const staff = await hire('grace')
+    expect((await send('patch', `/services/${both.id}`, { staffIds: [staff.id] }).expect(200)).body.data).toMatchObject({ resourceType: type, needsStaff: true, staffIds: [staff.id] })
+    // Without anyone left, it still needs someone.
+    await send('delete', `/staff/${staff.id}`).expect(200)
+    expect((await send('get', `/services/${both.id}`).expect(200)).body.data).toMatchObject({ needsStaff: true, staffIds: [] })
   })
 
   it('hands a service from the owner to a manager or staff, and back', async () => {

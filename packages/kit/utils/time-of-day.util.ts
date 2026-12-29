@@ -11,6 +11,19 @@ export function minutesOf(time: string): number {
 }
 
 /**
+ * When a range of a day closes, which may be after midnight.
+ *
+ * @param opensAt When it opens, as `HH:MM`.
+ * @param closesAt When it closes, as `HH:MM`: the next day if it isn't later than `opensAt`.
+ * @returns The minutes since the midnight before it opens, more than `1440` the next day.
+ * @example closingOf('18:00', '02:00') // 1560
+ */
+export function closingOf(opensAt: string, closesAt: string): number {
+  const closing = minutesOf(closesAt)
+  return closing > minutesOf(opensAt) ? closing : closing + 1440
+}
+
+/**
  * Minutes since midnight as a time of day: the opposite of {@link minutesOf}.
  *
  * @param minutes The minutes, up to `1440`.

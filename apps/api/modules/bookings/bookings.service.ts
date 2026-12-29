@@ -56,7 +56,7 @@ export class BookingsService {
    * @returns The booking.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
-   * @throws ApiException `VALIDATION_FAILED` (400) for `guests` when the service books no resource, or a time that has
+   * @throws ApiException `VALIDATION_FAILED` (400) for `guests` when the service takes no resource, or a time that has
    * passed or is too far ahead.
    * @throws ApiException `FORBIDDEN` (403) with a `customer`, if the user isn't part of the business.
    * @throws ApiException `PHONE_REQUIRED` (409) if the user has no phone number and isn't part of the business.
@@ -101,8 +101,8 @@ export class BookingsService {
    * Moves a booking to another time or another person: only the fields given.
    * Also how someone of the business takes a booking that waits for anyone, or gives it to someone.
    * Changed by its customer, it waits for the business again; by the business, it is confirmed, and its
-   * customer emailed if the time, the guests or the person they had changed. A resource is chosen again, unless
-   * the business names one. The price stays the one it was booked at.
+   * customer emailed if the time, the guests or the person they had changed. For another time or number of guests, a
+   * resource is chosen again, unless the business names one. The price stays the one it was booked at.
    *
    * In the last {@link BOOKING_CHANGE_NOTICE} before it starts, only the business can change it. The new time follows
    * the rules of a new booking ({@link BookingsService#create}).
@@ -113,7 +113,7 @@ export class BookingsService {
    * @returns The booking as it is now.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user, or the person
    * doesn't perform the service.
-   * @throws ApiException `VALIDATION_FAILED` (400) for guests or a resource when someone performs the service, or a
+   * @throws ApiException `VALIDATION_FAILED` (400) for guests or a resource when the service takes none, or a
    * new time that has passed or is too far ahead.
    * @throws ApiException `FORBIDDEN` (403) for its customer choosing a resource.
    * @throws ApiException `CONFLICT` (409) if it is cancelled or has started, or for its customer, too late.
@@ -134,7 +134,9 @@ export class BookingsService {
       const chosen = staffId ?? (booking.isAssigned ? (booking.staffId ?? undefined) : undefined)
       const party = guests ?? booking.guests ?? undefined
       const service = await this._availabilityService.findService(me, booking.serviceId, chosen)
-      const slot = await this._availabilityService.take(manager, service, start, { staffId: chosen, resourceId, guests: party, isAnyTime: isMember || !isMoved, exceptBookingId: id })
+      // Giving it to someone keeps its resource, as long as it isn't blocked.
+      const preferredResourceId = isMoved || (party ?? null) !== booking.guests ? undefined : (booking.resourceId ?? undefined)
+      const slot = await this._availabilityService.take(manager, service, start, { staffId: chosen, resourceId, preferredResourceId, guests: party, isAnyTime: isMember || !isMoved, exceptBookingId: id })
       const isOwn = booking.customerId === me.id
       // Someone taking a booking that waited for anyone changes nothing for its customer.
       isNews = !isOwn && (slot.startsAt.getTime() !== booking.startsAt.getTime() || (booking.isAssigned && slot.staffId !== booking.staffId) || (party ?? null) !== booking.guests)
@@ -355,10 +357,10 @@ export class BookingsService {
  *
  * @param service The service, with the people who perform it and their accounts.
  * @param staffId Who was chosen, if anyone.
- * @returns `true` if someone was chosen, only one person performs it or it's a resource; `false` if it waits for someone
+ * @returns `true` if someone was chosen, only one person performs it or nobody has to; `false` if it waits for someone
  * of the business to take it.
  */
-const isChosen = (service: ServiceEntity, staffId?: number): boolean => staffId !== undefined || service.resourceTypeId !== null || service.staff.filter(({ user }) => user.isActive).length === 1
+const isChosen = (service: ServiceEntity, staffId?: number): boolean => staffId !== undefined || !service.needsStaff() || service.staff.filter(({ user }) => user.isActive).length === 1
 
 /**
  * Whether a booking starts too soon to wait for someone to take it.

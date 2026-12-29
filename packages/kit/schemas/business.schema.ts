@@ -105,7 +105,7 @@ export const businessPageSchema = z.object({
 /**
  * A service as anyone can see it ({@link PublicService}).
  */
-export const publicServiceSchema = serviceSchema.pick({ id: true, name: true, description: true, duration: true, price: true, currency: true, resourceType: true }).extend({
+export const publicServiceSchema = serviceSchema.pick({ id: true, name: true, description: true, duration: true, price: true, currency: true, resourceType: true, needsStaff: true }).extend({
   staff: z.array(z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), avatarUrl: z.url().nullable() })),
 }) satisfies z.ZodType<PublicService>
 

@@ -32,16 +32,16 @@ export class ServicesService {
    * @param me The signed-in user, someone of the business.
    * @param dto The new service and its business, already validated by `createServiceSchema`.
    * @returns The service. Unless the request names others, everyone but the owner performs it, or the owner
-   * if they work alone; nobody performs one that books a resource.
+   * if they work alone; one with a type of resource takes someone's time too only if it names them.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, the user isn't part of it, or
    * one of `staffIds` isn't, or there is no such approved type of resource.
    */
   async create(me: AuthUser, { businessId, staffIds, ...fields }: CreateServiceDto): Promise<Service> {
     const { ownerId, currency } = await this._staffService.findBusiness(me, businessId)
-    const service = this._serviceRepository.create({ ...fields, businessId })
+    const service = this._serviceRepository.create({ ...fields, businessId, needsBoth: fields.resourceTypeId !== null && staffIds !== undefined })
     service.resourceType = fields.resourceTypeId === null ? null : await this._serviceRepository.manager.findOneBy(ResourceTypeEntity, { id: fields.resourceTypeId, isApproved: true })
     if (fields.resourceTypeId !== null && !service.resourceType) throw new ApiException('NOT_FOUND', 'This type of resource does not exist, or is not approved yet.')
-    service.staff = staffIds ? await this._findPerformers(businessId, staffIds) : service.resourceTypeId !== null ? [] : await this._defaultPerformers(businessId, ownerId)
+    service.staff = staffIds ? await this._findPerformers(businessId, staffIds) : service.needsStaff() ? await this._defaultPerformers(businessId, ownerId) : []
     return (await this._serviceRepository.save(service)).to(currency)
   }
 
@@ -83,11 +83,11 @@ export class ServicesService {
    * has taken went to someone who does, if anyone was free.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
    * `staffIds` isn't part of its business.
-   * @throws ApiException `VALIDATION_FAILED` (400) for `staffIds` on a service that books a resource.
+   * @throws ApiException `VALIDATION_FAILED` (400) for `staffIds` on a service that only takes a resource.
    */
   async update(me: AuthUser, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<ServiceWithBookings> {
     const { service, business } = await this._find(me, serviceId)
-    if (staffIds && service.resourceTypeId !== null) throw new ApiException('VALIDATION_FAILED', 'Nobody performs a service that books a resource.')
+    if (staffIds && !service.needsStaff()) throw new ApiException('VALIDATION_FAILED', 'Nobody performs a service that only takes a resource.')
     this._serviceRepository.merge(service, fields)
     if (staffIds) service.staff = await this._findPerformers(business.id, staffIds)
     const { manager } = this._serviceRepository
@@ -96,7 +96,7 @@ export class ServicesService {
       await transaction.save(service)
       if (staffIds) await moveUntaken(transaction, business.id)
     })
-    const affected = service.resourceTypeId === null ? await bookingsToCome(manager, { serviceId, staffId: Not(In(service.staff.map(({ id }) => id))) }) : []
+    const affected = service.needsStaff() ? await bookingsToCome(manager, { serviceId, staffId: Not(In(service.staff.map(({ id }) => id))) }) : []
     return { ...service.to(business.currency), bookings: affected.map((booking) => booking.to()) }
   }
 

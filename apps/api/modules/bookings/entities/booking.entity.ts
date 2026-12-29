@@ -11,13 +11,13 @@ import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * A customer's booking of a service, with someone who performs it or with a resource.
+ * A customer's booking of a service, with someone who performs it, a resource, or both.
  * - It takes that person's time unless it's cancelled or the customer didn't come: `bookings_staff_busy_exclusion` refuses another one
  *   then. Checked at the end of a transaction, so two bookings can swap people.
  * - Until someone takes it (`is_assigned`), it only holds the time of someone who could. 2 hours before it starts, it
  *   is theirs.
- * - When its service books a type of resource, it takes one for some guests instead (`bookings_resource_busy_exclusion`):
- *   `bookings_place_check` makes sure it has one or the other.
+ * - When its service takes a type of resource, it takes one for some guests (`bookings_resource_busy_exclusion`), with
+ *   or without a person: `bookings_taken_check` makes sure it has at least one of them.
  * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at`, `came` and the time, so a pending
  *   booking confirms itself without any task running.
  * - It outlives its business, service, staff member, resource and customer: those are kept, hidden, once
@@ -25,7 +25,7 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  */
 @Entity('bookings')
 @Check('bookings_times_check', 'starts_at < ends_at')
-@Check('bookings_place_check', '((staff_id IS NULL) <> (resource_id IS NULL)) AND ((resource_id IS NULL) = (guests IS NULL))')
+@Check('bookings_taken_check', '(staff_id IS NOT NULL OR resource_id IS NOT NULL) AND ((resource_id IS NULL) = (guests IS NULL))')
 @Exclusion('bookings_staff_busy_exclusion', 'USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
 @Exclusion('bookings_resource_busy_exclusion', 'USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
 export class BookingEntity extends BaseEntity {
@@ -63,14 +63,14 @@ export class BookingEntity extends BaseEntity {
 
   /**
    * Id of who performs it (their place in the business), or who holds its time until someone takes it.
-   * `null` for a resource.
+   * `null` when it only takes a resource.
    */
   @Index('bookings_staff_id_index')
   @Column({ type: 'integer', nullable: true })
   staffId: number | null
 
   /**
-   * Who performs it, or `null` for a resource.
+   * Who performs it, or `null` when it only takes a resource.
    * Not loaded unless asked for; {@link BookingEntity#to} needs it, with their account.
    */
   @ManyToOne(() => StaffEntity, { onDelete: 'CASCADE' })
@@ -78,14 +78,14 @@ export class BookingEntity extends BaseEntity {
   staff: StaffEntity | null
 
   /**
-   * Id of the resource it takes, or `null` when someone performs it.
+   * Id of the resource it takes, or `null` for none.
    */
   @Index('bookings_resource_id_index')
   @Column({ type: 'integer', nullable: true })
   resourceId: number | null
 
   /**
-   * The resource it takes, or `null` when someone performs it.
+   * The resource it takes, or `null` for none.
    * Not loaded unless asked for; {@link BookingEntity#to} needs it.
    */
   @ManyToOne(() => ResourceEntity, { onDelete: 'CASCADE' })
@@ -101,7 +101,7 @@ export class BookingEntity extends BaseEntity {
   /**
    * Whether someone was chosen for it, took it or was given it.
    * `false` while it waits for someone: {@link BookingEntity#staffId} may then change by itself, and the
-   * API shows nobody. `true` for a resource.
+   * API shows nobody. `true` when it only takes a resource.
    */
   @Column({ type: 'boolean', default: true })
   isAssigned: boolean

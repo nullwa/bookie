@@ -24,8 +24,8 @@ export const bookingCustomerSchema = z.strictObject({
 /**
  * Body of `POST /bookings`: the service, when it starts, and maybe who performs it.
  * `startsAt` is one of the times `GET /availability` gives, or any time from now on for the business. Without `staffId`, it waits
- * for someone of the business to take it. When the service books a resource, there is no `staffId`: the
- * smallest one free for the `guests` who come, `1` unless given, is kept. With `customer`, the business books for them; without, the user books for themselves.
+ * for someone of the business to take it. When the service takes a resource, the
+ * smallest one free for the `guests` who come, `1` unless given, is kept; there is no `staffId` if nobody performs it. With `customer`, the business books for them; without, the user books for themselves.
  * Unknown fields are rejected.
  *
  * @example { serviceId: 12, startsAt: '2027-01-04T14:00:00+01:00', staffId: 3 }

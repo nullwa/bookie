@@ -22,15 +22,15 @@ export const listServicesSchema = z.strictObject({
  * Body of `POST /services`: the service to add to the business `businessId`.
  * `duration` is in minutes, up to a day; `price` in the smallest unit of the business's currency
  * (`25000` millimes is 25 TND, `2500` cents is 25 EUR), `0` for a free service.
- * `resourceTypeId` makes a booking take a resource of that type (`GET /resources/types`) instead of
- * someone's time; it can't change afterwards.
+ * `resourceTypeId` makes a booking take a resource of that type (`GET /resources/types`): with `staffIds`, as well as
+ * the time of one of these people; without, instead of it. This can't change afterwards.
  * `staffIds` are the people who perform it (`id` in the staff list): unless given, everyone but the owner,
- * or the owner if they work alone. With
- * a type of resource, nobody does.
+ * or the owner if they work alone; nobody with a type of resource.
  * Unknown fields are rejected.
  *
  * @example { businessId: 7, name: 'Haircut', duration: 45, price: 25000, staffIds: [1, 3] }
  * @example { businessId: 8, resourceTypeId: 1, name: 'Dinner', duration: 120, price: 0 }
+ * @example { businessId: 9, resourceTypeId: 2, name: 'Massage', duration: 60, price: 8000, staffIds: [4, 5] }
  */
 export const createServiceSchema = z.strictObject({
   businessId: z.int().min(1).max(2_147_483_647),
@@ -41,7 +41,7 @@ export const createServiceSchema = z.strictObject({
   price: z.int().min(0).max(1_000_000_000),
   isActive: z.boolean().default(true),
   staffIds: z.array(z.int().min(1).max(2_147_483_647)).min(1).max(100).optional(),
-}).refine(({ resourceTypeId, staffIds }) => resourceTypeId === null || !staffIds, { path: ['staffIds'], error: 'Nobody performs a service that books a resource' })
+})
 
 /**
  * Body of `PATCH /services/:id`: only the fields sent are changed. A service stays in its business.
@@ -72,6 +72,7 @@ export const serviceSchema = z.object({
   id: z.int().positive(),
   businessId: z.int().positive(),
   resourceType: resourceTypeSchema.pick({ id: true, name: true }).nullable(),
+  needsStaff: z.boolean(),
   name: z.string(),
   description: z.string().nullable(),
   duration: z.int().positive(),

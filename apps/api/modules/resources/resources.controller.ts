@@ -11,7 +11,7 @@ import { Roles } from '@/common/decorators/roles.decorator'
 import { ResourcesService } from '@/modules/resources/resources.service'
 
 /**
- * Routes under `/resources`: what customers book instead of someone's time, e.g. a table, a room or a court.
+ * Routes under `/resources`: what customers book, with someone's time or instead of it, e.g. a table, a room or a court.
  * - `/resources/types`: the list of types, the same for every business. Anyone signed in reads it, owners
  *   suggest types, and only admins approve and change them.
  * - `/resources`: a business's own, for the people who work there, with the abilities of the services

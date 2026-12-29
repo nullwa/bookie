@@ -64,9 +64,9 @@ export interface BusinessPage {
 
 /**
  * A service as anyone can see it, with the people a customer can choose (`id` in the staff list).
- * `staff` is empty for one that books a resource, or while nobody can perform it.
+ * `staff` is empty for one that only takes a resource (`needsStaff` is `false`), or while nobody can perform it.
  */
-export interface PublicService extends Pick<Service, 'id' | 'name' | 'description' | 'duration' | 'price' | 'currency' | 'resourceType'> {
+export interface PublicService extends Pick<Service, 'id' | 'name' | 'description' | 'duration' | 'price' | 'currency' | 'resourceType' | 'needsStaff'> {
   staff: Pick<Staff, 'id' | 'firstName' | 'lastName' | 'avatarUrl'>[]
 }
 

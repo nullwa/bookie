@@ -40,7 +40,8 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
     const { owner, client } = await seedUsers(manager)
     const businesses = await seedBusinesses(manager, owner)
     const staff = await seedStaff(manager, businesses)
-    const services = await seedServices(manager, businesses, staff, await seedResources(manager, businesses))
+    const spa = businesses.find(({ name }) => name === 'Spa Lumière')!
+    const services = await seedServices(manager, businesses, staff, spa, await seedResources(manager, businesses, spa))
     await seedAvailabilities(manager, businesses, staff)
     await seedBookings(manager, businesses, staff, services, client)
     const users = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)

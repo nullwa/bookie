@@ -62,15 +62,16 @@ export class BusinessesService {
     return {
       ...business.toSummary(),
       hours: hours.map((range) => range.toRange()),
-      services: services.map(({ id, name, description, duration, price, resourceType, staff }) => ({
-        id,
-        name,
-        description,
-        duration,
-        price,
+      services: services.map((service) => ({
+        id: service.id,
+        name: service.name,
+        description: service.description,
+        duration: service.duration,
+        price: service.price,
         currency,
-        resourceType: resourceType && { id: resourceType.id, name: resourceType.name },
-        staff: staff.filter(({ user }) => user.isActive).map(({ id, user }) => ({ id, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl })),
+        resourceType: service.resourceType && { id: service.resourceType.id, name: service.resourceType.name },
+        needsStaff: service.needsStaff(),
+        staff: service.staff.filter(({ user }) => user.isActive).map(({ id, user }) => ({ id, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl })),
       })),
     }
   }

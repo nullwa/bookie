@@ -11,14 +11,14 @@ import { AppModule } from '@/app.module'
 import { createAdmin } from '@/database/seeds/admin.seed'
 import { SEED_BUSINESSES } from '@/database/seeds/businesses.seed'
 import { seedDatabase } from '@/database/seeds/database.seed'
-import { SEED_RESOURCE_TYPES, SEED_TABLES } from '@/database/seeds/resources.seed'
+import { SEED_RESOURCE_TYPES, SEED_ROOMS, SEED_TABLES } from '@/database/seeds/resources.seed'
 import { SEED_SERVICES } from '@/database/seeds/services.seed'
 import { SEED_ACCOUNTS, SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_ENTERPRISE_EMAIL, SEED_PASSWORD } from '@/database/seeds/users.seed'
 
 /**
- * How many services are seeded: the restaurant has a single one.
+ * How many services are seeded: the restaurant has a single one, and the spa one more, its massage.
  */
-const SERVICE_COUNT = (SEED_BUSINESSES.length - 1) * SEED_SERVICES.length + 1
+const SERVICE_COUNT = (SEED_BUSINESSES.length - 1) * SEED_SERVICES.length + 2
 
 describe('Seed (e2e)', () => {
   let app: INestApplication<App>
@@ -77,8 +77,9 @@ describe('Seed (e2e)', () => {
     }
     expect(await db.query("select id from businesses where id not in (select business_id from availabilities where type = 'hours' and staff_id is null) or id not in (select business_id from availabilities where type = 'blocked')")).toEqual([])
     expect(await db.query('select id from businesses where id not in (select business_id from bookings join users u on u.id = customer_id where u.email is null)')).toEqual([])
-    expect(await db.query('select id from services where (resource_type_id is not null) = exists (select 1 from services_staff where service_id = services.id)')).toEqual([])
-    expect(await db.query('select distinct resource_id from bookings where resource_id is not null')).toHaveLength(SEED_TABLES.length)
+    expect(await db.query('select id from services where (resource_type_id is null or needs_both) <> exists (select 1 from services_staff where service_id = services.id)')).toEqual([])
+    expect(await db.query('select distinct resource_id from bookings where resource_id is not null')).toHaveLength(SEED_TABLES.length + SEED_ROOMS)
+    expect(await db.query('select distinct resource_id from bookings where resource_id is not null and staff_id is not null')).toHaveLength(SEED_ROOMS)
     expect(await db.query("select id from users where role in ('manager', 'staff') and id not in (select user_id from staff)")).toEqual([])
   })
 

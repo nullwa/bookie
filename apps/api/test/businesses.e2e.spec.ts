@@ -224,7 +224,7 @@ describe('Businesses (e2e)', () => {
 
       const { body } = await visit('/businesses/salon').expect(200)
       expect(businessProfileSchema.strict().safeParse(body.data).success).toBe(true)
-      expect(body.data).toMatchObject({ id: businessId, name: 'Salon', hours: [], services: [{ name: 'Dinner', resourceType: { name: 'Browsed table' }, staff: [] }, { name: 'Haircut', price: 25_000, currency: 'TND', staff: [{ id: grace.id, firstName: 'grace', lastName: 'Hopper', avatarUrl: null }] }] })
+      expect(body.data).toMatchObject({ id: businessId, name: 'Salon', hours: [], services: [{ name: 'Dinner', resourceType: { name: 'Browsed table' }, needsStaff: false, staff: [] }, { name: 'Haircut', needsStaff: true, price: 25_000, currency: 'TND', staff: [{ id: grace.id, firstName: 'grace', lastName: 'Hopper', avatarUrl: null }] }] })
       expect(body.data.services).toHaveLength(2)
       expect(JSON.stringify(body)).not.toMatch(/email|ownerId|userId|@/)
       await visit('/businesses/nowhere').expect(404)

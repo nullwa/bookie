@@ -117,11 +117,18 @@ describe('Availability (e2e)', () => {
 
     it('rejects impossible and overlapping hours', async () => {
       const { send, businessId, open } = await createBusiness()
-      for (const hours of [undefined, [range(0, '09:00', '17:00')], [range(8, '09:00', '17:00')], [range(1, '17:00', '09:00')], [range(1, '09:00', '09:00')], [range(1, '9:00', '17:00')], [range(1, '24:00', '24:00')], [range(1, '09:00', '24:30')], [range(1, '09:00', '13:00'), range(1, '12:00', '18:00')]]) {
+      for (const hours of [undefined, [range(0, '09:00', '17:00')], [range(8, '09:00', '17:00')], [range(1, '09:00', '09:00')], [range(1, '18:00', '02:00'), range(2, '01:00', '09:00')], [range(7, '18:00', '02:00'), range(1, '00:00', '01:00')], [range(1, '18:00', '02:00'), range(1, '23:00', '24:00')], [range(1, '9:00', '17:00')], [range(1, '24:00', '24:00')], [range(1, '09:00', '24:30')], [range(1, '09:00', '13:00'), range(1, '12:00', '18:00')]]) {
         await send('put', '/availability/hours', { businessId, hours }).expect(400)
       }
       await send('put', '/availability/hours', { businessId, staffId: 1, hours: [] }).expect(400)
       await open([range(1, '09:00', '12:00'), range(1, '12:00', '18:00')])
+    })
+
+    it('can close after midnight', async () => {
+      const { open } = await createBusiness()
+      const nights = [range(1, '02:00', '09:00'), range(1, '18:00', '02:00'), range(2, '02:00', '03:00'), range(2, '18:00', '24:00'), range(7, '18:00', '02:00')]
+      expect((await open(nights)).body.data.hours).toEqual(nights)
+      expect((await open([range(5, '18:00', '00:00')])).body.data.hours).toEqual([range(5, '18:00', '24:00')])
     })
   })
 
@@ -233,6 +240,18 @@ describe('Availability (e2e)', () => {
       await block('2030-01-13', '2030-01-13')
     })
 
+    it("keeps one person's time within a night, or the day after it", async () => {
+      const { send, businessId, ownerId: staffId, open, block } = await createBusiness()
+      await open([range(1, '18:00', '02:00')])
+      const refuse = (startsAt: string, endsAt: string) => send('post', '/availability/blocked', { businessId, staffId, startsAt, endsAt }).expect(400)
+      const night = (time: string) => `${time < '12' ? '2030-01-08' : MONDAY}T${time}:00+01:00`
+      for (const [from, to] of [['18:00', '02:00'], ['23:00', '01:00'], ['01:00', '02:00']]) await block(night(from!), night(to!), staffId)
+      for (const [from, to] of [['17:00', '01:00'], ['23:00', '02:01'], ['02:00', '03:00']]) await refuse(night(from!), night(to!))
+      // Tuesday is open until 02:00, Wednesday isn't at all.
+      await block('2030-01-08', '2030-01-08', staffId)
+      await refuse('2030-01-09', '2030-01-09')
+    })
+
     it('blocks nothing in the past, for everyone or for one person', async () => {
       const { send, businessId, ownerId, open, block } = await createBusiness('owner@example.com', 'UTC')
       await open([1, 2, 3, 4, 5, 6, 7].map((weekday) => range(weekday, '00:00', '24:00')))
@@ -334,6 +353,21 @@ describe('Availability (e2e)', () => {
       const { open, startsOf } = await createBusiness()
       await open([range(1, '22:30', '23:00'), range(1, '23:00', '24:00')])
       expect(await startsOf(MONDAY)).toEqual(['21:30', '21:45', '22:00'])
+      // And over it, when the next day opens at once.
+      await open([range(1, '23:00', '24:00'), range(2, '00:00', '01:00')])
+      expect(await startsOf(MONDAY)).toEqual(['22:00', '22:15', '22:30', '22:45'])
+      expect(await startsOf('2030-01-08')).toEqual(['23:00'])
+    })
+
+    it('gives the times of a night on the date they start', async () => {
+      const { open, block, startsOf } = await createBusiness('owner@example.com', 'UTC')
+      await open([range(7, '22:30', '01:15')])
+      expect(await startsOf('2030-01-06')).toEqual(['22:30', '22:45', '23:00', '23:15', '23:30', '23:45'])
+      expect(await startsOf(MONDAY)).toEqual(['00:00', '00:15'])
+      expect(await startsOf('2030-01-05')).toEqual([])
+      await block(`${MONDAY}T00:15:00Z`, `${MONDAY}T00:30:00Z`)
+      expect(await startsOf('2030-01-06')).toEqual(['22:30', '22:45', '23:00', '23:15'])
+      expect(await startsOf(MONDAY)).toEqual([])
     })
 
     it('leaves out the times blocked for everyone, and the people whose time is blocked', async () => {

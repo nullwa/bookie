@@ -11,8 +11,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  * The same for the customer and for the business. `confirmsAt` is when a `pending` booking confirms
  * itself, or when a `confirmed` one was. `staff` is `null` until someone takes it, or is given it.
  *
- * When it takes a resource, `staff` stays `null`, and `resource` and `guests` say which one, of what `type`,
- * and for how many people; both are `null` otherwise. Dates are ISO 8601 strings, in UTC; show them in
+ * When it takes a resource, `resource` and `guests` say which one, of what `type`, and for how many people; both are
+ * `null` otherwise. `staff` stays `null` if nobody performs the service. Dates are ISO 8601 strings, in UTC; show them in
  * `business.timezone`.
  *
  * `price` is what the service cost when it was booked, in the smallest unit of `currency`. What was deleted since still

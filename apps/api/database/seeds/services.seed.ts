@@ -22,17 +22,20 @@ export const SEED_SERVICES = [
 
 /**
  * Gives each business the services of {@link SEED_SERVICES}, priced in its currency. The last one, the
- * restaurant, only has one to book its tables.
+ * restaurant, only has one to book its tables. The spa also has a massage, which takes someone and a room.
  *
  * @param manager The transaction to write through.
  * @param businesses The seeded businesses.
  * @param staff Everyone who works for them, owners included.
- * @param tableType The type of the restaurant's tables.
+ * @param spa The business that is a spa.
+ * @param types The types of the restaurant's tables and of the spa's rooms.
  * @returns The services.
  */
-export function seedServices(manager: EntityManager, businesses: BusinessEntity[], staff: StaffEntity[], tableType: ResourceTypeEntity): Promise<ServiceEntity[]> {
+export function seedServices(manager: EntityManager, businesses: BusinessEntity[], staff: StaffEntity[], spa: BusinessEntity, types: { table: ResourceTypeEntity; room: ResourceTypeEntity }): Promise<ServiceEntity[]> {
   const restaurant = businesses.at(-1)!
-  const dinner = manager.create(ServiceEntity, { businessId: restaurant.id, resourceTypeId: tableType.id, name: 'Table', description: 'For lunch or dinner.', duration: 90, price: 0, staff: [] })
+  const dinner = manager.create(ServiceEntity, { businessId: restaurant.id, resourceTypeId: types.table.id, name: 'Table', description: 'For lunch or dinner.', duration: 90, price: 0, staff: [] })
+  const masseurs = staff.filter(({ businessId, userId }) => businessId === spa.id && userId !== spa.ownerId)
+  const massage = manager.create(ServiceEntity, { businessId: spa.id, resourceTypeId: types.room.id, needsBoth: true, name: 'Massage', description: 'In a room of your own.', duration: 60, price: 80 * 10 ** CURRENCY_DECIMALS[spa.currency], staff: masseurs })
 
   return manager.save([
     ...businesses.slice(0, -1).flatMap(({ id: businessId, ownerId, currency }) => {
@@ -41,5 +44,6 @@ export function seedServices(manager: EntityManager, businesses: BusinessEntity[
       return SEED_SERVICES.map(({ by, price, ...service }) => manager.create(ServiceEntity, { ...service, businessId, price: price * 10 ** CURRENCY_DECIMALS[currency], staff: performers[by] }))
     }),
     dinner,
+    massage,
   ])
 }

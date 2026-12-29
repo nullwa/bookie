@@ -203,6 +203,22 @@ describe('Bookings (e2e)', () => {
       await send('post', '/bookings', { serviceId, startsAt: MONDAY }).expect(400)
     })
 
+    it('runs over midnight while the business is open, and is shown if it no longer is', async () => {
+      const { send, businessId, serviceId } = await createBusiness()
+      const client = await createUser('client', 'client@example.com')
+      const setHours = async (closesAt: string) => (await send('put', '/availability/hours', { businessId, hours: [{ weekday: 1, opensAt: '18:00', closesAt }] }).expect(200)).body.data.bookings as Booking[]
+      const book = async (startsAt: string, status = 201) => (await client('post', '/bookings', { serviceId, startsAt }).expect(status)).body.data as Booking
+      await setHours('02:00')
+      const late = await book(at('23:30'))
+      expect(late).toMatchObject({ endsAt: `${fromMonday(1)}T00:30:00.000Z`, isOutsideHours: false })
+      await book(`${fromMonday(1)}T00:15:00.000Z`, 409)
+      const last = await book(`${fromMonday(1)}T01:00:00.000Z`)
+      await book(`${fromMonday(1)}T01:15:00.000Z`, 409)
+      expect(await setHours('02:00')).toEqual([])
+      expect((await setHours('01:00')).map(({ id }) => id)).toEqual([last.id])
+      expect((await setHours('24:00')).map(({ id }) => id)).toEqual([late.id, last.id])
+    })
+
     it('confirms itself after an hour, or when it starts', async () => {
       const { serviceId } = await createBusiness()
       const client = await createUser('client', 'client@example.com')
@@ -931,6 +947,87 @@ describe('Bookings (e2e)', () => {
     })
   })
 
+  describe('a person and a resource', () => {
+    /**
+     * Creates a spa with two masseurs, two rooms for 1 and 3, and an hour-long massage that takes one of each.
+     *
+     * @returns The business, the masseurs, the rooms, the id of the massage, a client, and `massages`, who is free when.
+     */
+    const createSpa = async () => {
+      const business = await createBusiness()
+      const { send, businessId, hire, free } = business
+      const typeId = (await db.query<{ id: number }[]>("insert into resource_types (name) values ('Room') returning id"))[0]!.id
+      const room = async (name: string, capacity: number) => (await send('post', '/resources', { businessId, typeId, name, capacity }).expect(201)).body.data as Resource
+      const [small, big] = [await room('Small', 1), await room('Big', 3)]
+      const [grace, alan] = [await hire('grace'), await hire('alan')]
+      const massage: number = (await send('post', '/services', { businessId, resourceTypeId: typeId, name: 'Massage', duration: 60, price: 0, staffIds: [grace.id, alan.id] }).expect(201)).body.data.id
+      return { ...business, small, big, grace, alan, massage, massages: () => free(massage), client: await createUser('client', 'client@example.com') }
+    }
+
+    it('are both taken, and both must be free', async () => {
+      const { send, businessId, serviceId, small, big, grace, alan, massage, massages, client } = await createSpa()
+      const first = (await client('post', '/bookings', { serviceId: massage, startsAt: at('10:00'), staffId: grace.id }).expect(201)).body.data as Booking
+      expect(bookingSchema.strict().safeParse(first).success).toBe(true)
+      expect(first).toMatchObject({ staff: { id: grace.id }, resource: { id: small.id }, guests: 1 })
+      expect((await massages())['10:00']).toEqual([alan.id])
+      // Someone is free, but not a room.
+      const block = (await send('post', '/availability/blocked', { businessId, resourceId: big.id, startsAt: at('10:00'), endsAt: at('11:00') }).expect(201)).body.data
+      expect(await massages()).toEqual({ '09:00': [grace.id, alan.id], '11:00': [grace.id, alan.id] })
+      for (const who of [client, send]) expect((await who('post', '/bookings', { serviceId: massage, startsAt: at('10:00') }).expect(409)).body.error.code).toBe('SLOT_TAKEN')
+      await send('delete', `/availability/blocked/${block.id}`).expect(200)
+      // A room is free, but not the person.
+      await client('post', '/bookings', { serviceId: massage, startsAt: at('10:00'), staffId: grace.id }).expect(409)
+      expect((await client('post', '/bookings', { serviceId: massage, startsAt: at('10:00'), guests: 2 }).expect(201)).body.data).toMatchObject({ staff: null, resource: { id: big.id }, guests: 2 })
+      expect((await massages())['10:00']).toBeUndefined()
+      // The others are as free as before.
+      await send('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)
+    })
+
+    it('are never promised more than there are, asked for all at once', async () => {
+      const { send, businessId, massage, hire, grace, alan } = await createSpa()
+      const more = [await hire('mary'), await hire('ada')]
+      await send('patch', `/services/${massage}`, { staffIds: [grace, alan, ...more].map(({ id }) => id) }).expect(200)
+      const answers = await Promise.all(Array.from({ length: 8 }, () => send('post', '/bookings', { serviceId: massage, startsAt: at('10:00') })))
+      expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 201, ...Array(6).fill(409)])
+      const taken = await db.query<{ people: number; rooms: number }[]>('select count(distinct staff_id)::int people, count(distinct resource_id)::int rooms from bookings where business_id = $1', [businessId])
+      expect(taken).toEqual([{ people: 2, rooms: 2 }])
+    })
+
+    it('keep the room when someone takes it, and find another for more guests or if it is blocked', async () => {
+      const { send, businessId, small, big, grace, alan, massage, client } = await createSpa()
+      const book = async () => (await client('post', '/bookings', { serviceId: massage, startsAt: at('10:00') }).expect(201)).body.data as Booking
+      const [first, second] = [await book(), await book()]
+      expect([first.resource!.id, second.resource!.id]).toEqual([small.id, big.id])
+      await client('post', `/bookings/${first.id}/cancel`).expect(200)
+      const change = async (data: object, status = 200) => (await send('patch', `/bookings/${second.id}`, data).expect(status)).body.data as Booking
+      // The smaller room is free again, but nobody asked to move.
+      expect(await change({ staffId: alan.id })).toMatchObject({ staff: { id: alan.id }, resource: { id: big.id } })
+      expect(await change({ startsAt: at('11:00') })).toMatchObject({ staff: { id: alan.id }, resource: { id: small.id } })
+      expect(await change({ guests: 2 })).toMatchObject({ staff: { id: alan.id }, resource: { id: big.id } })
+      expect(await change({ guests: 1, resourceId: small.id })).toMatchObject({ resource: { id: small.id } })
+      const block = (await send('post', '/availability/blocked', { businessId, resourceId: small.id, startsAt: MONDAY, endsAt: MONDAY }).expect(201)).body.data as BlockedTime
+      expect(block.bookings.map(({ id }) => id)).toEqual([second.id])
+      expect(await change({ staffId: grace.id })).toMatchObject({ staff: { id: grace.id }, resource: { id: big.id } })
+      await change({ guests: 4 }, 409)
+    })
+
+    it('go to someone else in the same room, and are not booked once nobody performs it', async () => {
+      const { send, businessId, grace, alan, massage, massages } = await createSpa()
+      const { id, resource } = (await send('post', '/bookings', { serviceId: massage, startsAt: at('10:00') }).expect(201)).body.data as Booking
+      const read = async () => (await db.query<{ staff_id: number; resource_id: number }[]>('select staff_id, resource_id from bookings where id = $1', [id]))[0]!
+      const held = (await read()).staff_id
+      const other = held === grace.id ? alan.id : grace.id
+      await send('post', '/availability/blocked', { businessId, staffId: held, startsAt: MONDAY, endsAt: MONDAY }).expect(201)
+      expect(await read()).toEqual({ staff_id: other, resource_id: resource!.id })
+      expect((await send('patch', `/services/${massage}`, { staffIds: [held] }).expect(200)).body.data.bookings.map((booking: Booking) => booking.id)).toEqual([id])
+
+      await send('post', `/bookings/${id}/cancel`).expect(200)
+      await send('delete', `/staff/${held}`).expect(200)
+      expect(await massages()).toEqual({})
+      await send('post', '/bookings', { serviceId: massage, startsAt: at('10:00') }).expect(409)
+    })
+  })
+
   describe('the last two hours', () => {
     it('are for the business only to change or cancel', async () => {
       const { send, serviceId } = await createBusiness()
@@ -1024,9 +1121,7 @@ describe('Bookings (e2e)', () => {
       await send('put', '/availability/hours', { businessId, hours: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opensAt: '00:00', closesAt: '24:00' })) }).expect(200)
       const quarter = 15 * 60_000
       const next = Math.ceil((Date.now() + 60_000) / quarter) * quarter
-      // An hour-long service can't run past midnight: late in the day, the next free time is tomorrow's first.
-      const midnight = Math.ceil(next / 86_400_000) * 86_400_000
-      const startsAt = new Date(next + 60 * 60_000 > midnight ? midnight : next).toISOString()
+      const startsAt = new Date(next).toISOString()
       expect((await send('post', '/bookings', { serviceId, startsAt }).expect(201)).body.data.staff).not.toBeNull()
       const later = new Date(Date.parse(startsAt.slice(0, 10)) + 3 * 86_400_000).toISOString()
       expect((await send('post', '/bookings', { serviceId, startsAt: later }).expect(201)).body.data.staff).toBeNull()

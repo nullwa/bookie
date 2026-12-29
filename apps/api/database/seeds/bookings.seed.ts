@@ -10,7 +10,8 @@ import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * Books every member of each seeded business once a day, or every table of the restaurant, on weekdays of last week and of the week after next.
+ * Books every member of each seeded business once a day, or every table of the restaurant and every room of
+ * the spa with one of its masseurs, on weekdays of last week and of the week after next.
  * The first client (`client@bookie.test`) has the first booking of each business. The last customer of
  * each business is a placeholder: sign up with `+21620000001`, `+21620000002`... to get its bookings.
  * Some bookings are cancelled, some past ones are no-shows, some still pending, and some wait for anyone to take them.
@@ -30,10 +31,17 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
     const customers = [clients[0]!, ...clients.slice(1 + index * 3, 4 + index * 3), placeholder]
     const team = staff.filter((member) => member.businessId === businessId)
 
-    const tables = await manager.findBy(ResourceEntity, { businessId })
-    const places = tables.length ? tables.map((table) => ({ table, member: null })) : team.map((member) => ({ table: null, member }))
-    const bookings = dates.flatMap((date) => places.map((place) => ({ date, ...place }))).map(({ date, member, table }, position) => {
-      const service = services.find((candidate) => candidate.businessId === businessId && candidate.isActive && (table || candidate.staff.some(({ id }) => id === member?.id)))!
+    const resources = await manager.find(ResourceEntity, { where: { businessId }, order: { id: 'ASC' } })
+    const offered = services.filter((service) => service.businessId === businessId && service.isActive)
+    const table = offered.find((service) => !service.needsStaff())
+    const massage = offered.find((service) => service.needsBoth)
+    const places = table
+      ? resources.map((resource) => ({ service: table, resource, member: null }))
+      : team.map((member) => {
+          const room = resources[massage?.staff.findIndex(({ id }) => id === member.id) ?? -1]
+          return { service: room ? massage! : offered.find((service) => !service.needsBoth && service.staff.some(({ id }) => id === member.id))!, resource: room ?? null, member }
+        })
+    const bookings = dates.flatMap((date) => places.map((place) => ({ date, ...place }))).map(({ date, service, member, resource }, position) => {
       // Mornings in one business, afternoons in the next: an owner may have both.
       const startsAt = zonedInstant(date, (index % 2 ? 14 : 10) * 60, timezone)
       const isPending = position % 4 === 1 && startsAt.getTime() > Date.now()
@@ -41,8 +49,8 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
         businessId,
         serviceId: service.id,
         staffId: member?.id ?? null,
-        resourceId: table?.id ?? null,
-        guests: table && Math.max(1, table.capacity - (position % 2)),
+        resourceId: resource?.id ?? null,
+        guests: resource && Math.max(1, resource.capacity - (position % 2)),
         price: service.price,
         currency,
         isAssigned: service.staff.length <= 1 || position % 4 !== 1 || startsAt.getTime() < Date.now(),

@@ -55,7 +55,7 @@ export class AvailabilityEntity extends BaseEntity {
   opensAt: number | null
 
   /**
-   * When it closes, in minutes since midnight; `1440` is the next midnight.
+   * When it closes, in minutes since the midnight before it opens; `1440` is the next midnight, more is the next day.
    */
   @Column({ type: 'integer', nullable: true })
   closesAt: number | null
@@ -117,7 +117,8 @@ export class AvailabilityEntity extends BaseEntity {
    * @returns An {@link OpeningRange}, with times as `HH:MM`.
    */
   toRange(): OpeningRange {
-    return { weekday: this.weekday!, opensAt: timeOfDay(this.opensAt!), closesAt: timeOfDay(this.closesAt!) }
+    const closesAt = this.closesAt! > 1440 ? this.closesAt! - 1440 : this.closesAt!
+    return { weekday: this.weekday!, opensAt: timeOfDay(this.opensAt!), closesAt: timeOfDay(closesAt) }
   }
 
   /**

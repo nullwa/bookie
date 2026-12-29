@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { minutesOf, timeOfDay, weekdayOf, zonedInstant } from '@bookie/kit'
+import { closingOf, minutesOf, timeOfDay, weekdayOf, zonedInstant } from '@bookie/kit'
 
 describe('Times and time zones', () => {
   const at = (date: string, time: string, timeZone: string) => zonedInstant(date, minutesOf(time), timeZone).toISOString()
@@ -8,6 +8,7 @@ describe('Times and time zones', () => {
   it('converts times of day both ways', () => {
     expect(['00:00', '09:30', '24:00'].map(minutesOf)).toEqual([0, 570, 1440])
     expect([0, 570, 1440].map(timeOfDay)).toEqual(['00:00', '09:30', '24:00'])
+    expect([closingOf('09:00', '17:00'), closingOf('18:00', '24:00'), closingOf('18:00', '00:00'), closingOf('18:00', '02:00')]).toEqual([1020, 1440, 1440, 1560])
   })
 
   it('numbers the days from Monday to Sunday', () => {

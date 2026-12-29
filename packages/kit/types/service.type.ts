@@ -6,14 +6,16 @@ import type { Currency } from './currency.type.ts'
  * `duration` is in minutes. `price` is in the smallest unit of `currency`, the business's: `25000` millimes
  * is 25 TND, `2500` cents is 25 EUR (`CURRENCY_DECIMALS`). `staffIds` are the people who
  * perform it, by their place in the business (`Staff.id`), the owner included. With
- * a `resourceType`, a booking takes one of the business's resources of that type instead, and nobody performs it. `isActive` is `false` while
- * it's hidden from clients. Dates are ISO 8601 strings.
+ * a `resourceType`, a booking takes one of the business's resources of that type. `needsStaff` is `true` when it takes the
+ * time of someone who performs it, with or without a resource; `false` when it only takes a resource, and nobody
+ * performs it. `isActive` is `false` while it's hidden from clients. Dates are ISO 8601 strings.
  *
  * @example
  * {
  *   id: 4,
  *   businessId: 1,
  *   resourceType: null,
+ *   needsStaff: true,
  *   name: 'Haircut',
  *   description: 'Wash, cut and blow-dry.',
  *   duration: 45,
@@ -29,6 +31,7 @@ export interface Service {
   id: number
   businessId: number
   resourceType: { id: number; name: string } | null
+  needsStaff: boolean
   name: string
   description: string | null
   duration: number

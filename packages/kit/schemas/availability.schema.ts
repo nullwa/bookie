@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import type { Availability, BlockedTime, OpeningHours, OpeningRange, Slot } from '../types/availability.type.ts'
-import { minutesOf } from '../utils/time-of-day.util.ts'
+import { closingOf, minutesOf } from '../utils/time-of-day.util.ts'
 import { isDate } from '../utils/zoned-time.util.ts'
 import { dateSchema, idParamsSchema, instantSchema } from './api.schema.ts'
 import { bookingSchema } from './booking.schema.ts'
@@ -10,9 +10,11 @@ import { bookingSchema } from './booking.schema.ts'
 
 /**
  * A stretch of time open each week ({@link OpeningRange}).
- * It closes after it opens, on the same day: a night is two ranges, up to `24:00` and from `00:00` the next day.
+ * It closes the next day if `closesAt` isn't later than `opensAt`, so it lasts less than a day, or a whole one from
+ * `00:00` to `24:00`.
  *
  * @example { weekday: 1, opensAt: '09:00', closesAt: '12:30' }
+ * @example { weekday: 5, opensAt: '18:00', closesAt: '02:00' }
  */
 export const openingRangeSchema = z
   .strictObject({
@@ -20,7 +22,7 @@ export const openingRangeSchema = z
     opensAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, e.g. 09:00'),
     closesAt: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Use HH:MM, up to 24:00'),
   })
-  .refine(({ opensAt, closesAt }) => minutesOf(opensAt) < minutesOf(closesAt), { path: ['closesAt'], error: 'Must be after opensAt' }) satisfies z.ZodType<OpeningRange>
+  .refine(({ opensAt, closesAt }) => opensAt !== closesAt, { path: ['closesAt'], error: 'Must not be the same as opensAt' }) satisfies z.ZodType<OpeningRange>
 
 /**
  * Query of `GET /availability/hours`: the business whose week to read.
@@ -34,7 +36,7 @@ export const readOpeningHoursSchema = z.strictObject({
 
 /**
  * Body of `PUT /availability/hours`: the whole week of a business, which replaces the previous one.
- * An empty `hours` closes it all week. Ranges of a day can't overlap. Unknown fields are rejected.
+ * An empty `hours` closes it all week. Ranges can't overlap, nor can a night and the next morning. Unknown fields are rejected.
  *
  * @example { businessId: 7, hours: [{ weekday: 1, opensAt: '09:00', closesAt: '17:00' }] }
  */
@@ -43,7 +45,7 @@ export const setOpeningHoursSchema = z.strictObject({
   hours: z
     .array(openingRangeSchema)
     .max(50)
-    .refine((hours) => !hours.some((a, i) => hours.some((b, j) => i < j && a.weekday === b.weekday && a.opensAt < b.closesAt && b.opensAt < a.closesAt)), 'The ranges of a day overlap'),
+    .refine((hours) => !hours.some((a, i) => hours.some((b, j) => i < j && isOverlapping(a, b))), 'Some ranges overlap'),
 })
 
 /**
@@ -151,5 +153,26 @@ export const availabilitySchema = z.object({
   timezone: z.string(),
   slots: z.array(slotSchema),
 }) satisfies z.ZodType<Availability>
+
+//#endregion
+
+//#region Helpers
+
+/**
+ * A day, in minutes.
+ */
+const DAY = 24 * 60
+
+/**
+ * Whether two ranges of a week share some time. Touching isn't enough.
+ *
+ * @param a One.
+ * @param b The other.
+ * @returns `true` if they do, a Sunday night with a Monday morning too; `false` otherwise.
+ */
+function isOverlapping(a: OpeningRange, b: OpeningRange): boolean {
+  const [first, second] = [a, b].map(({ weekday, opensAt, closesAt }) => ({ start: weekday * DAY + minutesOf(opensAt), end: weekday * DAY + closingOf(opensAt, closesAt) }))
+  return [-7, 0, 7].some((days) => first!.start + days * DAY < second!.end && second!.start < first!.end + days * DAY)
+}
 
 //#endregion
