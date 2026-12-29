@@ -153,7 +153,10 @@ export function setupDocs(app: INestApplication): void {
       'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
     )
     .addTag('Users', "Change your own profile and picture. For those with the user:mod ability (admins have it), manage accounts: list, deactivate and reactivate them, and change an owner's plan.")
-    .addTag('Businesses', "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them, with their logo and photos, and see their customers. The standard plan allows one, the enterprise plan any number.")
+    .addTag(
+      'Businesses',
+      "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them, with their logo and photos, and see their customers. The standard plan allows one, the enterprise plan any number."
+    )
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Resources', "What customers book, with someone's time or instead of it: tables, rooms, courts... The types are the same for every business, kept by the admins; each business defines its own resources.")
