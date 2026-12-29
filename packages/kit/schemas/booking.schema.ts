@@ -21,26 +21,33 @@ export const bookingCustomerSchema = z.strictObject({
 
 /**
  * Body of `POST /bookings`: the service, when it starts, and maybe who performs it.
- * `startsAt` is one of the times `GET /availability` gives. Without `staffId`, someone free then is
- * chosen. With `customer`, the business books for them; without, the user books for themselves.
+ * `startsAt` is one of the times `GET /availability` gives. Without `staffId`, it waits
+ * for someone of the business to take it. When the service books a resource, there is no `staffId`: the
+ * smallest one free for the `guests` who come, `1` unless given, is kept. With `customer`, the business books for them; without, the user books for themselves.
  * Unknown fields are rejected.
  *
  * @example { serviceId: 12, startsAt: '2027-01-04T14:00:00+01:00', staffId: 3 }
+ * @example { serviceId: 15, startsAt: '2027-01-04T20:00:00+01:00', guests: 4 }
  */
 export const createBookingSchema = z.strictObject({
   serviceId: z.int().min(1).max(2_147_483_647),
   startsAt: instantSchema,
   staffId: z.int().min(1).max(2_147_483_647).optional(),
+  guests: z.int().min(1).max(1_000).optional(),
   customer: bookingCustomerSchema.optional(),
 })
 
 /**
- * Body of `PATCH /bookings/:id`: another time, another person, or both. Only the fields sent are changed.
+ * Body of `PATCH /bookings/:id`: another time, who performs it, how many guests
+ * come, or the resource (`resourceId`, for the business). Only the fields sent are changed.
  * Unknown fields are rejected.
  *
  * @example { startsAt: '2027-01-05T10:00:00+01:00' }
  */
-export const updateBookingSchema = createBookingSchema.pick({ startsAt: true, staffId: true }).partial()
+export const updateBookingSchema = createBookingSchema
+  .pick({ startsAt: true, staffId: true, guests: true })
+  .extend({ resourceId: z.int().min(1).max(2_147_483_647) })
+  .partial()
 
 /**
  * Query of `GET /bookings`: the business whose bookings to list, or nothing for the user's own.
@@ -67,7 +74,9 @@ export const bookingSchema = z.object({
   confirmsAt: z.iso.datetime(),
   business: z.object({ id: z.int().positive(), name: z.string(), timezone: z.string() }),
   service: z.object({ id: z.int().positive(), name: z.string() }),
-  staff: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string() }),
+  staff: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string() }).nullable(),
+  resource: z.object({ id: z.int().positive(), name: z.string(), type: z.string() }).nullable(),
+  guests: z.int().positive().nullable(),
   customer: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<Booking>

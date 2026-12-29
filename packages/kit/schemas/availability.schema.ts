@@ -4,6 +4,7 @@ import type { Availability, BlockedTime, OpeningHours, OpeningRange, Slot } from
 import { minutesOf } from '../utils/time-of-day.util.ts'
 import { isDate } from '../utils/zoned-time.util.ts'
 import { dateSchema, idParamsSchema, instantSchema } from './api.schema.ts'
+import { bookingSchema } from './booking.schema.ts'
 
 //#region Opening hours
 
@@ -74,8 +75,11 @@ export const listBlockedTimesSchema = z.strictObject({
  * `startsAt` and `endsAt` are either two instants, or two dates for whole days in the business's time
  * zone: `endsAt` is then the last day blocked, the same as `startsAt` for a single one.
  *
+ * `weekly` blocks the same time every week from then on; it then lasts a week at most.
+ *
  * @example { businessId: 7, startsAt: '2027-01-04', endsAt: '2027-01-04', reason: 'Closed for works' }
  * @example { businessId: 7, staffId: 3, startsAt: '2027-01-04T14:00:00+01:00', endsAt: '2027-01-04T15:00:00+01:00', reason: 'Dentist' }
+ * @example { businessId: 7, staffId: 3, startsAt: '2027-01-04', endsAt: '2027-01-04', weekly: true, reason: 'Never works on Mondays' }
  */
 export const createBlockedTimeSchema = z
   .strictObject({
@@ -83,10 +87,12 @@ export const createBlockedTimeSchema = z
     staffId: z.int().min(1).max(2_147_483_647).nullable().default(null),
     startsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
     endsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
+    weekly: z.boolean().default(false),
     reason: z.string().trim().min(1).max(255).nullable().default(null),
   })
   .refine(({ startsAt, endsAt }) => isDate(startsAt) === isDate(endsAt), { path: ['endsAt'], error: 'Must be a date if startsAt is one, and a date and time otherwise', abort: true })
   .refine(({ startsAt, endsAt }) => (isDate(startsAt) ? startsAt <= endsAt : Date.parse(startsAt) < Date.parse(endsAt)), { path: ['endsAt'], error: 'Must be after startsAt' })
+  .refine(({ startsAt, endsAt, weekly }) => !weekly || Date.parse(endsAt) - Date.parse(startsAt) <= (isDate(startsAt) ? 6 : 7) * 86_400_000, { path: ['endsAt'], error: 'Must be within a week of startsAt to repeat every week' })
 
 /**
  * A blocked time as the API returns it ({@link BlockedTime}).
@@ -97,7 +103,9 @@ export const blockedTimeSchema = z.object({
   staffId: z.int().positive().nullable(),
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
+  weekly: z.boolean(),
   reason: z.string().nullable(),
+  bookings: z.array(bookingSchema),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<BlockedTime>
 
@@ -107,7 +115,8 @@ export const blockedTimeSchema = z.object({
 
 /**
  * Query of `GET /availability`: the service, the date, and someone in particular to perform it.
- * `date` is a day in the business's time zone. Unknown parameters are rejected.
+ * `date` is a day in the business's time zone. For a resource, `guests` is how many people come, `1` unless
+ * given. Unknown parameters are rejected.
  *
  * @example { serviceId: 12, date: '2027-01-04', staffId: 3 }
  */
@@ -115,6 +124,7 @@ export const findAvailabilitySchema = z.strictObject({
   serviceId: idParamsSchema.shape.id,
   date: dateSchema,
   staffId: idParamsSchema.shape.id.optional(),
+  guests: idParamsSchema.shape.id.optional(),
 })
 
 /**

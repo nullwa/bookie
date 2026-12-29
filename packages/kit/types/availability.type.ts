@@ -1,4 +1,5 @@
 import type { AVAILABILITY_TYPES } from '../constants/availability.constant.ts'
+import type { Booking } from './booking.type.ts'
 
 //#region Kinds
 
@@ -43,7 +44,10 @@ export interface OpeningHours {
  * `staffId` is the person it is for (`id` in the staff list), or `null` for the whole business. Dates are
  * ISO 8601 strings, in UTC.
  *
- * @example { id: 1, businessId: 1, staffId: 3, startsAt: '2027-01-04T13:00:00.000Z', endsAt: '2027-01-04T14:00:00.000Z', reason: 'Dentist', createdAt: '2026-12-28T10:00:00.000Z' }
+ * A `weekly` one comes back every week at the same time, from `startsAt` on. `bookings` are those to come
+ * that were made before it: they stay until the business moves or cancels them.
+ *
+ * @example { id: 1, businessId: 1, staffId: 3, startsAt: '2027-01-04T13:00:00.000Z', endsAt: '2027-01-04T14:00:00.000Z', weekly: false, reason: 'Dentist', bookings: [], createdAt: '2026-12-28T10:00:00.000Z' }
  */
 export interface BlockedTime {
   id: number
@@ -51,7 +55,9 @@ export interface BlockedTime {
   staffId: number | null
   startsAt: string
   endsAt: string
+  weekly: boolean
   reason: string | null
+  bookings: Booking[]
   createdAt: string
 }
 
@@ -61,6 +67,7 @@ export interface BlockedTime {
 
 /**
  * A time a service can start, and the people free to perform it then (`id` in the staff list).
+ * For a service that books a resource, nobody performs it: `staffIds` is empty, and a resource is free.
  * Dates are ISO 8601 strings, in UTC.
  *
  * @example { startsAt: '2027-01-04T08:00:00.000Z', endsAt: '2027-01-04T08:45:00.000Z', staffIds: [1, 3] }
@@ -80,6 +87,44 @@ export interface Availability {
   date: string
   timezone: string
   slots: Slot[]
+}
+
+//#endregion
+
+//#region Calendar
+
+/**
+ * A stretch of time, used by the API to work out who is free.
+ *
+ * @example { startsAt: new Date('2027-01-04T08:00:00Z'), endsAt: new Date('2027-01-04T09:00:00Z') }
+ */
+export interface Period {
+  startsAt: Date
+  endsAt: Date
+}
+
+/**
+ * What a booking asks for, besides its service and time.
+ * `staffId` and `resourceId` are the only person or resource it may take. `guests` is how many people a
+ * resource is for, `1` unless given. `exceptBookingId` is the booking being moved, whose own time counts as free.
+ *
+ * @example { guests: 4, exceptBookingId: 12 }
+ */
+export interface SlotOptions {
+  staffId?: number
+  resourceId?: number
+  guests?: number
+  exceptBookingId?: number
+}
+
+/**
+ * A booking nobody has taken yet, and who must hold it from now on (`id` in the staff list).
+ *
+ * @example { bookingId: 12, staffId: 3 }
+ */
+export interface BookingMove {
+  bookingId: number
+  staffId: number
 }
 
 //#endregion

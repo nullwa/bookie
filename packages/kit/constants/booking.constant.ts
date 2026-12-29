@@ -11,3 +11,9 @@ export const BOOKING_STATUSES = ['pending', 'confirmed', 'cancelled'] as const
  * One that starts sooner is confirmed when it starts.
  */
 export const BOOKING_CONFIRMATION_DELAY = 60 * 60
+
+/**
+ * How long before a booking starts its customer can no longer move or cancel it, in seconds.
+ * The business still can, until it starts.
+ */
+export const BOOKING_CHANGE_NOTICE = 2 * 60 * 60

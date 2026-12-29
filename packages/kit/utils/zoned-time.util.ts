@@ -56,6 +56,22 @@ export function zonedInstant(date: string, minutes: number, timeZone: string): D
   return new Date(local - (match ?? before))
 }
 
+/**
+ * The same time of day in a time zone, some days later.
+ *
+ * @param instant The instant.
+ * @param days How many days later; `0` gives the same instant.
+ * @param timeZone The IANA name of the time zone.
+ * @returns The instant, which is an hour off a whole number of days when the clocks change in between.
+ * @example zonedShift(new Date('2030-03-25T09:00:00Z'), 7, 'Europe/Paris') // 2030-04-01T08:00:00.000Z
+ */
+export function zonedShift(instant: Date, days: number, timeZone: string): Date {
+  if (days === 0) return instant
+  const local = instant.getTime() + offsetAt(instant.getTime(), timeZone)
+  const midnight = Math.floor(local / DAY) * DAY
+  return zonedInstant(new Date(midnight + days * DAY).toISOString().slice(0, 10), (local - midnight) / MINUTE, timeZone)
+}
+
 //#region Helpers
 
 /**

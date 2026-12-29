@@ -6,9 +6,12 @@ import type { BOOKING_STATUSES } from '../constants/booking.constant.ts'
 export type BookingStatus = (typeof BOOKING_STATUSES)[number]
 
 /**
- * A booking: who gets what, from whom and when.
+ * A booking: who gets what, from whom or with which resource, and when.
  * The same for the customer and for the business. `confirmsAt` is when a `pending` booking confirms
- * itself, or when a `confirmed` one was. Dates are ISO 8601 strings, in UTC; show them in
+ * itself, or when a `confirmed` one was. `staff` is `null` until someone takes it, or is given it.
+ *
+ * When it takes a resource, `staff` stays `null`, and `resource` and `guests` say which one, of what `type`,
+ * and for how many people; both are `null` otherwise. Dates are ISO 8601 strings, in UTC; show them in
  * `business.timezone`.
  *
  * @example
@@ -21,6 +24,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   business: { id: 1, name: 'Salon Yasmine', timezone: 'Africa/Tunis' },
  *   service: { id: 12, name: 'Haircut' },
  *   staff: { id: 3, firstName: 'Grace', lastName: 'Hopper' },
+ *   resource: null,
+ *   guests: null,
  *   customer: { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' },
  *   createdAt: '2027-01-02T10:00:00.000Z'
  * }
@@ -33,7 +38,9 @@ export interface Booking {
   confirmsAt: string
   business: { id: number; name: string; timezone: string }
   service: { id: number; name: string }
-  staff: { id: number; firstName: string; lastName: string }
+  staff: { id: number; firstName: string; lastName: string } | null
+  resource: { id: number; name: string; type: string } | null
+  guests: number | null
   customer: { id: number; firstName: string; lastName: string; phone: string | null }
   createdAt: string
 }

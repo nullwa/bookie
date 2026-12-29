@@ -1,6 +1,8 @@
+import { BOOKING_CHANGE_NOTICE } from '../../constants/booking.constant.ts'
 import type { Booking } from '../../types/booking.type.ts'
 import type { BookingMailKind, LinkMailOptions, MailMessage } from '../../types/mail.type.ts'
 import type { User } from '../../types/user.type.ts'
+import { formatDuration } from '../../utils/format-duration.util.ts'
 import { zonedText } from '../../utils/zoned-time.util.ts'
 import { actionMail } from '../layouts/mail.layout.ts'
 
@@ -15,13 +17,13 @@ import { actionMail } from '../layouts/mail.layout.ts'
  * @returns The email, in plain text and HTML.
  */
 export function bookingMail(user: Pick<User, 'email' | 'firstName'>, kind: BookingMailKind, booking: Booking, options: LinkMailOptions): MailMessage {
-  const { business, service, staff } = booking
-  const details = `${service.name} at ${business.name}, with ${staff.firstName} ${staff.lastName}, on ${zonedText(booking.startsAt, business.timezone)}.`
+  const { business, service, staff, guests } = booking
+  const details = `${service.name} at ${business.name}${staff ? `, with ${staff.firstName} ${staff.lastName}` : ''}${guests ? `, for ${guests} ${guests === 1 ? 'guest' : 'guests'}` : ''}, on ${zonedText(booking.startsAt, business.timezone)}.`
   const { subject, intro } = {
     received: { subject: 'Booking received', intro: `We received your booking: ${details} Unless the business cancels it, it will be confirmed by ${zonedText(booking.confirmsAt, business.timezone)}.` },
     confirmed: { subject: 'Booking confirmed', intro: `Your booking is confirmed: ${details}` },
     moved: { subject: 'Booking changed', intro: `${business.name} changed your booking. It is now: ${details}` },
     cancelled: { subject: 'Booking cancelled', intro: `${business.name} cancelled your booking: ${details}` },
   }[kind]
-  return actionMail(user, { subject: `${subject}: ${business.name}`, intro, action: 'Open Bookie', ignore: kind === 'cancelled' ? 'You can book another time in Bookie.' : 'You can move or cancel it in Bookie until it starts.' }, options)
+  return actionMail(user, { subject: `${subject}: ${business.name}`, intro, action: 'Open Bookie', ignore: kind === 'cancelled' ? 'You can book another time in Bookie.' : `You can move or cancel it in Bookie up to ${formatDuration(BOOKING_CHANGE_NOTICE)} before it starts.` }, options)
 }
