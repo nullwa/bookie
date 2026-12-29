@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, LessThan, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm'
+import { Between, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
-import { BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE, BOOKING_CONFIRMATION_DELAY, BOOKING_MAX_AHEAD, BOOKING_MAX_UPCOMING, bookingMail, formatDuration, isStaffEmail } from '@bookie/kit'
+import { BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE, BOOKING_MAX_AHEAD, BOOKING_MAX_UPCOMING, BOOKING_REMINDER_INTERVAL, BOOKING_SOON_REMINDER_INTERVAL, bookingMail, bookingsToConfirmMail, formatDuration, isStaffEmail } from '@bookie/kit'
 import type { AuthUser, Booking, BookingMailKind, CreateBookingDto, SetAttendanceDto, UpdateBookingDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
@@ -12,6 +12,7 @@ import { Calendar, applyMoves, lockTeam } from '@/common/utils/calendar.util'
 import type { Env } from '@/config/env.config'
 import { AvailabilityService } from '@/modules/availability/availability.service'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { MailService } from '@/modules/mail/mail.service'
 import type { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffService } from '@/modules/staff/staff.service'
@@ -23,7 +24,7 @@ import { UsersService } from '@/modules/users/users.service'
  * A booking takes one of the times {@link AvailabilityService#find} gives, with someone or
  * with nobody yet: someone of the business then takes it, or is given it. Its customer and anyone of
  * its business can see, move and cancel it; to anyone else it answers `NOT_FOUND`.
- * The customer is emailed about it, if they have an account; the business never is.
+ * The customer is emailed about it, if they have an account; the business only to remind it of those it hasn't confirmed.
  */
 @Injectable()
 export class BookingsService {
@@ -42,7 +43,7 @@ export class BookingsService {
 
   /**
    * Books a service, for the user or for a customer of the business.
-   * One the business makes is confirmed at once; any other confirms itself later (see `confirmationOf`),
+   * One the business makes is confirmed at once; any other waits for the business to confirm it,
    * and needs the user's phone number, so the business can reach them.
    * Without `staffId` it waits for someone to take it, unless only one person performs the service, or it starts too
    * soon to wait ({@link BookingsService#assignUntaken}).
@@ -77,7 +78,7 @@ export class BookingsService {
       // The calendar is locked: bookings the customer asks for all at once are counted one by one.
       if (!isMember && (await manager.countBy(BookingEntity, { businessId, customerId: me.id, cancelledAt: IsNull(), startsAt: MoreThan(new Date()) })) >= BOOKING_MAX_UPCOMING) throw new ApiException('BOOKING_LIMIT_REACHED')
       const customerId = customer ? await this._usersService.findOrCreateCustomer(manager, customer) : me.id
-      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), price: service.price, currency: service.business.currency, isAssigned: isChosen(service, staffId) || isSoon(slot.startsAt), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
+      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), price: service.price, currency: service.business.currency, isAssigned: isChosen(service, staffId) || isSoon(slot.startsAt), ...confirmationOf(slot.startsAt, isMember), unconfirmedEmailSentAt: isSoon(slot.startsAt) ? new Date() : null }))
     })
     const booking = await this._read(id)
     if (booking.status === 'pending') void this._email('received', booking)
@@ -143,7 +144,7 @@ export class BookingsService {
       // The email about the change also says it's confirmed; a placeholder gets none.
       const isTold = isNews && (await manager.existsBy(UserEntity, { id: booking.customerId, email: Not(IsNull()) }))
       if (isOwn || isNews) booking.confirmationEmailSentAt = isTold ? new Date() : null
-      Object.assign(booking, slot, { isOutsideHours: isMoved ? slot.isOutsideHours : booking.isOutsideHours, guests: party ?? null, isAssigned: booking.isAssigned || isChosen(service, staffId) || isSoon(slot.startsAt), confirmsAt: confirmationOf(slot.startsAt, isMember) })
+      Object.assign(booking, slot, { isOutsideHours: isMoved ? slot.isOutsideHours : booking.isOutsideHours, guests: party ?? null, isAssigned: booking.isAssigned || isChosen(service, staffId) || isSoon(slot.startsAt), ...confirmationOf(slot.startsAt, isMember), unconfirmedEmailSentAt: null })
     }, businessId)
     const booking = await this._read(id)
     if (isNews) void this._email('moved', booking)
@@ -151,7 +152,7 @@ export class BookingsService {
   }
 
   /**
-   * Confirms a booking without waiting. Confirming twice is fine.
+   * Confirms a booking a client made. Confirming twice is fine.
    *
    * @param me The signed-in user, someone of its business.
    * @param id The booking's id.
@@ -164,7 +165,7 @@ export class BookingsService {
     if (!(await this._findBooking(me, id)).isMember) throw new ApiException('FORBIDDEN', 'Only the business can confirm a booking.')
     await this._change(id, (_, booking) => {
       assertToCome(booking)
-      if (booking.status() === 'pending') booking.confirmsAt = new Date()
+      booking.confirmedAt ??= new Date()
     })
     return this._read(id)
   }
@@ -251,17 +252,68 @@ export class BookingsService {
 
   /**
    * Emails the customers whose booking to come is confirmed and who weren't told yet.
-   * However it was confirmed: by itself, by the business, or made by it. Also those of a placeholder
+   * Confirmed by the business, or made by it. Also those of a placeholder
    * someone took over. Run every minute by `BookingsTasks`.
    */
   async sendConfirmations(): Promise<void> {
-    const due = () => ({ confirmationEmailSentAt: IsNull(), cancelledAt: IsNull(), confirmsAt: LessThanOrEqual(new Date()), startsAt: MoreThan(new Date()) })
+    const due = () => ({ confirmationEmailSentAt: IsNull(), cancelledAt: IsNull(), confirmedAt: Not(IsNull()), startsAt: MoreThan(new Date()) })
     const bookings = await this._bookingRepository.find({ select: { id: true }, where: { ...due(), customer: { email: Not(IsNull()) } }, order: { id: 'ASC' } })
     for (const { id } of bookings) {
       // Claimed one by one, so several instances don't send it twice.
       const { affected } = await this._bookingRepository.update({ id, ...due() }, { confirmationEmailSentAt: new Date() })
       const [booking] = affected ? await this._readAll({ id }) : []
       if (booking) await this._email('confirmed', booking)
+    }
+  }
+
+  /**
+   * Tells the customers whose booking starts in less than {@link BOOKING_CHANGE_NOTICE} that the business hasn't confirmed
+   * it, once, so they check before they come. It stays pending, and keeps its time. One made that late already said so.
+   * Run every minute by `BookingsTasks`.
+   */
+  async warnUnconfirmed(): Promise<void> {
+    const due = () => ({ ...unconfirmed(), unconfirmedEmailSentAt: IsNull(), startsAt: Between(new Date(), new Date(Date.now() + BOOKING_CHANGE_NOTICE * 1000)) })
+    const bookings = await this._bookingRepository.find({ select: { id: true }, where: { ...due(), customer: { email: Not(IsNull()) } }, order: { id: 'ASC' } })
+    for (const { id } of bookings) {
+      const { affected } = await this._bookingRepository.update({ id, ...due() }, { unconfirmedEmailSentAt: new Date() })
+      const [booking] = affected ? await this._readAll({ id }) : []
+      if (booking) await this._email('unconfirmed', booking)
+    }
+  }
+
+  /**
+   * Emails the owners whose business has bookings to confirm, until it confirms or cancels them.
+   * One email per business lists them all, as soon as one of them is due (see `isReminderDue`); the others then wait again.
+   * Managers and staff have no inbox. Run every minute by `BookingsTasks`.
+   */
+  async remindBusinesses(): Promise<void> {
+    const waiting = await this._bookingRepository.find({ select: { id: true, businessId: true, startsAt: true, confirmationRemindedAt: true }, where: unconfirmed() })
+    for (const businessId of new Set(waiting.filter(isReminderDue).map((booking) => booking.businessId))) {
+      const isClaimed = await this._bookingRepository.manager.transaction(async (manager) => {
+        // Locked and read again, so several instances don't send it twice.
+        await manager.findOne(BusinessEntity, { where: { id: businessId }, lock: { mode: 'for_no_key_update' } })
+        if (!(await manager.findBy(BookingEntity, { businessId, ...unconfirmed() })).some(isReminderDue)) return false
+        await manager.update(BookingEntity, { businessId, ...unconfirmed() }, { confirmationRemindedAt: new Date() })
+        return true
+      })
+      if (isClaimed) await this._remind(businessId)
+    }
+  }
+
+  /**
+   * Emails the owner of a business the bookings it hasn't confirmed. It never throws: a failure is logged.
+   *
+   * @param businessId The business's id.
+   */
+  private async _remind(businessId: number): Promise<void> {
+    try {
+      const bookings = await this._readAll({ businessId, ...unconfirmed() })
+      const { owner } = await this._bookingRepository.manager.findOneOrFail(BusinessEntity, { where: { id: businessId }, relations: { owner: true } })
+      if (!bookings.length || !owner.isActive || !owner.email) return
+      const link = this._configService.get('MAIL_FRONTEND_URL', { infer: true })
+      await this._mailService.send(bookingsToConfirmMail({ email: owner.email, firstName: owner.firstName }, bookings, { link, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) }))
+    } catch (error) {
+      this._logger.error(`Couldn't remind business ${businessId} of its bookings to confirm`, error instanceof Error ? error.stack : error)
     }
   }
 
@@ -405,14 +457,37 @@ function assertInTime(booking: BookingEntity): void {
 }
 
 /**
- * When a booking made or moved now is confirmed.
+ * What a booking made or moved now waits for.
  *
  * @param startsAt When it starts.
- * @param byBusiness `true` if the business makes it, which confirms it; `false` if its customer does.
- * @returns Now for the business; else in {@link BOOKING_CONFIRMATION_DELAY}, or at its start if sooner.
+ * @param byBusiness `true` if the business makes it, which confirms it; `false` if its customer does: it waits.
+ * @returns When it was confirmed, and from when the business's next reminder counts: at once for one that starts soon.
  */
-function confirmationOf(startsAt: Date, byBusiness: boolean): Date {
-  return byBusiness ? new Date() : new Date(Math.min(Date.now() + BOOKING_CONFIRMATION_DELAY * 1000, startsAt.getTime()))
+function confirmationOf(startsAt: Date, byBusiness: boolean): Pick<BookingEntity, 'confirmedAt' | 'confirmationRemindedAt'> {
+  return { confirmedAt: byBusiness ? new Date() : null, confirmationRemindedAt: byBusiness || isSoon(startsAt) ? null : new Date() }
+}
+
+/**
+ * Which bookings to come wait for the business to confirm them.
+ *
+ * @returns The conditions, as of now.
+ */
+const unconfirmed = () => ({ confirmedAt: IsNull(), cancelledAt: IsNull(), came: IsNull(), startsAt: MoreThan(new Date()) })
+
+/**
+ * Whether to remind the business of a booking it hasn't confirmed.
+ *
+ * @param booking The booking.
+ * @returns `true` if it wasn't for {@link BOOKING_REMINDER_INTERVAL}, or {@link BOOKING_SOON_REMINDER_INTERVAL} once it starts
+ * within that time, or not since {@link BOOKING_CHANGE_NOTICE} before the start; `false` otherwise.
+ */
+function isReminderDue({ startsAt, confirmationRemindedAt }: BookingEntity): boolean {
+  if (!confirmationRemindedAt) return true
+  const [start, last] = [startsAt.getTime(), confirmationRemindedAt.getTime()]
+  const lastCall = start - BOOKING_CHANGE_NOTICE * 1000
+  if (last < lastCall && lastCall <= Date.now()) return true
+  const interval = start - Date.now() <= BOOKING_REMINDER_INTERVAL * 1000 ? BOOKING_SOON_REMINDER_INTERVAL : BOOKING_REMINDER_INTERVAL
+  return Date.now() - last >= interval * 1000
 }
 
 //#endregion

@@ -28,7 +28,7 @@ export class BookingsTasks {
   }
 
   /**
-   * Tells customers their booking is confirmed, every minute: nothing else happens when one confirms itself.
+   * Tells customers their booking is confirmed, every minute.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   async sendConfirmations(): Promise<void> {
@@ -36,6 +36,30 @@ export class BookingsTasks {
       await this._bookingsService.sendConfirmations()
     } catch (error) {
       this._logger.error("Couldn't send the booking confirmations", error instanceof Error ? error.stack : error)
+    }
+  }
+
+  /**
+   * Tells customers their booking starts soon and isn't confirmed, every minute.
+   */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async warnUnconfirmed(): Promise<void> {
+    try {
+      await this._bookingsService.warnUnconfirmed()
+    } catch (error) {
+      this._logger.error("Couldn't warn the customers of unconfirmed bookings", error instanceof Error ? error.stack : error)
+    }
+  }
+
+  /**
+   * Reminds businesses of the bookings they haven't confirmed: checks every minute which are due.
+   */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async remindBusinesses(): Promise<void> {
+    try {
+      await this._bookingsService.remindBusinesses()
+    } catch (error) {
+      this._logger.error("Couldn't remind the businesses of their bookings to confirm", error instanceof Error ? error.stack : error)
     }
   }
 }

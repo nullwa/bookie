@@ -7,7 +7,7 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { blockedTimeSchema, bookingSchema, openingHoursSchema, resourceSchema, resourceTypeSchema, serviceWithBookingsSchema, staffWithBookingsSchema } from '@bookie/kit'
+import { BOOKING_CHANGE_NOTICE, blockedTimeSchema, bookingSchema, openingHoursSchema, resourceSchema, resourceTypeSchema, serviceWithBookingsSchema, staffWithBookingsSchema } from '@bookie/kit'
 import type { Availability, BlockedTime, Booking, MailMessage, Resource, Staff, StaffRole, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
@@ -152,13 +152,13 @@ describe('Bookings (e2e)', () => {
   //#endregion
 
   describe('booking', () => {
-    it('books a free time for the signed-in client, pending for an hour, and takes it', async () => {
+    it('books a free time for the signed-in client, pending until the business confirms it, and takes it', async () => {
       const { send, businessId, serviceId, ownerId, free } = await createBusiness()
       const client = await createUser('client', 'client@example.com')
       const booking = (await client('post', '/bookings', { serviceId, startsAt: `${MONDAY}T11:00:00+01:00` }).expect(201)).body.data as Booking
       expect(bookingSchema.strict().safeParse(booking).success).toBe(true)
       expect(booking).toMatchObject({ status: 'pending', startsAt: at('10:00'), endsAt: at('11:00'), business: { id: businessId, name: 'Salon' }, service: { id: serviceId }, staff: { id: ownerId }, customer: { firstName: 'Ada', phone: expect.any(String) } })
-      expect(Math.abs(Date.parse(booking.confirmsAt) - Date.now() - 3_600_000)).toBeLessThan(10_000)
+      expect(booking.confirmedAt).toBeNull()
 
       expect(Object.keys(await free())).toEqual(['09:00', '11:00'])
       for (const startsAt of ['10:00', '09:30', '10:45']) expect((await client('post', '/bookings', { serviceId, startsAt: at(startsAt) }).expect(409)).body.error.code).toBe('SLOT_TAKEN')
@@ -219,12 +219,14 @@ describe('Bookings (e2e)', () => {
       expect((await setHours('24:00')).map(({ id }) => id)).toEqual([late.id, last.id])
     })
 
-    it('confirms itself after an hour, or when it starts', async () => {
-      const { serviceId } = await createBusiness()
+    it('waits for anyone of the business to confirm it, however long', async () => {
+      const { serviceId, hire } = await createBusiness()
+      const staff = await signIn((await hire('grace')).email)
       const client = await createUser('client', 'client@example.com')
       const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
-      await db.query("update bookings set confirms_at = confirms_at - interval '1 hour' where id = $1", [id])
-      expect((await client('get', '/bookings').expect(200)).body.data[0].status).toBe('confirmed')
+      await db.query("update bookings set created_at = now() - interval '10 days' where id = $1", [id])
+      expect((await client('get', '/bookings').expect(200)).body.data[0].status).toBe('pending')
+      expect((await staff('post', `/bookings/${id}/confirm`).expect(200)).body.data).toMatchObject({ status: 'confirmed', confirmedAt: expect.any(String) })
     })
 
     it('keeps the time of someone free, and gives a time to one of several who ask at once', async () => {
@@ -245,7 +247,7 @@ describe('Bookings (e2e)', () => {
     it('has the database refuse overlapping bookings of one person, unless cancelled', async () => {
       const { send, serviceId } = await createBusiness()
       const { id } = (await send('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
-      const copy = () => db.query("insert into bookings (business_id, service_id, staff_id, customer_id, price, currency, starts_at, ends_at, confirms_at) select business_id, service_id, staff_id, customer_id, price, currency, starts_at + interval '30 minutes', ends_at + interval '30 minutes', confirms_at from bookings where id = $1", [id]).then(() => '', (error: Error) => error.message)
+      const copy = () => db.query("insert into bookings (business_id, service_id, staff_id, customer_id, price, currency, starts_at, ends_at, confirmed_at) select business_id, service_id, staff_id, customer_id, price, currency, starts_at + interval '30 minutes', ends_at + interval '30 minutes', confirmed_at from bookings where id = $1", [id]).then(() => '', (error: Error) => error.message)
       expect(await copy()).toContain('bookings_staff_busy_exclusion')
       await send('post', `/bookings/${id}/cancel`).expect(200)
       expect(await copy()).toBe('')
@@ -410,7 +412,7 @@ describe('Bookings (e2e)', () => {
       const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
       const say = async (came: unknown, status = 200) => (await send('post', `/bookings/${id}/attendance`, { came }).expect(status)).body
       await say(false, 409)
-      await db.query("update bookings set starts_at = now() - interval '10 minutes', ends_at = now() + interval '50 minutes', confirms_at = now() - interval '10 minutes' where id = $1", [id])
+      await db.query("update bookings set starts_at = now() - interval '10 minutes', ends_at = now() + interval '50 minutes', confirmed_at = now() - interval '10 minutes' where id = $1", [id])
       await client('post', `/bookings/${id}/attendance`, { came: true }).expect(403)
       await say('no', 400)
       expect((await say(true)).data.status).toBe('completed')
@@ -444,7 +446,7 @@ describe('Bookings (e2e)', () => {
     /**
      * Makes every booking a year old.
      */
-    const pass = () => db.query("update bookings set starts_at = now() - interval '1 year', ends_at = now() - interval '1 year' + interval '1 hour', confirms_at = now() - interval '1 year'")
+    const pass = () => db.query("update bookings set starts_at = now() - interval '1 year', ends_at = now() - interval '1 year' + interval '1 hour', confirmed_at = now() - interval '1 year'")
 
     /**
      * Creates a business where Grace cuts hair, and a client who booked her.
@@ -797,7 +799,7 @@ describe('Bookings (e2e)', () => {
       await send('post', '/availability/blocked', { businessId, staffId: ownerId, startsAt: MONDAY, endsAt: MONDAY }).expect(201)
       const answers = await Promise.all(Array.from({ length: 10 }, () => send('post', '/bookings', { serviceId: dinner, startsAt: at('10:00'), guests: 2 })))
       expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 201, ...Array(8).fill(409)])
-      const copy = await db.query('insert into bookings (business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirms_at) select business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirms_at from bookings where resource_id is not null limit 1').then(() => '', (error: Error) => error.message)
+      const copy = await db.query('insert into bookings (business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirmed_at) select business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirmed_at from bookings where resource_id is not null limit 1').then(() => '', (error: Error) => error.message)
       expect(copy).toContain('bookings_resource_busy_exclusion')
     })
 
@@ -1140,14 +1142,14 @@ describe('Bookings (e2e)', () => {
       return mailbox.sent.splice(0).filter(({ subject }) => subject.startsWith('Booking')).map(({ to, subject }) => `${to} ${subject.split(':')[0]}`)
     }
 
-    it('tell the customer, once, and never the business', async () => {
+    it('tell the customer, once', async () => {
       const { send, serviceId } = await createBusiness()
       const client = await createUser('client', 'client@example.com')
       mailbox.sent = []
       const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('09:00') }).expect(201)).body.data
       expect(await emails()).toEqual(['client@example.com Booking received'])
 
-      await db.query("update bookings set confirms_at = now() - interval '1 second' where id = $1", [id])
+      await send('post', `/bookings/${id}/confirm`).expect(200)
       expect(await emails()).toEqual(['client@example.com Booking confirmed'])
       expect(await emails()).toEqual([])
 
@@ -1177,6 +1179,91 @@ describe('Bookings (e2e)', () => {
       expect(await emails()).toEqual(['client@example.com Booking confirmed'])
       await send('patch', `/bookings/${id}`, { staffId: ownerId }).expect(200)
       expect(await emails()).toEqual(['client@example.com Booking changed'])
+    })
+
+    it('remind the owner of all the bookings to confirm, until none is left', async () => {
+      const { send, serviceId } = await createBusiness()
+      const client = await createUser('client', 'client@example.com')
+      const book = async (time: string) => (await client('post', '/bookings', { serviceId, startsAt: at(time) }).expect(201)).body.data.id as number
+      const [first, second] = [await book('09:00'), await book('10:00')]
+      await send('post', '/bookings', { serviceId, startsAt: at('11:00') }).expect(201)
+      const remind = async () => {
+        mailbox.sent = []
+        // Twice at once, as two instances would.
+        await Promise.all([app.get(BookingsTasks).remindBusinesses(), app.get(BookingsTasks).remindBusinesses()])
+        return mailbox.sent.map(({ to, subject }) => `${to} ${subject}`)
+      }
+      const reminded = (hoursAgo: number, id = first) => db.query("update bookings set confirmation_reminded_at = now() - $1 * interval '1 hour' where id = $2", [hoursAgo, id])
+      const startsIn = (hours: number) => db.query("update bookings set starts_at = now() + $1 * interval '1 hour', ends_at = now() + ($1 + 1) * interval '1 hour' where id = $2", [hours, first])
+      expect(await remind()).toEqual([])
+      await reminded(23)
+      expect(await remind()).toEqual([])
+      await reminded(25)
+      expect(await remind()).toEqual(['owner@example.com 2 bookings to confirm: Salon'])
+      expect(mailbox.sent[0]!.text).toContain('- Haircut for Ada Lovelace, on Monday')
+      expect(await remind()).toEqual([])
+
+      // More often the day before, then once more 2 hours before, and at once when booked later than that.
+      await startsIn(20)
+      await reminded(2)
+      expect(await remind()).toEqual([])
+      await reminded(4)
+      expect(await remind()).toHaveLength(1)
+      await startsIn(1.9)
+      await reminded(1)
+      expect(await remind()).toHaveLength(1)
+      expect(await remind()).toEqual([])
+      await db.query('update bookings set confirmation_reminded_at = null where id = $1', [first])
+      expect(await remind()).toHaveLength(1)
+
+      await send('post', `/bookings/${second}/confirm`).expect(200)
+      await reminded(4)
+      expect(await remind()).toEqual(['owner@example.com 1 booking to confirm: Salon'])
+      await send('post', `/bookings/${first}/cancel`).expect(200)
+      await reminded(48)
+      await reminded(48, second)
+      expect(await remind()).toEqual([])
+    })
+
+    it('tell the customer to check 2 hours before, if it still is not confirmed', async () => {
+      const { send, businessId, serviceId } = await createBusiness()
+      await send('patch', `/businesses/mine/${businessId}`, { phone: '+21671123456' }).expect(200)
+      const client = await createUser('client', 'client@example.com')
+      const book = async (time: string) => (await client('post', '/bookings', { serviceId, startsAt: at(time) }).expect(201)).body.data.id as number
+      const [waiting, confirmed] = [await book('09:00'), await book('10:00')]
+      await send('post', `/bookings/${confirmed}/confirm`).expect(200)
+      await emails()
+      const warn = async () => {
+        await app.get(BookingsTasks).warnUnconfirmed()
+        return mailbox.sent.splice(0)
+      }
+      expect(await warn()).toEqual([])
+      const soon = (id: number, minutes: number) => db.query("update bookings set starts_at = now() + $1 * interval '1 minute', ends_at = now() + ($1 + 10) * interval '1 minute' where id = $2", [minutes, id])
+      await soon(confirmed, 30)
+      await soon(waiting, BOOKING_CHANGE_NOTICE / 60 - 1)
+      const [mail, ...others] = await warn()
+      expect(others).toEqual([])
+      expect(mail).toMatchObject({ to: 'client@example.com', subject: 'Booking not confirmed yet: Salon' })
+      expect(mail!.text).toContain('Check with them before you come: +21671123456.')
+      expect(await warn()).toEqual([])
+      // Still theirs: nothing is cancelled, and the business can confirm it until it starts.
+      expect((await send('post', `/bookings/${waiting}/confirm`).expect(200)).body.data.status).toBe('confirmed')
+      expect(await emails()).toEqual(['client@example.com Booking confirmed'])
+    })
+
+    it('say at once to check a booking made for the next 2 hours', async () => {
+      const { send, businessId, serviceId } = await createBusiness()
+      await send('put', '/availability/hours', { businessId, hours: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opensAt: '00:00', closesAt: '24:00' })) }).expect(200)
+      const client = await createUser('client', 'client@example.com')
+      mailbox.sent = []
+      const quarter = 15 * 60_000
+      await client('post', '/bookings', { serviceId, startsAt: new Date(Math.ceil((Date.now() + 60_000) / quarter) * quarter).toISOString() }).expect(201)
+      await Bun.sleep(200)
+      expect(mailbox.sent.splice(0).map(({ text }) => text.includes('Check with them before you come.'))).toEqual([true])
+      await app.get(BookingsTasks).warnUnconfirmed()
+      expect(mailbox.sent).toEqual([])
+      await app.get(BookingsTasks).remindBusinesses()
+      expect(mailbox.sent.splice(0).map(({ to }) => to)).toEqual(['owner@example.com'])
     })
 
     it('wait for a placeholder to get an account', async () => {

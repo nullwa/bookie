@@ -1,7 +1,7 @@
 /**
  * Where a booking is.
- * - `pending`: made by a client, and the business can still confirm it early or cancel it. The time is taken.
- * - `confirmed`: by the business, or by itself after {@link BOOKING_CONFIRMATION_DELAY}.
+ * - `pending`: made by a client, until someone of the business confirms or cancels it. The time is taken.
+ * - `confirmed`: by the business, or made by it.
  * - `completed`: it's over, or the business said the customer came.
  * - `no_show`: the business said the customer didn't come. What is left of the time is free again.
  * - `cancelled`: by the client or the business. The time is free again.
@@ -9,10 +9,16 @@
 export const BOOKING_STATUSES = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'] as const
 
 /**
- * How long a booking made by a client waits before it confirms itself, in seconds.
- * One that starts sooner is confirmed when it starts.
+ * How often a business is reminded of a booking it hasn't confirmed, in seconds.
+ * More often once it starts within that time: every {@link BOOKING_SOON_REMINDER_INTERVAL}.
  */
-export const BOOKING_CONFIRMATION_DELAY = 60 * 60
+export const BOOKING_REMINDER_INTERVAL = 24 * 60 * 60
+
+/**
+ * How often a business is reminded of a booking it hasn't confirmed that starts within
+ * {@link BOOKING_REMINDER_INTERVAL}, in seconds. It is also reminded {@link BOOKING_CHANGE_NOTICE} before the start.
+ */
+export const BOOKING_SOON_REMINDER_INTERVAL = 3 * 60 * 60
 
 /**
  * How long before a booking starts its customer can no longer move or cancel it, in seconds.

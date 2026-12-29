@@ -25,14 +25,14 @@ export interface LinkMailOptions {
 }
 
 /**
- * What a customer is emailed about their booking: it was received, confirmed, or the business moved or
- * cancelled it.
+ * What a customer is emailed about their booking: it was received, confirmed, the business moved or
+ * cancelled it, or it starts soon and the business hasn't confirmed it (`unconfirmed`).
  */
-export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled'
+export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled' | 'unconfirmed'
 
 /**
  * The wording of an email whose point is one link (verify an address, reset a password).
- * `intro` leads to the button, `action` is the button's text, `ignore` says what to do if the user
+ * `intro` leads to the button, with a list of `items` in between if there are some, `action` is the button's text, `ignore` says what to do if the user
  * didn't ask for the email.
  *
  * @example { subject: 'Reset your password', intro: 'Choose a new password for your Bookie account:', action: 'Choose a new password', ignore: "If you didn't ask for it, ignore this email: your password stays the same." }
@@ -40,6 +40,7 @@ export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled'
 export interface ActionMailContent {
   subject: string
   intro: string
+  items?: string[]
   action: string
   ignore: string
 }

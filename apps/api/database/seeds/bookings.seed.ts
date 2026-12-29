@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm'
 
-import { BOOKING_CONFIRMATION_DELAY, weekdayOf, zonedInstant } from '@bookie/kit'
+import { weekdayOf, zonedInstant } from '@bookie/kit'
 
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import type { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -57,7 +57,10 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
         customerId: customers[position % customers.length]!.id,
         startsAt,
         endsAt: new Date(startsAt.getTime() + service.duration * 60_000),
-        confirmsAt: new Date(isPending ? Date.now() + BOOKING_CONFIRMATION_DELAY * 1000 : Math.min(Date.now(), startsAt.getTime())),
+        confirmedAt: isPending ? null : new Date(Math.min(Date.now(), startsAt.getTime())),
+        // Never due, for the same reason as the email below.
+        confirmationRemindedAt: startsAt,
+        unconfirmedEmailSentAt: new Date(),
         cancelledAt: position % 7 === 6 ? new Date(Math.min(Date.now(), startsAt.getTime())) : null,
         came: position % 5 === 2 && startsAt.getTime() < Date.now() ? false : null,
         // Fake addresses aren't emailed; whoever signs up with a placeholder's number is.

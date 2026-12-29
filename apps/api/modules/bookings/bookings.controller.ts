@@ -37,7 +37,7 @@ export class BookingsController {
   @ApiDoc({
     summary: 'Book a service',
     description:
-      "Books a service at one of the times GET /availability gives; any other time gets SLOT_TAKEN. A client books up to 90 days ahead, and has 5 bookings to come in a business at most (BOOKING_LIMIT_REACHED). The people of the business have no such limits, and can start at any time from now on, even closed or between two quarters, e.g. for a walk-in, as long as someone is free and nothing is blocked: isOutsideHours then says if it's closed. staffId is who performs it: without it, staff is null until someone of the business takes the booking or is given it (PATCH /bookings/:id with staffId); the time stays kept for it. If only one person performs the service, it's theirs at once. A service that takes a resource (a table, a room...) keeps the smallest one free for guests, how many people come (1 unless given); if it only takes that, staffId is refused, and if someone performs it too, both must be free. Without customer, the booking is for the signed-in user, who needs a phone number (PHONE_REQUIRED). Clients give it at registration; an owner, or a client who signed up with Google, adds it with PATCH /users/me. It starts pending, and confirms itself after 1 hour (at confirmsAt), or when it starts if that's sooner. The people of the business book for a customer with customer, and their bookings are confirmed at once: the phone number finds the customer, or creates a placeholder with this name. phone can be left out for a walk-in who doesn't give one. Whoever then signs up with this number, or adds it to their profile, gets all of its bookings. A customer with an account is emailed when their booking is received and once it's confirmed, and when the business moves or cancels it. The business is never emailed.",
+      "Books a service at one of the times GET /availability gives; any other time gets SLOT_TAKEN. A client books up to 90 days ahead, and has 5 bookings to come in a business at most (BOOKING_LIMIT_REACHED). The people of the business have no such limits, and can start at any time from now on, even closed or between two quarters, e.g. for a walk-in, as long as someone is free and nothing is blocked: isOutsideHours then says if it's closed. staffId is who performs it: without it, staff is null until someone of the business takes the booking or is given it (PATCH /bookings/:id with staffId); the time stays kept for it. If only one person performs the service, it's theirs at once. A service that takes a resource (a table, a room...) keeps the smallest one free for guests, how many people come (1 unless given); if it only takes that, staffId is refused, and if someone performs it too, both must be free. Without customer, the booking is for the signed-in user, who needs a phone number (PHONE_REQUIRED). Clients give it at registration; an owner, or a client who signed up with Google, adds it with PATCH /users/me. It stays pending, with its time kept, until someone of the business confirms it (POST /bookings/:id/confirm) or cancels it. The people of the business book for a customer with customer, and their bookings are confirmed at once: the phone number finds the customer, or creates a placeholder with this name. phone can be left out for a walk-in who doesn't give one. Whoever then signs up with this number, or adds it to their profile, gets all of its bookings. A customer with an account is emailed when their booking is received and once it's confirmed, when the business moves or cancels it, and 2 hours before the start if it still isn't confirmed, to check with the business. The owner is reminded by email of all the bookings to confirm, once a day, every 3 hours for those that start within a day, and 2 hours before.",
     status: HttpStatus.CREATED,
     response: bookingSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND', 'PHONE_REQUIRED', 'BOOKING_LIMIT_REACHED', 'SLOT_TAKEN'],
@@ -82,7 +82,7 @@ export class BookingsController {
    */
   @ApiDoc({
     summary: 'Move a booking',
-    description: 'Moves a booking to another time (startsAt), another person (staffId), or both, by its customer or the business. The new time follows the rules of a new booking. With staffId, someone of the business also takes a booking that has nobody (staff null), or gives it to a colleague. For a resource, guests changes how many people come, and the business can choose the resource with resourceId; otherwise another time or number of guests keeps the smallest free one again. In the last 2 hours before it starts, only the business can change it (CONFLICT for its customer). Moved by the customer, it is pending again, for 1 hour; by the business, it is confirmed. A cancelled booking, or one that has started, can\'t be moved (CONFLICT).',
+    description: 'Moves a booking to another time (startsAt), another person (staffId), or both, by its customer or the business. The new time follows the rules of a new booking. With staffId, someone of the business also takes a booking that has nobody (staff null), or gives it to a colleague. For a resource, guests changes how many people come, and the business can choose the resource with resourceId; otherwise another time or number of guests keeps the smallest free one again. In the last 2 hours before it starts, only the business can change it (CONFLICT for its customer). Moved by the customer, it is pending again, until the business confirms it; by the business, it is confirmed. A cancelled booking, or one that has started, can\'t be moved (CONFLICT).',
     response: bookingSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'SLOT_TAKEN'],
   })
@@ -93,7 +93,7 @@ export class BookingsController {
   }
 
   /**
-   * `POST /bookings/:id/confirm`: confirms a booking without waiting.
+   * `POST /bookings/:id/confirm`: confirms a booking a client made.
    *
    * @param params The id of the booking.
    * @param me The signed-in user.
@@ -104,7 +104,7 @@ export class BookingsController {
    */
   @ApiDoc({
     summary: 'Confirm a booking',
-    description: 'Confirms a pending booking without waiting for the hour to pass, for the people of the business. Confirming twice is fine.',
+    description: 'Confirms a pending booking, for the people of the business: the owner, managers and staff. Nothing else confirms it, but changing it with PATCH. To refuse it, cancel it. Confirming twice is fine.',
     response: bookingSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })

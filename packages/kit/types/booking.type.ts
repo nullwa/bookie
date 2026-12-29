@@ -8,8 +8,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
 
 /**
  * A booking: who gets what, from whom or with which resource, and when.
- * The same for the customer and for the business. `confirmsAt` is when a `pending` booking confirms
- * itself, or when a `confirmed` one was. `staff` is `null` until someone takes it, or is given it.
+ * The same for the customer and for the business. `confirmedAt` is when the business
+ * confirmed it, or `null` while it hasn't. `staff` is `null` until someone takes it, or is given it.
  *
  * When it takes a resource, `resource` and `guests` say which one, of what `type`, and for how many people; both are
  * `null` otherwise. `staff` stays `null` if nobody performs the service. Dates are ISO 8601 strings, in UTC; show them in
@@ -25,8 +25,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   status: 'pending',
  *   startsAt: '2027-01-04T13:00:00.000Z',
  *   endsAt: '2027-01-04T14:00:00.000Z',
- *   confirmsAt: '2027-01-02T11:00:00.000Z',
- *   business: { id: 1, name: 'Salon Yasmine', timezone: 'Africa/Tunis' },
+ *   confirmedAt: null,
+ *   business: { id: 1, name: 'Salon Yasmine', phone: '+21671123456', timezone: 'Africa/Tunis' },
  *   service: { id: 12, name: 'Haircut' },
  *   staff: { id: 3, firstName: 'Grace', lastName: 'Hopper' },
  *   resource: null,
@@ -43,8 +43,8 @@ export interface Booking {
   status: BookingStatus
   startsAt: string
   endsAt: string
-  confirmsAt: string
-  business: { id: number; name: string; timezone: string }
+  confirmedAt: string | null
+  business: { id: number; name: string; phone: string | null; timezone: string }
   service: { id: number; name: string }
   staff: { id: number; firstName: string; lastName: string } | null
   resource: { id: number; name: string; type: string } | null

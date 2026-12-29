@@ -18,8 +18,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  *   is theirs.
  * - When its service takes a type of resource, it takes one for some guests (`bookings_resource_busy_exclusion`), with
  *   or without a person: `bookings_taken_check` makes sure it has at least one of them.
- * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at`, `came` and the time, so a pending
- *   booking confirms itself without any task running.
+ * - Its status isn't stored: it follows from `confirmed_at`, `cancelled_at`, `came` and the time. A pending one
+ *   waits for the business, and keeps its time meanwhile.
  * - It outlives its business, service, staff member, resource and customer: those are kept, hidden, once
  *   deleted. Load them with `withDeleted`.
  */
@@ -147,10 +147,24 @@ export class BookingEntity extends BaseEntity {
   endsAt: Date
 
   /**
-   * When it confirms itself, or when the business confirmed it.
+   * When the business confirmed it, or `null` while it hasn't. One it makes is confirmed at once.
    */
-  @Column({ type: 'timestamptz' })
-  confirmsAt: Date
+  @Column({ type: 'timestamptz', nullable: true })
+  confirmedAt: Date | null
+
+  /**
+   * When the business was last reminded to confirm it, or asked to if it wasn't reminded yet.
+   * `null` to remind it at once: a booking made for the next 2 hours.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  confirmationRemindedAt: Date | null
+
+  /**
+   * When its customer was told, shortly before it starts, that the business hasn't confirmed it, or `null` if they
+   * weren't. Sends that email once.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  unconfirmedEmailSentAt: Date | null
 
   /**
    * When it was cancelled, or `null`.
@@ -192,7 +206,7 @@ export class BookingEntity extends BaseEntity {
     if (this.cancelledAt) return 'cancelled'
     if (this.came === false) return 'no_show'
     if (this.came || this.endsAt.getTime() <= Date.now()) return 'completed'
-    return this.confirmsAt.getTime() <= Date.now() ? 'confirmed' : 'pending'
+    return this.confirmedAt ? 'confirmed' : 'pending'
   }
 
   //#endregion
@@ -212,8 +226,8 @@ export class BookingEntity extends BaseEntity {
       status: this.status(),
       startsAt: this.startsAt.toISOString(),
       endsAt: this.endsAt.toISOString(),
-      confirmsAt: this.confirmsAt.toISOString(),
-      business: { id: business.id, name: business.name, timezone: business.timezone },
+      confirmedAt: this.confirmedAt?.toISOString() ?? null,
+      business: { id: business.id, name: business.name, phone: business.phone, timezone: business.timezone },
       service: { id: service.id, name: service.name },
       staff: staff && this.isAssigned ? { id: staff.id, firstName: staff.user.firstName, lastName: staff.user.lastName } : null,
       resource: resource && { id: resource.id, name: resource.name, type: resource.type.name },
