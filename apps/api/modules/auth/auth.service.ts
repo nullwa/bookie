@@ -402,6 +402,7 @@ export class AuthService {
    * @throws ApiException `WRONG_PASSWORD` (400) if the password is wrong.
    * @throws ApiException `PASSWORD_NOT_SET` (401) for an account that signs in with Google only: it
    * chooses a first password with a reset link (`POST /auth/forgot-password`).
+   * @throws ApiException `CONFLICT` (409) while they, or their businesses, have bookings to come.
    */
   async deleteAccount(me: AuthUser, dto: DeleteAccountDto): Promise<void> {
     if (me.role === 'admin') throw new ApiException('FORBIDDEN', "An admin can't delete their own account.")

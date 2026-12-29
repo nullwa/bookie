@@ -411,8 +411,8 @@ export class AuthController {
   @ApiDoc({
     summary: 'Delete my account',
     description:
-      'Deletes the account of the signed-in user for good, who gives their password: every session ends at once, and the email address is free to register again. The user is emailed about it. Refused with PASSWORD_NOT_SET for an account without a password: it chooses one first, with "Forgot password". Admins, managers and staff get FORBIDDEN: staff accounts are managed by their business. Limited to 5 requests a minute per IP address.',
-    errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET', 'FORBIDDEN'],
+      'Deletes the account of the signed-in user for good, who gives their password: every session ends at once, and the email address is free to register again. Past bookings are kept without their name, phone or email. Refused while they, or the businesses they own, have bookings to come (CONFLICT). The user is emailed about it. Refused with PASSWORD_NOT_SET for an account without a password: it chooses one first, with "Forgot password". Admins, managers and staff get FORBIDDEN: staff accounts are managed by their business. Limited to 5 requests a minute per IP address.',
+    errors: ['WRONG_PASSWORD', 'PASSWORD_NOT_SET', 'FORBIDDEN', 'CONFLICT'],
   })
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
