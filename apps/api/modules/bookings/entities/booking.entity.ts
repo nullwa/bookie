@@ -11,6 +11,17 @@ import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
+ * {@link BookingEntity#status} in SQL, for a query where the bookings are `b`. Change both together.
+ */
+export const BOOKING_STATUS_SQL = `CASE
+  WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
+  WHEN b.came IS FALSE THEN 'no_show'
+  WHEN b.came OR b.ends_at <= now() THEN 'completed'
+  WHEN b.confirmed_at IS NOT NULL THEN 'confirmed'
+  ELSE 'pending'
+END`
+
+/**
  * A customer's booking of a service, with someone who performs it, a resource, or both.
  * - It takes that person's time unless it's cancelled or the customer didn't come: `bookings_staff_busy_exclusion` refuses another one
  *   then. Checked at the end of a transaction, so two bookings can swap people.
@@ -198,7 +209,7 @@ export class BookingEntity extends BaseEntity {
   //#region Status
 
   /**
-   * Where the booking is now.
+   * Where the booking is now. The same as {@link BOOKING_STATUS_SQL}.
    *
    * @returns One of `BOOKING_STATUSES`.
    */

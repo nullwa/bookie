@@ -14,6 +14,19 @@ export const idParamsSchema = z.strictObject({
 })
 
 /**
+ * The page of a list, from `1`, the first unless given.
+ * It comes as text in the URL and is read as a positive integer.
+ */
+export const pageSchema = z.coerce.number().int().min(1).max(10_000).default(1)
+
+/**
+ * Words to look for in a list. Leave the parameter out for all of it.
+ *
+ * @example 'massage'
+ */
+export const searchSchema = z.string().trim().min(1).max(100).optional()
+
+/**
  * A phone number in a request, in the international format.
  *
  * @example '+21671123456'

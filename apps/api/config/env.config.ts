@@ -55,6 +55,12 @@ export const envSchema = z
      */
     API_TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     /**
+     * The folder of the uploaded pictures, served at `<API_URL>/uploads`.
+     * Relative to `apps/api`, or absolute. Back it up with the database; keep it out of the code's folder in production, so
+     * a deployment doesn't empty it.
+     */
+    API_UPLOADS_DIR: z.string().min(1).default('uploads'),
+    /**
      * PostgreSQL connection, e.g. `postgres://user:password@localhost:5432/bookie`.
      * Required: no default.
      */

@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 import { BOOKING_STATUSES } from '../constants/booking.constant.ts'
 import { CURRENCIES } from '../constants/currency.constant.ts'
-import type { Booking } from '../types/booking.type.ts'
-import { idParamsSchema, instantSchema, phoneSchema } from './api.schema.ts'
+import type { Booking, BookingPage } from '../types/booking.type.ts'
+import { dateSchema, idParamsSchema, instantSchema, pageSchema, phoneSchema } from './api.schema.ts'
 import { createUserSchema } from './user.schema.ts'
 
 //#region Requests
@@ -62,13 +62,31 @@ export const setAttendanceSchema = z.strictObject({
 
 /**
  * Query of `GET /bookings`: the business whose bookings to list, or nothing for the user's own.
- * The id comes as text in the URL and is read as a positive integer. Unknown parameters are rejected.
+ * - `customerId`: only those of a customer of this business.
+ * - `status`: one or more of {@link BOOKING_STATUSES}, separated by commas.
+ * - `from`, `to`: only those that start between these dates, both included, where their business is.
+ * - `order`: `asc`, unless given, for the earliest first, or `desc` for the latest first.
  *
- * @example { businessId: 7 }
+ * The ids and the page come as text in the URL and are read as positive integers. Unknown parameters are rejected.
+ *
+ * @example { businessId: 7, status: 'pending,confirmed', from: '2027-01-04', to: '2027-01-10' }
  */
-export const listBookingsSchema = z.strictObject({
-  businessId: idParamsSchema.shape.id.optional(),
-})
+export const listBookingsSchema = z
+  .strictObject({
+    businessId: idParamsSchema.shape.id.optional(),
+    customerId: idParamsSchema.shape.id.optional(),
+    status: z
+      .string()
+      .transform((list) => list.split(','))
+      .pipe(z.array(z.enum(BOOKING_STATUSES)))
+      .optional(),
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    order: z.enum(['asc', 'desc']).default('asc'),
+    page: pageSchema,
+  })
+  .refine(({ businessId, customerId }) => customerId === undefined || businessId !== undefined, { path: ['customerId'], error: 'Must be given with businessId' })
+  .refine(({ from, to }) => !from || !to || from <= to, { path: ['to'], error: 'Must not be before from' })
 
 //#endregion
 
@@ -94,5 +112,15 @@ export const bookingSchema = z.object({
   customer: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<Booking>
+
+/**
+ * One page of bookings ({@link BookingPage}).
+ */
+export const bookingPageSchema = z.object({
+  bookings: z.array(bookingSchema),
+  page: z.int().positive(),
+  perPage: z.int().positive(),
+  total: z.int().nonnegative(),
+}) satisfies z.ZodType<BookingPage>
 
 //#endregion

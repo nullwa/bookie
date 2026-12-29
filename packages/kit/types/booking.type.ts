@@ -55,3 +55,14 @@ export interface Booking {
   customer: { id: number; firstName: string; lastName: string; phone: string | null }
   createdAt: string
 }
+
+/**
+ * One page of bookings.
+ * `total` counts those of every page, `perPage` is how many a page has at most.
+ */
+export interface BookingPage {
+  bookings: Booking[]
+  page: number
+  perPage: number
+  total: number
+}

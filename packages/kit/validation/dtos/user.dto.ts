@@ -1,4 +1,4 @@
-import { createUserSchema, updatePlanSchema, updateUserSchema } from '../../schemas/user.schema.ts'
+import { createUserSchema, listUsersSchema, updatePlanSchema, updateUserSchema } from '../../schemas/user.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -19,3 +19,9 @@ export class UpdateUserDto extends createZodDto(updateUserSchema) {}
  * Validated by {@link updatePlanSchema}.
  */
 export class UpdatePlanDto extends createZodDto(updatePlanSchema) {}
+
+/**
+ * Query of `GET /users`, for `@Query()`.
+ * Validated by {@link listUsersSchema}: `page` comes out as a positive integer, `1` unless given.
+ */
+export class ListUsersDto extends createZodDto(listUsersSchema) {}

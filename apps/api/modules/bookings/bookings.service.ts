@@ -1,17 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Between, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
+import { Between, In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
-import { BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE, BOOKING_MAX_AHEAD, BOOKING_MAX_UPCOMING, BOOKING_REMINDER_INTERVAL, BOOKING_SOON_REMINDER_INTERVAL, bookingMail, bookingsToConfirmMail, formatDuration, isStaffEmail } from '@bookie/kit'
-import type { AuthUser, Booking, BookingMailKind, CreateBookingDto, SetAttendanceDto, UpdateBookingDto } from '@bookie/kit'
+import { BOOKINGS_PER_PAGE, BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE, BOOKING_MAX_AHEAD, BOOKING_MAX_UPCOMING, BOOKING_REMINDER_INTERVAL, BOOKING_SOON_REMINDER_INTERVAL, bookingMail, bookingsToConfirmMail, formatDuration, isStaffEmail } from '@bookie/kit'
+import type { AuthUser, Booking, BookingMailKind, BookingPage, CreateBookingDto, ListBookingsDto, SetAttendanceDto, UpdateBookingDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { Calendar, applyMoves, lockTeam } from '@/common/utils/calendar.util'
 import type { Env } from '@/config/env.config'
 import { AvailabilityService } from '@/modules/availability/availability.service'
-import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BOOKING_STATUS_SQL, BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { MailService } from '@/modules/mail/mail.service'
 import type { ServiceEntity } from '@/modules/services/entities/service.entity'
@@ -89,13 +89,27 @@ export class BookingsService {
    * Lists the user's own bookings, in every business, or those of a business they are part of.
    *
    * @param me The signed-in user.
-   * @param businessId The business's id, or nothing for the user's own bookings.
-   * @returns The bookings, by date, past and cancelled ones included.
+   * @param dto The business, or nothing for the user's own bookings, and which ones, already validated by
+   * `listBookingsSchema`. The dates are those where each booking's business is.
+   * @returns That page of the bookings, by date, empty past the last one. Past and cancelled ones included, unless filtered.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
-  async list(me: AuthUser, businessId?: number): Promise<Booking[]> {
+  async list(me: AuthUser, { businessId, customerId, status, from, to, order, page }: ListBookingsDto): Promise<BookingPage> {
     if (businessId !== undefined) await this._staffService.findBusiness(me, businessId)
-    return this._readAll(businessId === undefined ? { customerId: me.id } : { businessId })
+    // Deleted businesses too: a customer keeps their past bookings there.
+    const query = this._bookingRepository.createQueryBuilder('b').withDeleted().innerJoin('businesses', 'o', 'o.id = b.business_id')
+    if (businessId === undefined) query.where('b.customer_id = :id', { id: me.id })
+    else query.where('b.business_id = :businessId', { businessId })
+    if (customerId !== undefined) query.andWhere('b.customer_id = :customerId', { customerId })
+    if (status) query.andWhere(`${BOOKING_STATUS_SQL} IN (:...status)`, { status })
+    if (from) query.andWhere('CAST(b.starts_at AT TIME ZONE o.timezone AS date) >= :from', { from })
+    if (to) query.andWhere('CAST(b.starts_at AT TIME ZONE o.timezone AS date) <= :to', { to })
+
+    const total = await query.getCount()
+    const direction = order === 'asc' ? 'ASC' : 'DESC'
+    const rows = await query.select('b.id', 'id').orderBy('b.starts_at', direction).addOrderBy('b.id', direction).offset((page - 1) * BOOKINGS_PER_PAGE).limit(BOOKINGS_PER_PAGE).getRawMany<{ id: number }>()
+    const bookings = await this._readAll({ id: In(rows.map(({ id }) => id)) })
+    return { bookings: order === 'asc' ? bookings : bookings.reverse(), page, perPage: BOOKINGS_PER_PAGE, total }
   }
 
   /**

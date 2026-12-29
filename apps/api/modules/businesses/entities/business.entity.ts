@@ -65,6 +65,12 @@ export class BusinessEntity extends BaseEntity {
   address: string | null
 
   /**
+   * Address of the logo, an uploaded picture, or `null` for none.
+   */
+  @Column({ type: 'varchar', nullable: true })
+  logoUrl: string | null
+
+  /**
    * IANA name of the time zone the business works in, e.g. `Africa/Tunis`.
    */
   @Column({ type: 'varchar' })
@@ -102,6 +108,7 @@ export class BusinessEntity extends BaseEntity {
       description: this.description,
       phone: this.phone,
       address: this.address,
+      logoUrl: this.logoUrl,
       timezone: this.timezone,
       currency: this.currency,
       createdAt: this.createdAt.toISOString(),
@@ -115,8 +122,8 @@ export class BusinessEntity extends BaseEntity {
    * @returns A {@link BusinessSummary}: nothing about its owner's account.
    */
   toSummary(): BusinessSummary {
-    const { id, name, slug, description, phone, address, timezone, currency } = this
-    return { id, name, slug, description, phone, address, timezone, currency }
+    const { id, name, slug, description, phone, address, logoUrl, timezone, currency } = this
+    return { id, name, slug, description, phone, address, logoUrl, timezone, currency }
   }
 
   //#endregion

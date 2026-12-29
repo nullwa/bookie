@@ -1,7 +1,7 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 
 import type { BusinessWithStaff } from '../types/business.type.ts'
-import { businessSchema } from './business.schema.ts'
+import { businessPhotoSchema, businessSchema } from './business.schema.ts'
 import { staffSchema } from './staff.schema.ts'
 
 /**
@@ -9,5 +9,6 @@ import { staffSchema } from './staff.schema.ts'
  * It has its own file because `staff.schema.ts` already imports `business.schema.ts`.
  */
 export const businessWithStaffSchema = businessSchema.extend({
+  photos: z.array(businessPhotoSchema),
   staff: staffSchema.array(),
 }) satisfies z.ZodType<BusinessWithStaff>

@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 import { PLANS } from '../constants/plan.constant.ts'
 import { ABILITIES, USER_ROLES } from '../constants/user.constant.ts'
-import type { User } from '../types/user.type.ts'
-import { phoneSchema } from './api.schema.ts'
+import type { User, UserPage } from '../types/user.type.ts'
+import { pageSchema, phoneSchema, searchSchema } from './api.schema.ts'
 
 /**
  * A new account of any role, as `db:admin` and the seeds create it.
@@ -50,6 +50,18 @@ export const updatePlanSchema = z.strictObject({
 })
 
 /**
+ * Query of `GET /users`: words to look for in the name, email address, phone number or businesses, a role, and the page.
+ * Unknown parameters are rejected.
+ *
+ * @example { search: 'yasmine', role: 'owner', page: 1 }
+ */
+export const listUsersSchema = z.strictObject({
+  search: searchSchema,
+  role: z.enum(USER_ROLES).optional(),
+  page: pageSchema,
+})
+
+/**
  * A user as the API returns it ({@link User}): every column but the password and internal bookkeeping.
  * Dates are ISO 8601 strings.
  */
@@ -69,3 +81,13 @@ export const userSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 }) satisfies z.ZodType<User>
+
+/**
+ * One page of accounts, each with its businesses ({@link UserPage}).
+ */
+export const userPageSchema = z.object({
+  users: z.array(userSchema.extend({ businesses: z.array(z.object({ id: z.int().positive(), name: z.string(), slug: z.string() })) })),
+  page: z.int().positive(),
+  perPage: z.int().positive(),
+  total: z.int().nonnegative(),
+}) satisfies z.ZodType<UserPage>

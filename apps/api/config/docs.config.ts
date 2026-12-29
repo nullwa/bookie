@@ -41,6 +41,8 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
   firstName: () => faker.person.firstName(),
   lastName: () => faker.person.lastName(),
   avatarUrl: () => faker.image.avatar(),
+  logoUrl: () => `http://localhost:4000/uploads/${faker.string.uuid()}.png`,
+  url: () => `http://localhost:4000/uploads/${faker.string.uuid()}.jpg`,
   googleId: () => faker.string.numeric(21),
   phone: () => `+216${faker.string.numeric(8)}`,
   resourceTypeId: () => null,
@@ -59,6 +61,9 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
  */
 const EXAMPLE_OVERRIDES: Record<string, object> = {
   LoginDto: { email: `client@${SEED_EMAIL_DOMAIN}`, password: SEED_PASSWORD },
+  get ListBookingsDto() {
+    return { businessId: 1, status: 'pending,confirmed', from: nextWeek(), to: nextWeek() }
+  },
   get CreateBlockedTimeDto() {
     return { businessId: 1, staffId: null, resourceId: null, startsAt: nextWeek(), endsAt: nextWeek(), weekly: false, reason: 'Closed for works' }
   },
@@ -147,8 +152,8 @@ export function setupDocs(app: INestApplication): void {
       'Auth',
       'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
     )
-    .addTag('Users', "Change your own profile. For those with the user:mod ability (admins have it), manage accounts: deactivate and reactivate them, and change an owner's plan.")
-    .addTag('Businesses', "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them. The standard plan allows one, the enterprise plan any number.")
+    .addTag('Users', "Change your own profile and picture. For those with the user:mod ability (admins have it), manage accounts: list, deactivate and reactivate them, and change an owner's plan.")
+    .addTag('Businesses', "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them, with their logo and photos, and see their customers. The standard plan allows one, the enterprise plan any number.")
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Resources', "What customers book, with someone's time or instead of it: tables, rooms, courts... The types are the same for every business, kept by the admins; each business defines its own resources.")

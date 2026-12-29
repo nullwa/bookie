@@ -1,4 +1,4 @@
-import { businessSlugParamsSchema, createBusinessSchema, findBusinessesSchema, updateBusinessSchema } from '../../schemas/business.schema.ts'
+import { businessPhotoParamsSchema, businessSlugParamsSchema, createBusinessSchema, findBusinessesSchema, listCustomersSchema, orderPhotosSchema, updateBusinessSchema } from '../../schemas/business.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
 
 /**
@@ -25,3 +25,21 @@ export class CreateBusinessDto extends createZodDto(createBusinessSchema) {}
  * Validated by {@link updateBusinessSchema}.
  */
 export class UpdateBusinessDto extends createZodDto(updateBusinessSchema) {}
+
+/**
+ * Query of `GET /businesses/mine/:id/customers`, for `@Query()`.
+ * Validated by {@link listCustomersSchema}: `page` comes out as a positive integer, `1` unless given.
+ */
+export class ListCustomersDto extends createZodDto(listCustomersSchema) {}
+
+/**
+ * Route parameters of `DELETE /businesses/mine/:id/photos/:photoId`, for `@Param()`.
+ * Validated by {@link businessPhotoParamsSchema}: both ids come out as positive integers.
+ */
+export class BusinessPhotoParamsDto extends createZodDto(businessPhotoParamsSchema) {}
+
+/**
+ * Body of `PUT /businesses/mine/:id/photos`.
+ * Validated by {@link orderPhotosSchema}.
+ */
+export class OrderPhotosDto extends createZodDto(orderPhotosSchema) {}

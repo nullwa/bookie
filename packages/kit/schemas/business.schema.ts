@@ -1,9 +1,10 @@
 import { z } from 'zod'
 
+import { BUSINESS_MAX_PHOTOS } from '../constants/business.constant.ts'
 import { CURRENCIES } from '../constants/currency.constant.ts'
-import type { Business, BusinessPage, BusinessProfile, BusinessSummary, PublicService } from '../types/business.type.ts'
+import type { Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessSummary, PublicService } from '../types/business.type.ts'
 import { isTimeZone } from '../utils/is-time-zone.util.ts'
-import { phoneSchema } from './api.schema.ts'
+import { idParamsSchema, pageSchema, phoneSchema, searchSchema } from './api.schema.ts'
 import { openingRangeSchema } from './availability.schema.ts'
 import { serviceSchema } from './service.schema.ts'
 
@@ -52,8 +53,8 @@ export const updateBusinessSchema = z
  * @example { search: 'massage', page: 2 }
  */
 export const findBusinessesSchema = z.strictObject({
-  search: z.string().trim().min(1).max(100).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  search: searchSchema,
+  page: pageSchema,
 })
 
 /**
@@ -63,6 +64,37 @@ export const findBusinessesSchema = z.strictObject({
  */
 export const businessSlugParamsSchema = z.strictObject({
   slug: z.string().min(1).max(100),
+})
+
+/**
+ * Query of `GET /businesses/mine/:id/customers`: words to look for in their name or phone number, and the page.
+ * Unknown parameters are rejected.
+ *
+ * @example { search: 'ada', page: 1 }
+ */
+export const listCustomersSchema = z.strictObject({
+  search: searchSchema,
+  page: pageSchema,
+})
+
+/**
+ * Route parameters of `DELETE /businesses/mine/:id/photos/:photoId`. Unknown parameters are rejected.
+ *
+ * @example { id: 1, photoId: 4 }
+ */
+export const businessPhotoParamsSchema = z.strictObject({
+  id: idParamsSchema.shape.id,
+  photoId: idParamsSchema.shape.id,
+})
+
+/**
+ * Body of `PUT /businesses/mine/:id/photos`: every photo of the business, in the new order.
+ * Unknown fields are rejected.
+ *
+ * @example { photoIds: [6, 4, 5] }
+ */
+export const orderPhotosSchema = z.strictObject({
+  photoIds: z.array(z.int().min(1).max(2_147_483_647)).max(BUSINESS_MAX_PHOTOS),
 })
 
 //#endregion
@@ -81,6 +113,7 @@ export const businessSchema = z.object({
   description: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),
+  logoUrl: z.url().nullable(),
   timezone: z.string(),
   currency: z.enum(CURRENCIES),
   createdAt: z.iso.datetime(),
@@ -90,7 +123,15 @@ export const businessSchema = z.object({
 /**
  * A business as anyone can see it ({@link BusinessSummary}).
  */
-export const businessSummarySchema = businessSchema.pick({ id: true, name: true, slug: true, description: true, phone: true, address: true, timezone: true, currency: true }) satisfies z.ZodType<BusinessSummary>
+export const businessSummarySchema = businessSchema.pick({ id: true, name: true, slug: true, description: true, phone: true, address: true, logoUrl: true, timezone: true, currency: true }) satisfies z.ZodType<BusinessSummary>
+
+/**
+ * A photo of a business ({@link BusinessPhoto}).
+ */
+export const businessPhotoSchema = z.object({
+  id: z.int().positive(),
+  url: z.url(),
+}) satisfies z.ZodType<BusinessPhoto>
 
 /**
  * One page of the businesses found ({@link BusinessPage}).
@@ -113,8 +154,32 @@ export const publicServiceSchema = serviceSchema.pick({ id: true, name: true, de
  * The page of a business ({@link BusinessProfile}).
  */
 export const businessProfileSchema = businessSummarySchema.extend({
+  photos: z.array(businessPhotoSchema),
   hours: z.array(openingRangeSchema),
   services: z.array(publicServiceSchema),
 }) satisfies z.ZodType<BusinessProfile>
+
+/**
+ * A customer of a business ({@link BusinessCustomer}).
+ */
+export const businessCustomerSchema = z.object({
+  id: z.int().positive(),
+  firstName: z.string(),
+  lastName: z.string(),
+  phone: z.string().nullable(),
+  bookings: z.int().nonnegative(),
+  noShows: z.int().nonnegative(),
+  lastVisitAt: z.iso.datetime().nullable(),
+}) satisfies z.ZodType<BusinessCustomer>
+
+/**
+ * One page of the customers of a business ({@link BusinessCustomerPage}).
+ */
+export const businessCustomerPageSchema = z.object({
+  customers: z.array(businessCustomerSchema),
+  page: z.int().positive(),
+  perPage: z.int().positive(),
+  total: z.int().nonnegative(),
+}) satisfies z.ZodType<BusinessCustomerPage>
 
 //#endregion

@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateBookingDto, IdParamsDto, ListBookingsDto, SetAttendanceDto, UpdateBookingDto, bookingSchema } from '@bookie/kit'
-import type { AuthUser, Booking } from '@bookie/kit'
+import { CreateBookingDto, IdParamsDto, ListBookingsDto, SetAttendanceDto, UpdateBookingDto, bookingPageSchema, bookingSchema } from '@bookie/kit'
+import type { AuthUser, Booking, BookingPage } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
@@ -50,21 +50,27 @@ export class BookingsController {
   /**
    * `GET /bookings`: the user's own bookings, or a business's.
    *
-   * @param query The id of the business, if any.
+   * @param query The id of the business, if any, which bookings, and the page.
    * @param me The signed-in user.
-   * @returns The bookings, by date.
+   * @returns That page of the bookings, by date.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
     summary: 'List the bookings',
-    description: "The signed-in user's own bookings, in every business. With businessId, all the bookings of that business, for the people who work there. By date, past and cancelled ones included.",
-    response: bookingSchema.array(),
+    description: "The signed-in user's own bookings, in every business. With businessId, all the bookings of that business, for the people who work there, or those of one of its customers with customerId. By date, 100 per page, the earliest first unless order is desc; past and cancelled ones included, unless status says otherwise. from and to keep those that start between two dates, both included, in the time zone of their business: a week of the calendar, or from today for those to come. total counts those of every page.",
+    response: bookingPageSchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })
   @ApiQuery({ name: 'businessId', type: 'integer', required: false, description: "The business's id, for its bookings instead of your own." })
+  @ApiQuery({ name: 'customerId', type: 'integer', required: false, description: 'Only those of this customer. Needs businessId.' })
+  @ApiQuery({ name: 'status', type: 'string', required: false, description: 'One or more of pending, confirmed, completed, no_show and cancelled, separated by commas.' })
+  @ApiQuery({ name: 'from', type: 'string', format: 'date', required: false, description: 'The first day, as YYYY-MM-DD.' })
+  @ApiQuery({ name: 'to', type: 'string', format: 'date', required: false, description: 'The last day, as YYYY-MM-DD.' })
+  @ApiQuery({ name: 'order', enum: ['asc', 'desc'], required: false, description: 'asc for the earliest first, desc for the latest first.' })
+  @ApiQuery({ name: 'page', type: 'integer', required: false, description: 'The page, from 1.' })
   @Get()
-  list(@Query() { businessId }: ListBookingsDto, @CurrentUser() me: AuthUser): Promise<Booking[]> {
-    return this._bookingsService.list(me, businessId)
+  list(@Query() query: ListBookingsDto, @CurrentUser() me: AuthUser): Promise<BookingPage> {
+    return this._bookingsService.list(me, query)
   }
 
   /**

@@ -1,18 +1,20 @@
-import { Body, Controller, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common'
-import { ApiParam, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UploadedFile } from '@nestjs/common'
+import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { IdParamsDto, UpdatePlanDto, UpdateUserDto, userSchema } from '@bookie/kit'
-import type { AuthUser, User } from '@bookie/kit'
+import { IdParamsDto, ListUsersDto, USER_ROLES, UpdatePlanDto, UpdateUserDto, userPageSchema, userSchema } from '@bookie/kit'
+import type { AuthUser, UploadedPicture, User, UserPage } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
+import { PictureUpload } from '@/common/decorators/picture-upload.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 import { UsersService } from '@/modules/users/users.service'
 
 /**
  * Routes under `/users`, for managing accounts. The work is done by {@link UsersService}.
- * Every one needs the `user:mod` ability (admins have it), but `/users/me`, for anyone's own account.
+ * Every one needs the `user:mod` ability (admins have it), or `user:view` to list them, but `/users/me`, for
+ * anyone's own account.
  */
 @ApiTags('Users')
 @Abilities('user:mod')
@@ -35,7 +37,7 @@ export class UsersController {
   @ApiDoc({
     summary: 'Update my profile',
     description:
-      "Changes the signed-in user's first name, last name, phone number or picture: only the fields sent. Send avatarUrl or phone null to remove it. A new phone number brings the bookings businesses made for it, and answers PHONE_ALREADY_USED if another account has it. For every role. The email address, role, abilities and plan can't be changed here (VALIDATION_FAILED); the password has its own route, POST /auth/change-password. Read the profile with GET /auth/me.",
+      "Changes the signed-in user's first name, last name, phone number or picture: only the fields sent. Send avatarUrl or phone null to remove it; to upload a picture, use PUT /users/me/avatar. A new phone number brings the bookings businesses made for it, and answers PHONE_ALREADY_USED if another account has it. For every role. The email address, role, abilities and plan can't be changed here (VALIDATION_FAILED); the password has its own route, POST /auth/change-password. Read the profile with GET /auth/me.",
     response: userSchema,
     errors: ['PHONE_ALREADY_USED'],
   })
@@ -45,6 +47,57 @@ export class UsersController {
     const user = await this._usersService.update(me.id, dto)
     if (!user) throw new ApiException('UNAUTHORIZED')
     return user
+  }
+
+  /**
+   * `PUT /users/me/avatar`: changes the signed-in user's picture for an uploaded one. For every role.
+   *
+   * @param me The signed-in user.
+   * @param picture The picture.
+   * @returns The user as they are now.
+   * @throws ApiException `UNAUTHORIZED` (401) if the account was deleted in the meantime.
+   * @throws ApiException `PICTURE_INVALID` (400) if it isn't a picture, or is too heavy.
+   */
+  @ApiDoc({
+    summary: 'Upload my picture',
+    description: "Changes the signed-in user's profile picture: a form with a picture field, a JPEG, PNG or WebP of 5 MB at most. For every role. The previous one is deleted if it was uploaded. avatarUrl is its address, for anyone. To remove it, send avatarUrl null to PATCH /users/me.",
+    response: userSchema,
+    errors: ['PICTURE_INVALID'],
+  })
+  @Abilities()
+  @PictureUpload()
+  @Put('me/avatar')
+  async setMyAvatar(@CurrentUser() me: AuthUser, @UploadedFile() picture?: UploadedPicture): Promise<User> {
+    const user = await this._usersService.setAvatar(me.id, picture)
+    if (!user) throw new ApiException('UNAUTHORIZED')
+    return user
+  }
+
+  //#endregion
+
+  //#region Accounts
+
+  /**
+   * `GET /users`: the accounts, for those who manage them.
+   *
+   * @param query The words to look for and the role, if any, and the page.
+   * @returns That page of the accounts, the newest first, with their businesses.
+   * @throws ApiException `FORBIDDEN` (403) without the `user:view` ability.
+   */
+  @ApiDoc({
+    summary: 'List the accounts',
+    description:
+      "Every account, the newest first, 20 per page, each with the businesses they own or work for. search looks in their name, email address, phone number and the names of these businesses; role keeps only one role. total counts those of every page. Customers a business added without an account aren't listed. Needs the user:view ability (admins have it).",
+    response: userPageSchema,
+    errors: ['VALIDATION_FAILED', 'FORBIDDEN'],
+  })
+  @ApiQuery({ name: 'search', type: 'string', required: false, description: 'What to look for, e.g. a name, an address or a business.' })
+  @ApiQuery({ name: 'role', enum: USER_ROLES, required: false, description: 'Only the accounts with this role.' })
+  @ApiQuery({ name: 'page', type: 'integer', required: false, description: 'The page, from 1.' })
+  @Abilities('user:view')
+  @Get()
+  list(@Query() query: ListUsersDto): Promise<UserPage> {
+    return this._usersService.list(query)
   }
 
   //#endregion

@@ -1,4 +1,5 @@
 import type { ABILITIES, REGISTRABLE_ROLES, USER_ROLES } from '../constants/user.constant.ts'
+import type { Business } from './business.type.ts'
 import type { Plan } from './plan.type.ts'
 
 /**
@@ -54,4 +55,22 @@ export interface User {
   isActive: boolean
   createdAt: string
   updatedAt: string
+}
+
+/**
+ * An account as an administrator sees it in the list, with the businesses they own or work for.
+ */
+export interface UserWithBusinesses extends User {
+  businesses: Pick<Business, 'id' | 'name' | 'slug'>[]
+}
+
+/**
+ * One page of accounts, the newest first.
+ * `total` counts those of every page, `perPage` is how many a page has at most.
+ */
+export interface UserPage {
+  users: UserWithBusinesses[]
+  page: number
+  perPage: number
+  total: number
 }

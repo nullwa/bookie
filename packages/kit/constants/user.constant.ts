@@ -52,3 +52,8 @@ export const ROLE_ABILITIES = {
   staff: ['staff:view', 'service:view'],
   client: [],
 } as const satisfies Record<UserRole, readonly Ability[]>
+
+/**
+ * How many accounts `GET /users` gives per page.
+ */
+export const USERS_PER_PAGE = 20

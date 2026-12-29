@@ -5,14 +5,17 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
-import { DELETED_USER_NAME } from '@bookie/kit'
-import type { ClientInfo, CreateBookingDto, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, UpdateUserDto, User } from '@bookie/kit'
+import { DELETED_USER_NAME, USERS_PER_PAGE } from '@bookie/kit'
+import type { ClientInfo, CreateBookingDto, CreateUserDto, GoogleProfile, ListUsersDto, Plan, RegistrableRole, Session, UpdateUserDto, UploadedPicture, User, UserPage } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { lockTeam, moveUntaken } from '@/common/utils/calendar.util'
+import { containing } from '@/common/utils/search.util'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BusinessPhotoEntity } from '@/modules/businesses/entities/business-photo.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { PicturesService } from '@/modules/pictures/pictures.service'
 import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
@@ -33,7 +36,8 @@ export class UsersService {
     @InjectRepository(UserEntity) private readonly _userRepository: Repository<UserEntity>,
     @InjectRepository(UserSessionEntity) private readonly _userSessionRepository: Repository<UserSessionEntity>,
     @InjectRepository(UserTokenEntity) private readonly _userTokenRepository: Repository<UserTokenEntity>,
-    @InjectRepository(LoginAttemptEntity) private readonly _loginAttemptRepository: Repository<LoginAttemptEntity>
+    @InjectRepository(LoginAttemptEntity) private readonly _loginAttemptRepository: Repository<LoginAttemptEntity>,
+    private readonly _picturesService: PicturesService
   ) {}
 
   //#region Users
@@ -87,24 +91,64 @@ export class UsersService {
   }
 
   /**
+   * Lists the accounts, the newest first, each with the businesses they own or work for.
+   *
+   * @param dto The words to look for in the name, email address, phone number or businesses, the role, and the page,
+   * already validated by `listUsersSchema`.
+   * @returns That page, empty past the last one. Placeholders and deleted accounts aren't in it.
+   */
+  async list({ search, role, page }: ListUsersDto): Promise<UserPage> {
+    const query = this._userRepository.createQueryBuilder('u').where('u.email IS NOT NULL')
+    if (role) query.andWhere('u.role = :role', { role })
+    if (search) {
+      query.andWhere(
+        `(u.email ILIKE :words OR u.first_name || ' ' || u.last_name ILIKE :words OR u.phone ILIKE :words
+          OR EXISTS (SELECT 1 FROM staff s JOIN businesses b ON b.id = s.business_id WHERE s.user_id = u.id AND s.deleted_at IS NULL AND b.deleted_at IS NULL AND b.name ILIKE :words))`,
+        { words: containing(search) }
+      )
+    }
+    const [users, total] = await query.orderBy('u.id', 'DESC').offset((page - 1) * USERS_PER_PAGE).limit(USERS_PER_PAGE).getManyAndCount()
+    const places = await this._userRepository.manager.find(StaffEntity, { where: { userId: In(users.map(({ id }) => id)) }, relations: { business: true }, order: { id: 'ASC' } })
+    const businessesOf = (id: number) => places.filter(({ userId }) => userId === id).map(({ business }) => ({ id: business.id, name: business.name, slug: business.slug }))
+    return { users: users.map((user) => ({ ...user.to(), businesses: businessesOf(user.id) })), page, perPage: USERS_PER_PAGE, total }
+  }
+
+  /**
+   * Changes a user's profile picture for an uploaded one.
+   *
+   * @param id The user's id.
+   * @param picture The picture, as the form gave it.
+   * @returns The user as it is now, or `null` if there is none.
+   * @throws ApiException `PICTURE_INVALID` (400) if the form had no picture.
+   */
+  async setAvatar(id: number, picture: UploadedPicture | undefined): Promise<User | null> {
+    return this.update(id, { avatarUrl: await this._picturesService.save(picture) })
+  }
+
+  /**
    * Changes a user's profile: only the fields given.
-   * With a new phone number, they take over the bookings businesses made for it.
+   * With a new phone number, they take over the bookings businesses made for it. The file of an uploaded picture they
+   * no longer have is deleted.
    *
    * @param id The user's id.
    * @param dto The changes, already validated by `updateUserSchema`.
    * @returns The user as it is now, or `null` if there is none.
    * @throws ApiException `PHONE_ALREADY_USED` (409) if another account holds the phone number.
    */
-  update(id: number, dto: UpdateUserDto): Promise<User | null> {
-    return this._userRepository.manager.transaction(async (manager) => {
+  async update(id: number, dto: UpdateUserDto): Promise<User | null> {
+    let previousPicture: string | null = null
+    const updated = await this._userRepository.manager.transaction(async (manager) => {
       const user = await manager.findOneBy(UserEntity, { id, email: Not(IsNull()) })
       if (!user) return null
       if (dto.phone && dto.phone !== user.phone) {
         if (await this._isPhoneTaken(manager, dto.phone)) throw new ApiException('PHONE_ALREADY_USED')
         await this._takeOverPlaceholder(manager, id, dto.phone)
       }
+      if (dto.avatarUrl !== undefined) previousPicture = user.avatarUrl
       return (await manager.save(Object.assign(user, dto))).to()
     })
+    await this._picturesService.discard(previousPicture)
+    return updated
   }
 
   /**
@@ -221,6 +265,9 @@ export class UsersService {
       await manager.delete(AvailabilityEntity, { businessId })
       await manager.softDelete(ServiceEntity, { businessId })
       await manager.softDelete(ResourceEntity, { businessId })
+      // The files go with the next `PicturesTasks`, once nothing has their address.
+      await manager.delete(BusinessPhotoEntity, { businessId })
+      await manager.update(BusinessEntity, { id: businessId }, { logoUrl: null })
       await manager.softDelete(BusinessEntity, { id: businessId })
     }
 

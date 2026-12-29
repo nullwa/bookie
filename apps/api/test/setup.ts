@@ -4,9 +4,14 @@
  * - Creates that database if it doesn't exist.
  * - Rebuilds its tables from the entities on every run, so the schema always matches the code.
  * - Empties `MAIL_HOST`, so tests never send real emails: they're written to the (silenced) log.
+ * - Points `API_UPLOADS_DIR` at a temporary folder, deleted at the end: a test never touches the pictures of development.
  * - Sets a fake Google client, so Google sign-in is on whatever `.env` says (Google itself is faked).
  */
 import 'reflect-metadata'
+
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { Client } from 'pg'
 import { DataSource } from 'typeorm'
@@ -44,5 +49,8 @@ await dataSource.destroy()
 // The writes: the app built by each test (ConfigModule) then reads the test database's URL, and no SMTP server.
 process.env.DATABASE_URL = testUrl.toString()
 process.env.MAIL_HOST = ''
+const uploads = mkdtempSync(join(tmpdir(), 'bookie-uploads-'))
+process.env.API_UPLOADS_DIR = uploads
+process.on('exit', () => rmSync(uploads, { recursive: true, force: true }))
 process.env.GOOGLE_CLIENT = 'test-client.apps.googleusercontent.com'
 process.env.GOOGLE_SECRET = 'test-secret'

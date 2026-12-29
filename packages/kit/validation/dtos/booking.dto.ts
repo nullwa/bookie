@@ -3,7 +3,7 @@ import { createZodDto } from '../create-zod-dto.ts'
 
 /**
  * Query of `GET /bookings`, for `@Query()`.
- * Validated by {@link listBookingsSchema}: `businessId` comes out as a positive integer, if given.
+ * Validated by {@link listBookingsSchema}: the ids and `page` come out as positive integers, `status` as a list.
  */
 export class ListBookingsDto extends createZodDto(listBookingsSchema) {}
 

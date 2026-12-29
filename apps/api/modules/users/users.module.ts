@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
+import { PicturesModule } from '@/modules/pictures/pictures.module'
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
@@ -17,7 +18,7 @@ import { UsersTasks } from '@/modules/users/users.task'
  * expired counts and accounts never verified.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([UserEntity, UserSessionEntity, UserTokenEntity, LoginAttemptEntity])],
+  imports: [TypeOrmModule.forFeature([UserEntity, UserSessionEntity, UserTokenEntity, LoginAttemptEntity]), PicturesModule],
   controllers: [UsersController],
   providers: [UsersService, UsersTasks],
   exports: [UsersService],

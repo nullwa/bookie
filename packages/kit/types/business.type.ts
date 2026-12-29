@@ -18,6 +18,7 @@ import type { Staff } from './staff.type.ts'
  *   description: 'Hair and beauty, by appointment.',
  *   phone: '+21671123456',
  *   address: '12 avenue Habib Bourguiba, Tunis',
+ *   logoUrl: null,
  *   timezone: 'Africa/Tunis',
  *   currency: 'TND',
  *   createdAt: '2026-12-26T10:00:00.000Z',
@@ -32,6 +33,7 @@ export interface Business {
   description: string | null
   phone: string | null
   address: string | null
+  logoUrl: string | null
   timezone: string
   currency: Currency
   createdAt: string
@@ -39,9 +41,21 @@ export interface Business {
 }
 
 /**
- * A business with the people who work for it, in the order they were added: its owner first.
+ * A photo of a business.
+ *
+ * @example { id: 4, url: 'http://localhost:4000/uploads/0b8f6c1e-2f0a-4b57-9a35-6f0d4c0d3f11.jpg' }
+ */
+export interface BusinessPhoto {
+  id: number
+  url: string
+}
+
+/**
+ * A business with its photos, in the order the owner chose, and the people who work for it, in the order they were added:
+ * its owner first.
  */
 export interface BusinessWithStaff extends Business {
+  photos: BusinessPhoto[]
   staff: Staff[]
 }
 
@@ -49,7 +63,7 @@ export interface BusinessWithStaff extends Business {
  * A business as anyone can see it, signed in or not.
  * Nothing about its owner's account. `slug` is its address: `GET /businesses/:slug`.
  */
-export type BusinessSummary = Pick<Business, 'id' | 'name' | 'slug' | 'description' | 'phone' | 'address' | 'timezone' | 'currency'>
+export type BusinessSummary = Pick<Business, 'id' | 'name' | 'slug' | 'description' | 'phone' | 'address' | 'logoUrl' | 'timezone' | 'currency'>
 
 /**
  * One page of the businesses found.
@@ -72,9 +86,38 @@ export interface PublicService extends Pick<Service, 'id' | 'name' | 'descriptio
 
 /**
  * The page of a business, all a customer needs before choosing a time.
- * Its week, from Monday, in its `timezone`, and the services they can book, by name.
+ * Its photos, its week, from Monday, in its `timezone`, and the services they can book, by name.
  */
 export interface BusinessProfile extends BusinessSummary {
+  photos: BusinessPhoto[]
   hours: OpeningRange[]
   services: PublicService[]
+}
+
+/**
+ * Someone who booked at a business, with or without an account, as its people see them.
+ * `bookings` counts theirs in this business, past and to come, but not the cancelled ones; `noShows` those they didn't
+ * come to. `lastVisitAt` is when the last one they came to started, or `null`, in UTC.
+ *
+ * @example { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456', bookings: 6, noShows: 1, lastVisitAt: '2026-12-20T13:00:00.000Z' }
+ */
+export interface BusinessCustomer {
+  id: number
+  firstName: string
+  lastName: string
+  phone: string | null
+  bookings: number
+  noShows: number
+  lastVisitAt: string | null
+}
+
+/**
+ * One page of the customers of a business, by name.
+ * `total` counts those of every page, `perPage` is how many a page has at most.
+ */
+export interface BusinessCustomerPage {
+  customers: BusinessCustomer[]
+  page: number
+  perPage: number
+  total: number
 }

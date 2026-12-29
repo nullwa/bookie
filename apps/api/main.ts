@@ -7,6 +7,7 @@ import helmet from 'helmet'
 import { AppModule } from '@/app.module'
 import { setupDocs } from '@/config/docs.config'
 import type { Env } from '@/config/env.config'
+import { setupUploads } from '@/config/uploads.config'
 
 /**
  * Logs startup, and its failure.
@@ -14,7 +15,8 @@ import type { Env } from '@/config/env.config'
 const logger = new Logger('Bootstrap')
 
 /**
- * Starts the API: shutdown hooks, proxies, the docs outside production, security headers, CORS,
+ * Starts the API: shutdown hooks, proxies, the docs outside production, security headers, the uploaded
+ * pictures, CORS,
  * then listens on `API_PORT`.
  */
 async function bootstrap() {
@@ -34,6 +36,9 @@ async function bootstrap() {
   // Security headers (HSTS, no MIME sniffing, no framing, ...) and no `X-Powered-By: Express`.
   // Validation, error format and rate limiting are registered in AppModule.
   app.use(helmet())
+
+  // The uploaded pictures, at /uploads. After helmet, so they get its headers too.
+  setupUploads(app)
 
   // Only the web app's origin (API_CORS, set per environment in the root .env) may call the API from a browser.
   const port = config.get('API_PORT', { infer: true })

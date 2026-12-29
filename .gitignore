@@ -9,6 +9,9 @@ node_modules/
 .env.*
 !.env.example
 
+# uploaded pictures (API_UPLOADS_DIR)
+apps/api/uploads/
+
 # TypeScript build cache, test coverage, logs
 *.tsbuildinfo
 coverage/

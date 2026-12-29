@@ -42,3 +42,8 @@ export const BOOKING_MAX_AHEAD = 90 * 24 * 60 * 60
  * the business itself has no limit.
  */
 export const BOOKING_MAX_UPCOMING = 5
+
+/**
+ * How many bookings `GET /bookings` gives per page.
+ */
+export const BOOKINGS_PER_PAGE = 100
