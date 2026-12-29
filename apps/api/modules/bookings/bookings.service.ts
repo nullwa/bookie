@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, IsNull, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm'
+import { IsNull, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
-import { BOOKING_CONFIRMATION_DELAY, bookingMail, isStaffEmail, zonedDate } from '@bookie/kit'
+import { BOOKING_CHANGE_NOTICE, BOOKING_CONFIRMATION_DELAY, bookingMail, formatDuration, isStaffEmail } from '@bookie/kit'
 import type { AuthUser, Booking, BookingMailKind, CreateBookingDto, UpdateBookingDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { lockTeam } from '@/common/utils/calendar.util'
 import type { Env } from '@/config/env.config'
 import { AvailabilityService } from '@/modules/availability/availability.service'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
@@ -19,7 +20,8 @@ import { UsersService } from '@/modules/users/users.service'
 
 /**
  * The bookings customers make, or businesses make for them (`bookings`).
- * A booking takes one of the times {@link AvailabilityService#slotsOf} gives. Its customer and anyone of
+ * A booking takes one of the times {@link AvailabilityService#find} gives, with someone or
+ * with nobody yet: someone of the business then takes it, or is given it. Its customer and anyone of
  * its business can see, move and cancel it; to anyone else it answers `NOT_FOUND`.
  * The customer is emailed about it, if they have an account; the business never is.
  */
@@ -42,27 +44,30 @@ export class BookingsService {
    * Books a service, for the user or for a customer of the business.
    * One the business makes is confirmed at once; any other confirms itself later (see `confirmationOf`),
    * and needs the user's phone number, so the business can reach them.
+   * Without `staffId` it waits for someone to take it, unless only one person performs the service.
    *
    * @param me The signed-in user, of any role.
    * @param dto The booking, already validated by `createBookingSchema`.
    * @returns The booking.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
+   * @throws ApiException `VALIDATION_FAILED` (400) for `guests` when the service books no resource.
    * @throws ApiException `FORBIDDEN` (403) with a `customer`, if the user isn't part of the business.
    * @throws ApiException `PHONE_REQUIRED` (409) if the user has no phone number and isn't part of the business.
-   * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then.
+   * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then, or no resource that is big enough is free.
    */
-  async create(me: AuthUser, { serviceId, startsAt, staffId, customer }: CreateBookingDto): Promise<Booking> {
+  async create(me: AuthUser, { serviceId, startsAt, staffId, guests, customer }: CreateBookingDto): Promise<Booking> {
     const service = await this._availabilityService.findService(me, serviceId, staffId)
+    if (guests !== undefined && service.resourceTypeId === null) throw new ApiException('VALIDATION_FAILED', 'This service is not booked for a number of guests.')
     const { businessId } = service
     const isMember = Boolean(await this._staffService.findBusinessOrNull(me, businessId))
     if (customer && !isMember) throw new ApiException('FORBIDDEN', 'Only the people of the business can book for a customer.')
     if (!isMember && !(await this._usersService.findById(me.id))?.phone) throw new ApiException('PHONE_REQUIRED')
 
     const { id } = await this._bookingRepository.manager.transaction(async (manager) => {
-      const slot = await this._takeSlot(manager, service, new Date(startsAt), staffId)
+      const slot = await this._availabilityService.take(manager, service, new Date(startsAt), { staffId, guests })
       const customerId = customer ? await this._usersService.findOrCreateCustomer(manager, customer) : me.id
-      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, confirmsAt: confirmationOf(slot.startsAt, isMember) }))
+      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), isAssigned: isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
     })
     const booking = await this._read(id)
     if (booking.status === 'pending') void this._email('received', booking)
@@ -84,8 +89,12 @@ export class BookingsService {
 
   /**
    * Moves a booking to another time or another person: only the fields given.
-   * Moved by its customer, it waits for the business again; by the business, it is confirmed, and its
-   * customer emailed.
+   * Also how someone of the business takes a booking that waits for anyone, or gives it to someone.
+   * Changed by its customer, it waits for the business again; by the business, it is confirmed, and its
+   * customer emailed if the time, the guests or the person they had changed. A resource is chosen again, unless
+   * the business names one.
+   *
+   * In the last {@link BOOKING_CHANGE_NOTICE} before it starts, only the business can change it.
    *
    * @param me The signed-in user, its customer or someone of its business.
    * @param id The booking's id.
@@ -93,21 +102,32 @@ export class BookingsService {
    * @returns The booking as it is now.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user, or the person
    * doesn't perform the service.
-   * @throws ApiException `CONFLICT` (409) if it is cancelled or has started.
-   * @throws ApiException `SLOT_TAKEN` (409) if the person isn't free then.
+   * @throws ApiException `VALIDATION_FAILED` (400) for guests or a resource when someone performs the service.
+   * @throws ApiException `FORBIDDEN` (403) for its customer choosing a resource.
+   * @throws ApiException `CONFLICT` (409) if it is cancelled or has started, or for its customer, too late.
+   * @throws ApiException `SLOT_TAKEN` (409) if the person or a resource isn't free then.
    */
-  async update(me: AuthUser, id: number, { startsAt, staffId }: UpdateBookingDto): Promise<Booking> {
-    const isMember = await this._findAsMember(me, id)
+  async update(me: AuthUser, id: number, { startsAt, staffId, guests, resourceId }: UpdateBookingDto): Promise<Booking> {
+    const { businessId, isMember } = await this._findBooking(me, id)
+    if (resourceId !== undefined && !isMember) throw new ApiException('FORBIDDEN', 'Only the business can choose the resource.')
     let isNews = false
     await this._change(id, async (manager, booking) => {
-      if (startsAt === undefined && staffId === undefined) return
-      const service = await this._availabilityService.findService(me, booking.serviceId, staffId ?? booking.staffId)
-      const slot = await this._takeSlot(manager, service, startsAt === undefined ? booking.startsAt : new Date(startsAt), staffId ?? booking.staffId, id)
-      isNews = booking.customerId !== me.id
+      if ([startsAt, staffId, guests, resourceId].every((field) => field === undefined)) return
+      const start = startsAt === undefined ? booking.startsAt : new Date(startsAt)
+      if (!isMember) assertInTime(booking)
+      if (booking.resourceId === null && (guests !== undefined || resourceId !== undefined)) throw new ApiException('VALIDATION_FAILED', 'This booking takes no resource.')
+      const chosen = staffId ?? (booking.isAssigned ? (booking.staffId ?? undefined) : undefined)
+      const party = guests ?? booking.guests ?? undefined
+      const service = await this._availabilityService.findService(me, booking.serviceId, chosen)
+      const slot = await this._availabilityService.take(manager, service, start, { staffId: chosen, resourceId, guests: party, exceptBookingId: id })
+      const isOwn = booking.customerId === me.id
+      // Someone taking a booking that waited for anyone changes nothing for its customer.
+      isNews = !isOwn && (slot.startsAt.getTime() !== booking.startsAt.getTime() || (booking.isAssigned && slot.staffId !== booking.staffId) || (party ?? null) !== booking.guests)
       // The email about the change also says it's confirmed; a placeholder gets none.
       const isTold = isNews && (await manager.existsBy(UserEntity, { id: booking.customerId, email: Not(IsNull()) }))
-      Object.assign(booking, slot, { confirmsAt: confirmationOf(slot.startsAt, isMember), confirmationEmailSentAt: isTold ? new Date() : null })
-    })
+      if (isOwn || isNews) booking.confirmationEmailSentAt = isTold ? new Date() : null
+      Object.assign(booking, slot, { guests: party ?? null, isAssigned: booking.isAssigned || isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) })
+    }, businessId)
     const booking = await this._read(id)
     if (isNews) void this._email('moved', booking)
     return booking
@@ -124,7 +144,7 @@ export class BookingsService {
    * @throws ApiException `CONFLICT` (409) if it is cancelled or has started.
    */
   async confirm(me: AuthUser, id: number): Promise<Booking> {
-    if (!(await this._findAsMember(me, id))) throw new ApiException('FORBIDDEN', 'Only the business can confirm a booking.')
+    if (!(await this._findBooking(me, id)).isMember) throw new ApiException('FORBIDDEN', 'Only the business can confirm a booking.')
     await this._change(id, (_, booking) => {
       if (booking.status() === 'pending') booking.confirmsAt = new Date()
     })
@@ -139,11 +159,13 @@ export class BookingsService {
    * @param id The booking's id.
    * @returns The booking, cancelled.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user.
-   * @throws ApiException `CONFLICT` (409) if it is already cancelled or has started.
+   * @throws ApiException `CONFLICT` (409) if it is already cancelled or has started, or for its customer,
+   * starts in less than {@link BOOKING_CHANGE_NOTICE}.
    */
   async cancel(me: AuthUser, id: number): Promise<Booking> {
-    await this._findAsMember(me, id)
+    const { isMember } = await this._findBooking(me, id)
     await this._change(id, (_, booking) => {
+      if (!isMember) assertInTime(booking)
       booking.cancelledAt = new Date()
     })
     const booking = await this._read(id)
@@ -194,42 +216,19 @@ export class BookingsService {
   //#region Helpers
 
   /**
-   * Takes a time for a service: checks that someone is free then, and keeps others from booking them
-   * until the transaction ends.
-   *
-   * @param manager The transaction.
-   * @param service The service, from {@link AvailabilityService#findService}.
-   * @param start When it starts.
-   * @param staffId Who performs it; the first one free unless given.
-   * @param exceptBookingId The booking being moved, whose own time counts as free.
-   * @returns Who performs it, and when.
-   * @throws ApiException `SLOT_TAKEN` (409) if nobody can.
-   */
-  private async _takeSlot(manager: EntityManager, service: ServiceEntity, start: Date, staffId?: number, exceptBookingId?: number): Promise<Pick<BookingEntity, 'staffId' | 'startsAt' | 'endsAt'>> {
-    // Their accounts are locked, not their places: an owner has one in each business, but one calendar.
-    const userIds = service.staff.filter(({ id }) => staffId === undefined || id === staffId).map(({ userId }) => userId)
-    await manager.find(UserEntity, { select: { id: true }, where: { id: In(userIds) }, order: { id: 'ASC' }, lock: { mode: 'for_no_key_update' } })
-
-    const slots = await this._availabilityService.slotsOf(service, zonedDate(start, service.business.timezone), { staffId, exceptBookingId, manager })
-    const slot = slots.find(({ startsAt }) => Date.parse(startsAt) === start.getTime())
-    if (!slot) throw new ApiException('SLOT_TAKEN')
-    return { staffId: slot.staffIds[0]!, startsAt: start, endsAt: new Date(slot.endsAt) }
-  }
-
-  /**
    * Checks that a booking is the user's, or their business's.
    * Any other answers exactly as an id no booking has, so ids tell nothing.
    *
    * @param me The signed-in user.
    * @param id The booking's id.
-   * @returns `true` for someone of its business, `false` for its customer.
+   * @returns Its business's id, and `isMember`: `true` for someone of that business, `false` for its customer.
    * @throws ApiException `NOT_FOUND` (404) for anyone else, or if there is no such booking.
    */
-  private async _findAsMember(me: AuthUser, id: number): Promise<boolean> {
+  private async _findBooking(me: AuthUser, id: number): Promise<{ businessId: number; isMember: boolean }> {
     const booking = await this._bookingRepository.findOneBy({ id })
     const isMember = Boolean(booking && (await this._staffService.findBusinessOrNull(me, booking.businessId)))
-    if (!isMember && booking?.customerId !== me.id) throw new ApiException('NOT_FOUND', 'This booking does not exist.')
-    return isMember
+    if (!booking || (!isMember && booking.customerId !== me.id)) throw new ApiException('NOT_FOUND', 'This booking does not exist.')
+    return { businessId: booking.businessId, isMember }
   }
 
   /**
@@ -237,11 +236,13 @@ export class BookingsService {
    *
    * @param id The booking's id.
    * @param change Changes it, given the transaction and the booking.
+   * @param businessId Its business's id, for a change that takes a time: the calendar is locked first.
    * @throws ApiException `NOT_FOUND` (404) if it was deleted in the meantime.
    * @throws ApiException `CONFLICT` (409) if it is cancelled or has started.
    */
-  private async _change(id: number, change: (manager: EntityManager, booking: BookingEntity) => Promise<void> | void): Promise<void> {
+  private async _change(id: number, change: (manager: EntityManager, booking: BookingEntity) => Promise<void> | void, businessId?: number): Promise<void> {
     await this._bookingRepository.manager.transaction(async (manager) => {
+      if (businessId !== undefined) await lockTeam(manager, businessId)
       const booking = await manager.findOne(BookingEntity, { where: { id }, lock: { mode: 'pessimistic_write' } })
       if (!booking) throw new ApiException('NOT_FOUND', 'This booking does not exist.')
       if (booking.cancelledAt) throw new ApiException('CONFLICT', 'This booking is cancelled.')
@@ -271,7 +272,7 @@ export class BookingsService {
    * @returns The bookings, by date.
    */
   private async _readAll(where: FindOptionsWhere<BookingEntity>): Promise<Booking[]> {
-    const bookings = await this._bookingRepository.find({ where, relations: { business: true, service: true, staff: { user: true }, customer: true }, order: { startsAt: 'ASC', id: 'ASC' } })
+    const bookings = await this._bookingRepository.find({ where, relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true }, order: { startsAt: 'ASC', id: 'ASC' } })
     return bookings.map((booking) => booking.to())
   }
 
@@ -279,6 +280,26 @@ export class BookingsService {
 }
 
 //#region Helpers
+
+/**
+ * Whether a booking has its person from the start.
+ *
+ * @param service The service, with the people who perform it and their accounts.
+ * @param staffId Who was chosen, if anyone.
+ * @returns `true` if someone was chosen, only one person performs it or it's a resource; `false` if it waits for someone
+ * of the business to take it.
+ */
+const isChosen = (service: ServiceEntity, staffId?: number): boolean => staffId !== undefined || service.resourceTypeId !== null || service.staff.filter(({ user }) => user.isActive).length === 1
+
+/**
+ * Checks that a customer may still move, change or cancel their booking.
+ *
+ * @param booking The booking.
+ * @throws ApiException `CONFLICT` (409) if it starts in less than {@link BOOKING_CHANGE_NOTICE}.
+ */
+function assertInTime(booking: BookingEntity): void {
+  if (booking.startsAt.getTime() - Date.now() < BOOKING_CHANGE_NOTICE * 1000) throw new ApiException('CONFLICT', `It starts in less than ${formatDuration(BOOKING_CHANGE_NOTICE)}: contact the business to change or cancel it.`)
+}
 
 /**
  * When a booking made or moved now is confirmed.

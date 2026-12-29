@@ -6,18 +6,25 @@ import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
+import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * A customer's booking of a service, with someone who performs it.
- * - It takes that person's time until it's cancelled: `bookings_no_overlap` refuses another one then.
+ * A customer's booking of a service, with someone who performs it or with a resource.
+ * - It takes that person's time until it's cancelled: `bookings_staff_no_overlap` refuses another one
+ *   then. Checked at the end of a transaction, so two bookings can swap people.
+ * - Until someone takes it (`is_assigned`), it only holds the time of someone who could.
+ * - When its service books a type of resource, it takes one for some guests instead (`bookings_resource_no_overlap`):
+ *   `bookings_place_check` makes sure it has one or the other.
  * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at` and the time, so a pending
  *   booking confirms itself without any task running.
- * - It goes with its business, service, staff member or customer.
+ * - It goes with its business, service, staff member, resource or customer.
  */
 @Entity('bookings')
 @Check('bookings_times_check', 'starts_at < ends_at')
-@Exclusion('bookings_no_overlap', "USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL)")
+@Check('bookings_place_check', '((staff_id IS NULL) <> (resource_id IS NULL)) AND ((resource_id IS NULL) = (guests IS NULL))')
+@Exclusion('bookings_staff_no_overlap', 'USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL)', { deferrable: 'INITIALLY DEFERRED' })
+@Exclusion('bookings_resource_no_overlap', 'USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL)', { deferrable: 'INITIALLY DEFERRED' })
 export class BookingEntity extends BaseEntity {
   //#region Properties
 
@@ -52,19 +59,49 @@ export class BookingEntity extends BaseEntity {
   service: ServiceEntity
 
   /**
-   * Id of who performs it (their place in the business).
+   * Id of who performs it (their place in the business), or who holds its time until someone takes it.
+   * `null` for a resource.
    */
   @Index('bookings_staff_id_index')
-  @Column({ type: 'integer' })
-  staffId: number
+  @Column({ type: 'integer', nullable: true })
+  staffId: number | null
 
   /**
-   * Who performs it.
+   * Who performs it, or `null` for a resource.
    * Not loaded unless asked for; {@link BookingEntity#to} needs it, with their account.
    */
   @ManyToOne(() => StaffEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'staff_id' })
-  staff: StaffEntity
+  staff: StaffEntity | null
+
+  /**
+   * Id of the resource it takes, or `null` when someone performs it.
+   */
+  @Index('bookings_resource_id_index')
+  @Column({ type: 'integer', nullable: true })
+  resourceId: number | null
+
+  /**
+   * The resource it takes, or `null` when someone performs it.
+   * Not loaded unless asked for; {@link BookingEntity#to} needs it.
+   */
+  @ManyToOne(() => ResourceEntity, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'resource_id' })
+  resource: ResourceEntity | null
+
+  /**
+   * How many people come, for a resource; `null` otherwise.
+   */
+  @Column({ type: 'integer', nullable: true })
+  guests: number | null
+
+  /**
+   * Whether someone was chosen for it, took it or was given it.
+   * `false` while it waits for someone: {@link BookingEntity#staffId} may then change by itself, and the
+   * API shows nobody. `true` for a resource.
+   */
+  @Column({ type: 'boolean', default: true })
+  isAssigned: boolean
 
   /**
    * Id of the customer's account, or placeholder.
@@ -132,12 +169,12 @@ export class BookingEntity extends BaseEntity {
 
   /**
    * The booking as the API sends it.
-   * Load its business, service, staff member (with their account) and customer first.
+   * Load its business, service, staff member (with their account), resource (with its type) and customer first.
    *
    * @returns A {@link Booking}.
    */
   to(): Booking {
-    const { business, service, staff, customer } = this
+    const { business, service, staff, resource, customer } = this
     return {
       id: this.id,
       status: this.status(),
@@ -146,7 +183,9 @@ export class BookingEntity extends BaseEntity {
       confirmsAt: this.confirmsAt.toISOString(),
       business: { id: business.id, name: business.name, timezone: business.timezone },
       service: { id: service.id, name: service.name },
-      staff: { id: staff.id, firstName: staff.user.firstName, lastName: staff.user.lastName },
+      staff: staff && this.isAssigned ? { id: staff.id, firstName: staff.user.firstName, lastName: staff.user.lastName } : null,
+      resource: resource && { id: resource.id, name: resource.name, type: resource.type.name },
+      guests: this.guests,
       customer: { id: customer.id, firstName: customer.firstName, lastName: customer.lastName, phone: customer.phone },
       createdAt: this.createdAt.toISOString(),
     }
