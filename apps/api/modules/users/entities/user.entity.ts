@@ -12,6 +12,8 @@ import { BaseEntity } from '@/database/entities/base.entity'
  * - Emails and Google ids are unique (`users_email_unique`, `users_google_id_unique`).
  * - A placeholder is a customer a business booked for: a name and a phone number, without an email, so
  *   nobody can sign in to it. Whoever signs up with the number takes over its bookings, and it goes.
+ * - A deleted account with bookings is kept for them only, emptied: no email, password, Google account,
+ *   phone or picture (`UsersService`).
  * - A phone number is unique (`users_phone_held_unique`) among clients, placeholders and verified
  *   accounts. Another account not verified yet doesn't hold its number.
  */

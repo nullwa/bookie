@@ -2,13 +2,20 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
+import { In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
+import { DELETED_USER_NAME } from '@bookie/kit'
 import type { ClientInfo, CreateBookingDto, CreateUserDto, GoogleProfile, Plan, RegistrableRole, Session, UpdateUserDto, User } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { lockTeam, moveUntaken } from '@/common/utils/calendar.util'
+import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
+import { ServiceEntity } from '@/modules/services/entities/service.entity'
+import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserTokenEntity } from '@/modules/users/entities/user-token.entity'
@@ -103,14 +110,20 @@ export class UsersService {
   /**
    * Deactivates or reactivates an account.
    * Deactivating also ends every session ({@link UsersService#revokeAllSessions}): the user is signed
-   * out everywhere at once, and can't sign in again until reactivated.
+   * out everywhere at once, and can't sign in again until reactivated. The bookings nobody has taken that they held
+   * go to someone else, if there is anyone.
    *
    * @param id The user's id.
    * @param isActive `false` to deactivate, `true` to reactivate.
    * @returns The user as it is now, or `null` if there is none.
    */
   async setActive(id: number, isActive: boolean): Promise<User | null> {
-    await this._userRepository.update({ id, email: Not(IsNull()) }, { isActive })
+    await this._userRepository.manager.transaction(async (manager) => {
+      const businessIds = (await manager.findBy(StaffEntity, { userId: id })).map(({ businessId }) => businessId)
+      await lockTeam(manager, ...businessIds)
+      await manager.update(UserEntity, { id, email: Not(IsNull()) }, { isActive })
+      if (!isActive) for (const businessId of businessIds) await moveUntaken(manager, businessId)
+    })
     if (!isActive) await this.revokeAllSessions(id)
     return this.findById(id)
   }
@@ -132,19 +145,29 @@ export class UsersService {
    * Deletes an account for good, once its password is checked.
    * Its sessions and tokens go with it, so every device is signed out at once, and its address is free
    * to register again. An owner's businesses go too, with the accounts of their staff.
+   * Not while they, or their businesses, have bookings to come; past ones are kept ({@link UsersService#erase}).
    *
    * @param id The user's id.
    * @param password The current password in clear.
    * @returns The user as they were, or `null` if there is none, the password is wrong, or the account
    * has no password (Google only).
+   * @throws ApiException `CONFLICT` (409) while there are bookings to come.
    */
   async deleteAccount(id: number, password: string): Promise<User | null> {
     const user = await this._withPassword(id)
     if (!user || !(await user.comparePassword(password))) return null
 
     await this._userRepository.manager.transaction(async (manager) => {
-      await manager.createQueryBuilder().delete().from(UserEntity).where('id IN (SELECT s.user_id FROM staff s JOIN businesses b ON b.id = s.business_id WHERE b.owner_id = :id)', { id }).execute()
-      await manager.delete(UserEntity, { id })
+      const businessIds = (await manager.find(BusinessEntity, { where: { ownerId: id }, order: { id: 'ASC' } })).map((business) => business.id)
+      await lockTeam(manager, ...businessIds)
+      // A booking being made for them is waited for, and counts.
+      await manager.findOne(UserEntity, { where: { id }, lock: { mode: 'pessimistic_write' } })
+      const toCome = { cancelledAt: IsNull(), endsAt: MoreThan(new Date()) }
+      if (await manager.existsBy(BookingEntity, [{ customerId: id, ...toCome }, { businessId: In(businessIds), ...toCome }])) throw new ApiException('CONFLICT', 'There are bookings to come: cancel them first.')
+
+      const team = await manager.findBy(StaffEntity, { businessId: In(businessIds), userId: Not(id) })
+      await this.erase(manager, team.map(({ userId }) => userId), { keepsNames: true })
+      await this.erase(manager, [id])
     })
     return user.to()
   }
@@ -164,6 +187,50 @@ export class UsersService {
       .andWhere('NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = users.id AND s.expires_at > now())')
       .execute()
     return affected ?? 0
+  }
+
+  /**
+   * Deletes accounts, and the businesses they own, but not the bookings made with them.
+   * What a booking needs is kept for it alone: an account loses everything but its name, and its places,
+   * businesses and services are hidden. Whatever has no booking is deleted for good.
+   * What they booked for later themselves is cancelled.
+   *
+   * @param manager The transaction, which checked that nobody has booked them for later.
+   * @param userIds The accounts. For an owner, erase their staff first.
+   * @param options `keepsNames`: `true` to keep showing who performed the bookings; `false`, unless given, to
+   * replace their names with {@link DELETED_USER_NAME}.
+   */
+  async erase(manager: EntityManager, userIds: number[], { keepsNames = false } = {}): Promise<void> {
+    await manager.update(BookingEntity, { customerId: In(userIds), cancelledAt: IsNull(), startsAt: MoreThan(new Date()) }, { cancelledAt: new Date() })
+    const rows = await manager.query<{ id: number }[]>(
+      `SELECT u.id FROM users u WHERE u.id = ANY($1) AND (
+        EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = u.id)
+        OR EXISTS (SELECT 1 FROM bookings b JOIN staff s ON s.id = b.staff_id WHERE s.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM bookings b JOIN businesses o ON o.id = b.business_id WHERE o.owner_id = u.id))`,
+      [userIds]
+    )
+    const keptIds = rows.map(({ id }) => id)
+    await manager.delete(UserEntity, { id: In(userIds.filter((id) => !keptIds.includes(id))) })
+    if (!keptIds.length) return
+
+    for (const { id: businessId } of await manager.findBy(BusinessEntity, { ownerId: In(keptIds) })) {
+      if (!(await manager.existsBy(BookingEntity, { businessId }))) {
+        await manager.delete(BusinessEntity, { id: businessId })
+        continue
+      }
+      await manager.delete(AvailabilityEntity, { businessId })
+      await manager.softDelete(ServiceEntity, { businessId })
+      await manager.softDelete(ResourceEntity, { businessId })
+      await manager.softDelete(BusinessEntity, { id: businessId })
+    }
+
+    const places = (await manager.findBy(StaffEntity, { userId: In(keptIds) })).map(({ id }) => id)
+    await manager.delete(AvailabilityEntity, { staffId: In(places) })
+    await manager.query('DELETE FROM services_staff WHERE staff_id = ANY($1)', [places])
+    await manager.softDelete(StaffEntity, { id: In(places) })
+    await manager.delete(UserSessionEntity, { userId: In(keptIds) })
+    // `update` skips the entity hooks, so `null` is stored as is.
+    await manager.update(UserEntity, { id: In(keptIds) }, { email: null, password: null, googleId: null, phone: null, avatarUrl: null, abilities: [], isActive: false, ...(!keepsNames && DELETED_USER_NAME) })
   }
 
   //#endregion
