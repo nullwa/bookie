@@ -55,10 +55,13 @@ const EXAMPLE_FIELDS: Record<string, () => unknown> = {
 
 /**
  * Whole examples that replace the generated one, by DTO name.
- * Login is pre-filled with a seeded account.
+ * Login is pre-filled with a seeded account. A blocked time is for a person or a resource, not both.
  */
 const EXAMPLE_OVERRIDES: Record<string, object> = {
   LoginDto: { email: `client@${SEED_EMAIL_DOMAIN}`, password: SEED_PASSWORD },
+  get CreateBlockedTimeDto() {
+    return { businessId: 1, staffId: null, resourceId: null, startsAt: nextWeek(), endsAt: nextWeek(), weekly: false, reason: 'Closed for works' }
+  },
 }
 
 /**
