@@ -30,7 +30,7 @@ bookie/
 ├── packages/
 │   ├── kit/                  # @bookie/kit
 │   ├── config-ts/            # @bookie/config-ts: tsconfig presets
-│   └── docs/                 # this report and its annexes
+│   └── docs/                 # this documentation
 └── patches/                  # a fix for passport-oauth2, applied by Bun
 ```
 

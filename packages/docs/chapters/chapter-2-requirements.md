@@ -142,13 +142,13 @@ Priorities follow the MoSCoW scale: **M**ust, **S**hould, **C**ould.
 
 ## 2.6 Sprints
 
-| Sprint | Goal | Stories | Dates |
-| --- | --- | --- | --- |
-| [1](chapter-4-sprint-1-authentication.md) | Users can create an account and sign in safely | US-01 to US-05 | [dates] |
-| [2](chapter-5-sprint-2-businesses-and-staff.md) | Owners create businesses and their teams | US-06 to US-09 | [dates] |
-| [3](chapter-6-sprint-3-services-and-availability.md) | Businesses describe what they offer, and when | US-10 to US-13 | [dates] |
-| [4](chapter-7-sprint-4-booking-engine.md) | Clients book, without double bookings | US-14 to US-20 | [dates] |
-| [5](chapter-8-sprint-5-notifications-and-administration.md) | Everyone is informed; the platform is administered | US-21 to US-26 | [dates] |
+| Sprint | Goal | Stories |
+| --- | --- | --- |
+| [1](chapter-4-sprint-1-authentication.md) | Users can create an account and sign in safely | US-01 to US-05 |
+| [2](chapter-5-sprint-2-businesses-and-staff.md) | Owners create businesses and their teams | US-06 to US-09 |
+| [3](chapter-6-sprint-3-services-and-availability.md) | Businesses describe what they offer, and when | US-10 to US-13 |
+| [4](chapter-7-sprint-4-booking-engine.md) | Clients book, without double bookings | US-14 to US-20 |
+| [5](chapter-8-sprint-5-notifications-and-administration.md) | Everyone is informed; the platform is administered | US-21 to US-26 |
 
 ## Conclusion
 

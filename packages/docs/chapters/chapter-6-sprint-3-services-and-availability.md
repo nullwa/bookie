@@ -95,11 +95,7 @@ Opening hours are times of day in the time zone of the business, while bookings 
 
 Amounts are integers in the smallest unit of the currency, which avoids rounding errors. The Tunisian dinar has three decimals, so 25 TND is stored as `25000`.
 
-## 6.4 Implementation
-
-> *[Figure 6.3. Screenshot: the free times of a service, from the documentation page.]*
-
-## 6.5 Tests
+## 6.4 Tests
 
 | Tested | Expected result |
 | --- | --- |
@@ -110,10 +106,6 @@ Amounts are integers in the smallest unit of the currency, which avoids rounding
 | Overlapping opening hours | Refused |
 | Staff blocking a colleague's time | Refused |
 | Resource type suggested by an owner | Unusable until approved |
-
-## 6.6 Review and retrospective
-
-> *[To complete.]*
 
 ## Conclusion
 

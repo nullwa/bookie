@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This chapter reports how the platform was verified, states its limits, and describes what remains to be done.
+This chapter explains how the platform was verified, states its limits, and describes what remains to be done.
 
 ## 9.1 Testing approach
 
@@ -35,7 +35,7 @@ Run of 29 December 2026: **327 tests, all passing**.
 
 One of them compares the API's real answers with its documentation, so the two cannot drift apart unnoticed.
 
-Performance under load was not measured. *[To complete if measurements are made.]*
+Performance under load was not measured.
 
 ## 9.3 Known limits
 

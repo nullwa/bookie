@@ -89,11 +89,7 @@ sequenceDiagram
 
 *Figure 5.2. Two businesses created at the same time.*
 
-## 5.4 Implementation
-
-> *[Figure 5.3. Screenshot: creating a business from the documentation page.]*
-
-## 5.5 Tests
+## 5.4 Tests
 
 | Tested | Expected result |
 | --- | --- |
@@ -103,10 +99,6 @@ sequenceDiagram
 | Owner of one business reading another | Answers as if it did not exist |
 | Role changed | Applies to the person's next request |
 | Account deactivated | Signed out at once |
-
-## 5.6 Review and retrospective
-
-> *[To complete.]*
 
 ## Conclusion
 

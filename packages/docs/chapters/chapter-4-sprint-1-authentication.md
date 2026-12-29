@@ -153,11 +153,7 @@ export const loginSchema = z.strictObject({
 
 A strict object refuses unknown fields, so nobody can give themselves a role by adding one to the request.
 
-The API documents itself from the same schemas, and the documentation page can send requests:
-
-> *[Figure 4.4. Screenshot of the documentation page, at `/docs`.]*
->
-> *[Figure 4.5. Screenshot of the verification email.]*
+The API documents itself from the same schemas, and the documentation page, at `/docs`, can send requests.
 
 ## 4.5 Tests
 
@@ -170,10 +166,6 @@ The API documents itself from the same schemas, and the documentation page can s
 | Reset link used twice | Refused the second time |
 | Google sign-in started in another browser | Refused |
 | Token signed with another secret, or unsigned | Refused |
-
-## 4.6 Review and retrospective
-
-> *[To complete: what was shown, what was accepted, what to improve.]*
 
 ## Conclusion
 

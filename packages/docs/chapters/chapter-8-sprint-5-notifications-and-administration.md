@@ -97,13 +97,7 @@ A file's name and declared type can be false, so the type is read from its first
 
 An owner can pause a business during a long closure. It disappears from the public pages and keeps its bookings. After 30 days it is deleted, following two emails, and never while customers are expected.
 
-## 8.4 Implementation
-
-> *[Figure 8.3. Screenshot of the confirmation email.]*
->
-> *[Figure 8.4. Screenshot of the reminder sent to an owner.]*
-
-## 8.5 Tests
+## 8.4 Tests
 
 | Tested | Expected result |
 | --- | --- |
@@ -114,10 +108,6 @@ An owner can pause a business during a long closure. It disappears from the publ
 | File that is not a picture, or too large | Refused |
 | Eleventh photo, even sent at the same time as others | Refused |
 | Business paused for 30 days with a booking to come | Kept until it is over |
-
-## 8.6 Review and retrospective
-
-> *[To complete.]*
 
 ## Conclusion
 

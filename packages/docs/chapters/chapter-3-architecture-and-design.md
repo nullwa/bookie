@@ -49,7 +49,7 @@ The code is one repository with several packages:
 - **`apps/api`**, the API;
 - **`packages/kit`**, the types, validation schemas, constants and email templates shared with future applications;
 - **`packages/config-ts`**, the compiler settings;
-- **`packages/docs`**, this report and its annexes.
+- **`packages/docs`**, this documentation.
 
 ### 3.3.2 Modules
 

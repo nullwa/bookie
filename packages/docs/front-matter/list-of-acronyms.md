@@ -11,7 +11,6 @@
 | OAuth | Open Authorization |
 | ORM | Object-Relational Mapping |
 | OWASP | Open Worldwide Application Security Project |
-| PFE | Projet de Fin d'Études (end-of-studies project) |
 | PKCE | Proof Key for Code Exchange |
 | REST | Representational State Transfer |
 | SMTP | Simple Mail Transfer Protocol |

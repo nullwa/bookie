@@ -144,13 +144,7 @@ Someone who calls has no account. The booking is attached to a placeholder, foun
 
 The number is not verified, which is a known limit: this could reveal bookings to someone who enters another person's number. It only applies to placeholders, never to a real account.
 
-## 7.4 Implementation
-
-> *[Figure 7.5. Screenshot: booking a time from the documentation page.]*
->
-> *[Figure 7.6. Screenshot: the bookings of a business over a week.]*
-
-## 7.5 Tests
+## 7.4 Tests
 
 This is the most tested part of the platform, with 84 tests. They send real simultaneous requests to a real database.
 
@@ -166,10 +160,6 @@ This is the most tested part of the platform, with 84 tests. They send real simu
 | Price of the service changed | The booking keeps its price |
 | Opening hours changed | Affected bookings are listed |
 | No-show | Frees the rest of the time |
-
-## 7.6 Review and retrospective
-
-> *[To complete.]*
 
 ## Conclusion
 

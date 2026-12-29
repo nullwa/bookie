@@ -27,7 +27,7 @@ Open <http://localhost:4000/docs> to browse and try the API. Sign in as `owner@b
 | `apps/api`           | The API: NestJS 12 on Bun, PostgreSQL through TypeORM                                  |
 | `packages/kit`       | `@bookie/kit`: types, Zod schemas, constants and email templates to share between apps |
 | `packages/config-ts` | `@bookie/config-ts`: tsconfig presets                                                  |
-| `packages/docs`      | The report and its annexes                                                             |
+| `packages/docs`      | The documentation                                                                      |
 
 ## Scripts
 
@@ -44,7 +44,7 @@ Run the tests from `apps/api`, with `bun run test`.
 
 ## Documentation
 
-[`packages/docs`](packages/docs/README.md) is the project's end-of-studies report: context, requirements, design, sprints and results. Its annexes are the technical reference:
+[`packages/docs`](packages/docs/README.md) documents the project: context, requirements, design, sprints and results. Its annexes are the technical reference:
 
 - [Getting started](packages/docs/annexes/annex-a-getting-started.md)
 - [Configuration](packages/docs/annexes/annex-b-configuration.md)

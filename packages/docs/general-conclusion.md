@@ -13,14 +13,6 @@ The work resulted in the complete server side of **Bookie**:
 
 It is covered by 327 automated tests, documented, and ready to serve a web application.
 
-## Personal contribution
-
-> *[To complete: what the project taught you, technically and professionally.]*
-
-## Difficulties encountered
-
-> *[To complete from your own experience. Subjects worth discussing: concurrent bookings, bookings without a chosen person, nights and changes of clock, deleting an account without losing the history.]*
-
 ## Perspectives
 
 After the [remaining work](chapters/chapter-9-validation-and-remaining-work.md#94-remaining-work), several evolutions are possible:

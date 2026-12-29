@@ -2,13 +2,9 @@
 
 ## Introduction
 
-This chapter presents the host organization, states the problem, studies existing solutions, describes the proposed solution, and ends with the working methodology.
+This chapter states the problem, studies existing solutions, describes the proposed solution, and ends with the working methodology.
 
-## 1.1 Host organization
-
-> *[To complete: name, activity, size, main products or clients, and the team in which the project was carried out.]*
-
-## 1.2 Problem statement
+## 1.1 Problem statement
 
 Salons, barbers, spas, studios and restaurants work in a similar way: their revenue depends on appointments, and each one occupies a person, a room or a table for a given time. Many manage them with:
 
@@ -26,7 +22,7 @@ Salons, barbers, spas, studios and restaurants work in a similar way: their reve
 
 The question this project answers is: **how can a service business offer reliable online booking, while managing its staff, services and schedule in one place, with its data separated from that of other businesses?**
 
-## 1.3 Existing solutions
+## 1.2 Existing solutions
 
 Five products were considered:
 
@@ -38,7 +34,7 @@ Five products were considered:
 | **Planity** | Booking platform for beauty and wellness, mainly on the French market |
 | **SimplyBook.me** | Configurable booking system for many kinds of services |
 
-> *[To verify before submission: these products change often. Check each statement below against their current offers, and cite the pages consulted with their date.]*
+> These products change often: check their current offers before relying on this comparison.
 
 Compared with the need described above, they raise four questions:
 
@@ -47,7 +43,7 @@ Compared with the need described above, they raise four questions:
 - **Dependence.** A marketplace shows a business next to its competitors.
 - **Mixed needs.** Some services need a person, some a room or a table, and some both at once.
 
-## 1.4 Proposed solution
+## 1.3 Proposed solution
 
 **Bookie** is a multi-tenant platform with these distinguishing features:
 
@@ -60,7 +56,7 @@ Compared with the need described above, they raise four questions:
 
 The project covers the server side. Three interfaces are planned to use it: booking pages for customers, a dashboard for businesses, and a back-office for the administrators.
 
-## 1.5 Working methodology
+## 1.4 Working methodology
 
 The requirements of such a product change as it takes shape. An iterative approach was therefore preferred to a sequential one, and more precisely **Scrum**.
 
@@ -69,14 +65,6 @@ The requirements of such a product change as it takes shape. An iterative approa
 | Changing requirements | Costly | Expected at each sprint |
 | Visibility of progress | At the end of each phase | A working increment at each sprint |
 | Detection of risks | Late | Early |
-
-| Role | Held by |
-| --- | --- |
-| Product Owner | [Professional supervisor] |
-| Scrum Master | [To complete] |
-| Development team | [Student full name] *[and other members, if any]* |
-
-> *[To complete: how the sprints were really organized, their dates, the meetings held and the tools used to follow the backlog.]*
 
 The design is expressed in **UML**: use case, class, sequence and state diagrams.
 

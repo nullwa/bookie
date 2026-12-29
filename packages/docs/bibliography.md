@@ -18,8 +18,6 @@
 11. Bun. <https://bun.sh/docs>
 12. Turborepo. <https://turborepo.dev>
 
-*[To complete: the pages of the products compared in Chapter 1, with the date they were consulted, and any other source used.]*
-
 ---
 
 [← General conclusion](general-conclusion.md) · [Contents](README.md) · [Annex A →](annexes/annex-a-getting-started.md)
