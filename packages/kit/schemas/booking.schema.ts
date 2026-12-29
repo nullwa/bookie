@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { BOOKING_STATUSES } from '../constants/booking.constant.ts'
+import { CURRENCIES } from '../constants/currency.constant.ts'
 import type { Booking } from '../types/booking.type.ts'
 import { idParamsSchema, instantSchema, phoneSchema } from './api.schema.ts'
 import { createUserSchema } from './user.schema.ts'
@@ -77,6 +78,8 @@ export const bookingSchema = z.object({
   staff: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string() }).nullable(),
   resource: z.object({ id: z.int().positive(), name: z.string(), type: z.string() }).nullable(),
   guests: z.int().positive().nullable(),
+  price: z.int().nonnegative(),
+  currency: z.enum(CURRENCIES),
   customer: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<Booking>

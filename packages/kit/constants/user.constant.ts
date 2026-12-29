@@ -32,6 +32,11 @@ export const BUSINESS_ROLES = ['owner', ...STAFF_ROLES] as const satisfies reado
 export const STAFF_EMAIL_DOMAIN = 'bookie'
 
 /**
+ * The name past bookings show for a customer or an owner who deleted their account.
+ */
+export const DELETED_USER_NAME = { firstName: 'Deleted', lastName: 'account' } as const
+
+/**
  * Fine-grained permissions, named `resource:action`.
  */
 export const ABILITIES = ['user:view', 'user:mod', 'user:delete', 'staff:view', 'staff:mod', 'staff:delete', 'service:view', 'service:mod', 'service:delete'] as const

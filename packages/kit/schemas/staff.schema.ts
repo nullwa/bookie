@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
 import { BUSINESS_ROLES, STAFF_ROLES } from '../constants/user.constant.ts'
-import type { Staff, Workplace } from '../types/staff.type.ts'
+import type { Staff, StaffWithBookings, Workplace } from '../types/staff.type.ts'
 import { idParamsSchema } from './api.schema.ts'
+import { bookingSchema } from './booking.schema.ts'
 import { businessSchema } from './business.schema.ts'
 import { createUserSchema } from './user.schema.ts'
 
@@ -78,6 +79,13 @@ export const staffSchema = z.object({
   isActive: z.boolean(),
   joinedAt: z.iso.datetime(),
 }) satisfies z.ZodType<Staff>
+
+/**
+ * Someone just deactivated, with the bookings to come they still have ({@link StaffWithBookings}).
+ */
+export const staffWithBookingsSchema = staffSchema.extend({
+  bookings: z.array(bookingSchema),
+}) satisfies z.ZodType<StaffWithBookings>
 
 /**
  * Where the signed-in member works ({@link Workplace}).

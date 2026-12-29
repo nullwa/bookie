@@ -27,12 +27,15 @@ export interface OpeningRange {
 
 /**
  * The week of a business, from Monday. It is closed all week without `hours`.
+ * `bookings` are those to come that aren't within these hours anymore: they stay until the business moves or
+ * cancels them.
  *
- * @example { businessId: 1, hours: [{ weekday: 1, opensAt: '09:00', closesAt: '17:00' }] }
+ * @example { businessId: 1, hours: [{ weekday: 1, opensAt: '09:00', closesAt: '17:00' }], bookings: [] }
  */
 export interface OpeningHours {
   businessId: number
   hours: OpeningRange[]
+  bookings: Booking[]
 }
 
 //#endregion
@@ -41,18 +44,20 @@ export interface OpeningHours {
 
 /**
  * A time blocked in a business's calendar, which nobody can book.
- * `staffId` is the person it is for (`id` in the staff list), or `null` for the whole business. Dates are
- * ISO 8601 strings, in UTC.
+ * It is for one person (`staffId`, their `id` in the staff list), for one resource (`resourceId`), or for the
+ * whole business when both are `null`. Dates are ISO 8601 strings, in UTC.
  *
  * A `weekly` one comes back every week at the same time, from `startsAt` on. `bookings` are those to come
- * that were made before it: they stay until the business moves or cancels them.
+ * that were made before it: they stay until the business moves or cancels them. For an owner's own time, the owner
+ * also sees those in their other businesses.
  *
- * @example { id: 1, businessId: 1, staffId: 3, startsAt: '2027-01-04T13:00:00.000Z', endsAt: '2027-01-04T14:00:00.000Z', weekly: false, reason: 'Dentist', bookings: [], createdAt: '2026-12-28T10:00:00.000Z' }
+ * @example { id: 1, businessId: 1, staffId: 3, resourceId: null, startsAt: '2027-01-04T13:00:00.000Z', endsAt: '2027-01-04T14:00:00.000Z', weekly: false, reason: 'Dentist', bookings: [], createdAt: '2026-12-28T10:00:00.000Z' }
  */
 export interface BlockedTime {
   id: number
   businessId: number
   staffId: number | null
+  resourceId: number | null
   startsAt: string
   endsAt: string
   weekly: boolean

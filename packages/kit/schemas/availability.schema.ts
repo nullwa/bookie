@@ -52,6 +52,7 @@ export const setOpeningHoursSchema = z.strictObject({
 export const openingHoursSchema = z.object({
   businessId: z.int().positive(),
   hours: z.array(openingRangeSchema),
+  bookings: z.array(bookingSchema),
 }) satisfies z.ZodType<OpeningHours>
 
 //#endregion
@@ -70,7 +71,8 @@ export const listBlockedTimesSchema = z.strictObject({
 
 /**
  * Body of `POST /availability/blocked`: a time nobody can book, from a minute to several weeks.
- * For the whole business, or for one person with `staffId`. Unknown fields are rejected.
+ * For the whole business, for one person with `staffId`, or for one resource with `resourceId`, never both.
+ * Unknown fields are rejected.
  *
  * `startsAt` and `endsAt` are either two instants, or two dates for whole days in the business's time
  * zone: `endsAt` is then the last day blocked, the same as `startsAt` for a single one.
@@ -80,16 +82,19 @@ export const listBlockedTimesSchema = z.strictObject({
  * @example { businessId: 7, startsAt: '2027-01-04', endsAt: '2027-01-04', reason: 'Closed for works' }
  * @example { businessId: 7, staffId: 3, startsAt: '2027-01-04T14:00:00+01:00', endsAt: '2027-01-04T15:00:00+01:00', reason: 'Dentist' }
  * @example { businessId: 7, staffId: 3, startsAt: '2027-01-04', endsAt: '2027-01-04', weekly: true, reason: 'Never works on Mondays' }
+ * @example { businessId: 7, resourceId: 5, startsAt: '2027-01-04', endsAt: '2027-01-08', reason: 'Broken table' }
  */
 export const createBlockedTimeSchema = z
   .strictObject({
     businessId: z.int().min(1).max(2_147_483_647),
     staffId: z.int().min(1).max(2_147_483_647).nullable().default(null),
+    resourceId: z.int().min(1).max(2_147_483_647).nullable().default(null),
     startsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
     endsAt: z.union([instantSchema, dateSchema], 'Must be a date and time with its offset, or a date, from 2000 to 2100'),
     weekly: z.boolean().default(false),
     reason: z.string().trim().min(1).max(255).nullable().default(null),
   })
+  .refine(({ staffId, resourceId }) => staffId === null || resourceId === null, { path: ['resourceId'], error: 'Must not be given with staffId' })
   .refine(({ startsAt, endsAt }) => isDate(startsAt) === isDate(endsAt), { path: ['endsAt'], error: 'Must be a date if startsAt is one, and a date and time otherwise', abort: true })
   .refine(({ startsAt, endsAt }) => (isDate(startsAt) ? startsAt <= endsAt : Date.parse(startsAt) < Date.parse(endsAt)), { path: ['endsAt'], error: 'Must be after startsAt' })
   .refine(({ startsAt, endsAt, weekly }) => !weekly || Date.parse(endsAt) - Date.parse(startsAt) <= (isDate(startsAt) ? 6 : 7) * 86_400_000, { path: ['endsAt'], error: 'Must be within a week of startsAt to repeat every week' })
@@ -101,6 +106,7 @@ export const blockedTimeSchema = z.object({
   id: z.int().positive(),
   businessId: z.int().positive(),
   staffId: z.int().positive().nullable(),
+  resourceId: z.int().positive().nullable(),
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
   weekly: z.boolean(),

@@ -1,3 +1,4 @@
+import type { Booking } from './booking.type.ts'
 import type { Currency } from './currency.type.ts'
 
 /**
@@ -37,4 +38,12 @@ export interface Service {
   staffIds: number[]
   createdAt: string
   updatedAt: string
+}
+
+/**
+ * A service just changed, with its bookings to come whose person doesn't perform it anymore.
+ * They stay with them until the business gives them to someone else, moves or cancels them.
+ */
+export interface ServiceWithBookings extends Service {
+  bookings: Booking[]
 }

@@ -1,4 +1,5 @@
 import type { BOOKING_STATUSES } from '../constants/booking.constant.ts'
+import type { Currency } from './currency.type.ts'
 
 /**
  * One of {@link BOOKING_STATUSES}, e.g. `'pending'`.
@@ -14,6 +15,9 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  * and for how many people; both are `null` otherwise. Dates are ISO 8601 strings, in UTC; show them in
  * `business.timezone`.
  *
+ * `price` is what the service cost when it was booked, in the smallest unit of `currency`. What was deleted since still
+ * shows its name; a customer who deleted their account shows `DELETED_USER_NAME`.
+ *
  * @example
  * {
  *   id: 1,
@@ -26,6 +30,8 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   staff: { id: 3, firstName: 'Grace', lastName: 'Hopper' },
  *   resource: null,
  *   guests: null,
+ *   price: 25000,
+ *   currency: 'TND',
  *   customer: { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' },
  *   createdAt: '2027-01-02T10:00:00.000Z'
  * }
@@ -41,6 +47,8 @@ export interface Booking {
   staff: { id: number; firstName: string; lastName: string } | null
   resource: { id: number; name: string; type: string } | null
   guests: number | null
+  price: number
+  currency: Currency
   customer: { id: number; firstName: string; lastName: string; phone: string | null }
   createdAt: string
 }

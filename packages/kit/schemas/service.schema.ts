@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
 import { CURRENCIES } from '../constants/currency.constant.ts'
-import type { Service } from '../types/service.type.ts'
+import type { Service, ServiceWithBookings } from '../types/service.type.ts'
 import { idParamsSchema } from './api.schema.ts'
+import { bookingSchema } from './booking.schema.ts'
 import { resourceTypeSchema } from './resource.schema.ts'
 
 //#region Requests
@@ -81,5 +82,12 @@ export const serviceSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 }) satisfies z.ZodType<Service>
+
+/**
+ * A service just changed, with its bookings to come whose person doesn't perform it anymore ({@link ServiceWithBookings}).
+ */
+export const serviceWithBookingsSchema = serviceSchema.extend({
+  bookings: z.array(bookingSchema),
+}) satisfies z.ZodType<ServiceWithBookings>
 
 //#endregion

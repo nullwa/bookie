@@ -1,4 +1,5 @@
 import type { BUSINESS_ROLES, STAFF_ROLES } from '../constants/user.constant.ts'
+import type { Booking } from './booking.type.ts'
 import type { Business } from './business.type.ts'
 
 /**
@@ -41,6 +42,14 @@ export interface Staff {
   role: BusinessRole
   isActive: boolean
   joinedAt: string
+}
+
+/**
+ * Someone just deactivated, with the bookings to come they still have.
+ * They stay until the business gives them to someone else, moves or cancels them.
+ */
+export interface StaffWithBookings extends Staff {
+  bookings: Booking[]
 }
 
 /**

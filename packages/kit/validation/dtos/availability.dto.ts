@@ -21,7 +21,7 @@ export class ListBlockedTimesDto extends createZodDto(listBlockedTimesSchema) {}
 
 /**
  * Body of `POST /availability/blocked`.
- * Validated by {@link createBlockedTimeSchema}: `staffId` defaults to `null`, the whole business.
+ * Validated by {@link createBlockedTimeSchema}: `staffId` and `resourceId` default to `null`, the whole business.
  */
 export class CreateBlockedTimeDto extends createZodDto(createBlockedTimeSchema) {}
 
