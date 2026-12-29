@@ -26,9 +26,9 @@ export interface LinkMailOptions {
 
 /**
  * What a customer is emailed about their booking: it was received, confirmed, the business moved or
- * cancelled it, or it starts soon and the business hasn't confirmed it (`unconfirmed`).
+ * cancelled it, it is the next day (`reminder`), or it starts soon and the business hasn't confirmed it (`unconfirmed`).
  */
-export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled' | 'unconfirmed'
+export type BookingMailKind = 'received' | 'confirmed' | 'moved' | 'cancelled' | 'reminder' | 'unconfirmed'
 
 /**
  * The wording of an email whose point is one link (verify an address, reset a password).

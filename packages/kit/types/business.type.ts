@@ -1,7 +1,36 @@
 import type { OpeningRange } from './availability.type.ts'
+import type { Booking } from './booking.type.ts'
 import type { Currency } from './currency.type.ts'
 import type { Service } from './service.type.ts'
 import type { Staff } from './staff.type.ts'
+
+/**
+ * What a business asks of its clients. It isn't bound by any of it itself.
+ * Each one stays within `BOOKING_RULES`.
+ *
+ * @example { changeNotice: 2, maxDaysAhead: 90, maxUpcoming: 5, autoConfirm: false }
+ */
+export interface BusinessRules {
+  /**
+   * How long before the start a client can no longer move or cancel a booking, in hours.
+   */
+  changeNotice: number
+
+  /**
+   * How far ahead a client can book, in days.
+   */
+  maxDaysAhead: number
+
+  /**
+   * How many bookings to come a client can have.
+   */
+  maxUpcoming: number
+
+  /**
+   * `true` to confirm what clients book at once; `false` to have someone of the business confirm each one.
+   */
+  autoConfirm: boolean
+}
 
 /**
  * A business as the API returns it.
@@ -21,11 +50,16 @@ import type { Staff } from './staff.type.ts'
  *   logoUrl: null,
  *   timezone: 'Africa/Tunis',
  *   currency: 'TND',
+ *   changeNotice: 2,
+ *   maxDaysAhead: 90,
+ *   maxUpcoming: 5,
+ *   autoConfirm: false,
+ *   pausedAt: null,
  *   createdAt: '2026-12-26T10:00:00.000Z',
  *   updatedAt: '2026-12-26T10:00:00.000Z'
  * }
  */
-export interface Business {
+export interface Business extends BusinessRules {
   id: number
   ownerId: number
   name: string
@@ -40,6 +74,11 @@ export interface Business {
   logoUrl: string | null
   timezone: string
   currency: Currency
+
+  /**
+   * When its owner paused it, or `null` while it's open. It is deleted `BUSINESS_PAUSE_MAX` later.
+   */
+  pausedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -74,6 +113,16 @@ export interface BusinessWithStaff extends Business {
 }
 
 /**
+ * A business just paused, with its bookings to come. They stay, unless they are cancelled one by one.
+ */
+export interface BusinessWithBookings extends Business {
+  /**
+   * The bookings to come, by date.
+   */
+  bookings: Booking[]
+}
+
+/**
  * A business as anyone can see it, signed in or not.
  * Nothing about its owner's account. `slug` is its address: `GET /businesses/:slug`.
  */
@@ -100,9 +149,9 @@ export interface PublicService extends Pick<Service, 'id' | 'name' | 'descriptio
 
 /**
  * The page of a business, all a customer needs before choosing a time.
- * Its photos, its week, from Monday, in its `timezone`, and the services they can book, by name.
+ * Its photos, its rules for clients, its week, from Monday, in its `timezone`, and the services they can book, by name.
  */
-export interface BusinessProfile extends BusinessSummary {
+export interface BusinessProfile extends BusinessSummary, BusinessRules {
   /**
    * Its photos, in the order the owner chose.
    */
@@ -116,7 +165,7 @@ export interface BusinessProfile extends BusinessSummary {
  * `bookings` counts theirs in this business, past and to come, but not the cancelled ones; `noShows` those they didn't
  * come to. `lastVisitAt` is when the last one they came to started, or `null`, in UTC.
  *
- * @example { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456', bookings: 6, noShows: 1, lastVisitAt: '2026-12-20T13:00:00.000Z' }
+ * @example { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456', bookings: 6, noShows: 1, lastVisitAt: '2026-12-20T13:00:00.000Z', isBlocked: false }
  */
 export interface BusinessCustomer {
   /**
@@ -153,6 +202,11 @@ export interface BusinessCustomer {
    * When the last one they came to started, in UTC, or `null` if there is none.
    */
   lastVisitAt: string | null
+
+  /**
+   * `true` if the business blocked them: they can't book there themselves; `false` otherwise.
+   */
+  isBlocked: boolean
 }
 
 /**

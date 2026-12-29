@@ -61,6 +61,9 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
         // Never due, for the same reason as the email below.
         confirmationRemindedAt: startsAt,
         unconfirmedEmailSentAt: new Date(),
+        reminderEmailSentAt: new Date(),
+        note: position % 6 === 0 ? 'First visit, a bit early if possible.' : null,
+        cancelledBy: position % 7 === 6 ? 'customer' : null,
         cancelledAt: position % 7 === 6 ? new Date(Math.min(Date.now(), startsAt.getTime())) : null,
         came: position % 5 === 2 && startsAt.getTime() < Date.now() ? false : null,
         // Fake addresses aren't emailed; whoever signs up with a placeholder's number is.

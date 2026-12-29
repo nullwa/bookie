@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { BOOKING_STATUSES } from '../constants/booking.constant.ts'
+import { BOOKING_PARTIES, BOOKING_STATUSES } from '../constants/booking.constant.ts'
 import { CURRENCIES } from '../constants/currency.constant.ts'
 import type { Booking, BookingPage } from '../types/booking.type.ts'
 import { dateSchema, idParamsSchema, instantSchema, pageSchema, phoneSchema } from './api.schema.ts'
@@ -25,7 +25,8 @@ export const bookingCustomerSchema = z.strictObject({
  * Body of `POST /bookings`: the service, when it starts, and maybe who performs it.
  * `startsAt` is one of the times `GET /availability` gives, or any time from now on for the business. Without `staffId`, it waits
  * for someone of the business to take it. When the service takes a resource, the
- * smallest one free for the `guests` who come, `1` unless given, is kept; there is no `staffId` if nobody performs it. With `customer`, the business books for them; without, the user books for themselves.
+ * smallest one free for the `guests` who come, `1` unless given, is kept; there is no `staffId` if nobody performs it. With `customer`, the business books for them; without, the user books for themselves. `note` is
+ * anything the business should know.
  * Unknown fields are rejected.
  *
  * @example { serviceId: 12, startsAt: '2027-01-04T14:00:00+01:00', staffId: 3 }
@@ -37,6 +38,7 @@ export const createBookingSchema = z.strictObject({
   staffId: z.int().min(1).max(2_147_483_647).optional(),
   guests: z.int().min(1).max(1_000).optional(),
   customer: bookingCustomerSchema.optional(),
+  note: z.string().trim().min(1).max(500).optional(),
 })
 
 /**
@@ -50,6 +52,18 @@ export const updateBookingSchema = createBookingSchema
   .pick({ startsAt: true, staffId: true, guests: true })
   .extend({ resourceId: z.int().min(1).max(2_147_483_647) })
   .partial()
+
+/**
+ * Body of `POST /bookings/:id/cancel`: why, if they want to say. The whole body can be left out.
+ * Unknown fields are rejected.
+ *
+ * @example { reason: 'Grace is ill today.' }
+ */
+export const cancelBookingSchema = z
+  .strictObject({
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .default({})
 
 /**
  * Body of `POST /bookings/:id/attendance`: whether the customer came. Unknown fields are rejected.
@@ -101,7 +115,7 @@ export const bookingSchema = z.object({
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
   confirmedAt: z.iso.datetime().nullable(),
-  business: z.object({ id: z.int().positive(), name: z.string(), phone: z.string().nullable(), timezone: z.string() }),
+  business: z.object({ id: z.int().positive(), name: z.string(), phone: z.string().nullable(), address: z.string().nullable(), timezone: z.string() }),
   service: z.object({ id: z.int().positive(), name: z.string() }),
   staff: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string() }).nullable(),
   resource: z.object({ id: z.int().positive(), name: z.string(), type: z.string() }).nullable(),
@@ -109,6 +123,10 @@ export const bookingSchema = z.object({
   price: z.int().nonnegative(),
   currency: z.enum(CURRENCIES),
   isOutsideHours: z.boolean(),
+  note: z.string().nullable(),
+  changeNotice: z.int().positive(),
+  cancelledBy: z.enum(BOOKING_PARTIES).nullable(),
+  cancelReason: z.string().nullable(),
   customer: z.object({ id: z.int().positive(), firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<Booking>

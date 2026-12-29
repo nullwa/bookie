@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpStatus, Param, Patch, Post, Put, Query, UploadedFile } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UploadedFile } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { z } from 'zod'
 
-import { BusinessPhotoParamsDto, BusinessSlugParamsDto, CreateBusinessDto, FindBusinessesDto, IdParamsDto, ListCustomersDto, OrderPhotosDto, UpdateBusinessDto, businessCustomerPageSchema, businessPageSchema, businessPhotoSchema, businessProfileSchema, businessSchema, businessWithStaffSchema } from '@bookie/kit'
-import type { AuthUser, Business, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessWithStaff, UploadedPicture } from '@bookie/kit'
+import { BusinessCustomerParamsDto, BusinessPhotoParamsDto, BusinessSlugParamsDto, CreateBusinessDto, FindBusinessesDto, IdParamsDto, ListCustomersDto, OrderPhotosDto, UpdateBusinessDto, businessCustomerPageSchema, businessCustomerSchema, businessPageSchema, businessPhotoSchema, businessProfileSchema, businessSchema, businessWithBookingsSchema, businessWithStaffSchema } from '@bookie/kit'
+import type { AuthUser, Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessWithBookings, BusinessWithStaff, UploadedPicture } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
@@ -101,7 +101,7 @@ export class BusinessesController {
   @ApiDoc({
     summary: 'Update one of my businesses',
     description:
-      "Changes one of the signed-in owner's businesses: only the fields sent. Send null to empty the description, phone or address. The currency can only change while the business has no services (CURRENCY_LOCKED): their prices are in it.",
+      "Changes one of the signed-in owner's businesses: only the fields sent. Send null to empty the description, phone or address. The currency can only change while the business has no services (CURRENCY_LOCKED): their prices are in it. It also sets the rules for clients: how long before the start they can no longer move or cancel (changeNotice, in hours, 2 to 168; a booking keeps the one it was made with), how far ahead they book (maxDaysAhead, 1 to 365), how many bookings to come they can have (maxUpcoming, 1 to 20), and whether their bookings are confirmed at once (autoConfirm) or by someone of the business.",
     response: businessSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CURRENCY_LOCKED'],
   })
@@ -109,6 +109,50 @@ export class BusinessesController {
   @Patch('mine/:id')
   async updateMine(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateBusinessDto): Promise<Business> {
     return orNotFound(await this._businessesService.updateByOwner(me.id, id, dto))
+  }
+
+  /**
+   * `POST /businesses/mine/:id/pause`: pauses a business.
+   *
+   * @param params The id of the business.
+   * @param me The signed-in owner.
+   * @returns The business, and its bookings to come.
+   * @throws ApiException `FORBIDDEN` (403) for any other role.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
+   */
+  @ApiDoc({
+    summary: 'Pause one of my businesses',
+    description: "Pauses one of the signed-in owner's businesses: clients don't find it anymore and can't book. Its bookings to come stay, and are listed in bookings, to cancel or not. Left paused for 30 days, it is deleted for good with the accounts of its staff, once its last booking is over; past bookings are kept. The owner is emailed 7 days and 1 day before. Pausing twice is fine: pausedAt stays the first date.",
+    response: businessWithBookingsSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @HttpCode(HttpStatus.OK)
+  @Post('mine/:id/pause')
+  async pause(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<BusinessWithBookings> {
+    return orNotFound(await this._businessesService.pause(me.id, id))
+  }
+
+  /**
+   * `POST /businesses/mine/:id/resume`: opens a paused business again.
+   *
+   * @param params The id of the business.
+   * @param me The signed-in owner.
+   * @returns The business.
+   * @throws ApiException `FORBIDDEN` (403) for any other role.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is someone else's.
+   */
+  @ApiDoc({
+    summary: 'Resume one of my businesses',
+    description: "Opens one of the signed-in owner's paused businesses again: clients find it and book. Fine if it isn't paused.",
+    response: businessSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @HttpCode(HttpStatus.OK)
+  @Post('mine/:id/resume')
+  async resume(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Business> {
+    return orNotFound(await this._businessesService.resume(me.id, id))
   }
 
   //#endregion
@@ -248,7 +292,7 @@ export class BusinessesController {
   @ApiDoc({
     summary: 'List the customers',
     description:
-      "Whoever booked at a business, with an account or not, by name, 20 per page, for its owner, managers and staff. bookings counts theirs there, past and to come, without the cancelled ones; noShows those they didn't come to; lastVisitAt is the last one they came to. search looks in their name and phone number. See the bookings of one with GET /bookings?businessId=&customerId=. Those who deleted their account aren't listed.",
+      "Whoever booked at a business, with an account or not, by name, 20 per page, for its owner, managers and staff. bookings counts theirs there, past and to come, without the cancelled ones; noShows those they didn't come to; lastVisitAt is the last one they came to; isBlocked says if the business blocked them. search looks in their name and phone number. See the bookings of one with GET /bookings?businessId=&customerId=. Those who deleted their account aren't listed.",
     response: businessCustomerPageSchema,
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
@@ -259,6 +303,54 @@ export class BusinessesController {
   @Get('mine/:id/customers')
   async listCustomers(@Param() { id }: IdParamsDto, @Query() query: ListCustomersDto, @CurrentUser() me: AuthUser): Promise<BusinessCustomerPage> {
     return orNotFound(await this._businessesService.listCustomers(me.id, id, query))
+  }
+
+  /**
+   * `POST /businesses/mine/:id/customers/:customerId/block`: blocks a customer.
+   *
+   * @param params The ids of the business and of the customer.
+   * @param me The signed-in user.
+   * @returns The customer, blocked.
+   * @throws ApiException `FORBIDDEN` (403) for anyone but the owner and managers.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business or customer, or the user isn't part of it.
+   */
+  @ApiDoc({
+    summary: 'Block a customer',
+    description: "Stops a customer from booking at the business themselves, or moving a booking there (CUSTOMER_BLOCKED). For its owner and managers. What they booked stays, they can still cancel it, and the business can still book for them. Other businesses aren't concerned. Blocking twice is fine.",
+    response: businessCustomerSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @ApiParam({ name: 'customerId', type: 'integer', description: "The customer's id, from the list of customers." })
+  @Roles('owner', 'manager')
+  @HttpCode(HttpStatus.OK)
+  @Post('mine/:id/customers/:customerId/block')
+  async blockCustomer(@Param() { id, customerId }: BusinessCustomerParamsDto, @CurrentUser() me: AuthUser): Promise<BusinessCustomer> {
+    return orNotFound(await this._businessesService.setCustomerBlocked(me.id, id, customerId, true))
+  }
+
+  /**
+   * `POST /businesses/mine/:id/customers/:customerId/unblock`: lets a blocked customer book again.
+   *
+   * @param params The ids of the business and of the customer.
+   * @param me The signed-in user.
+   * @returns The customer, no longer blocked.
+   * @throws ApiException `FORBIDDEN` (403) for anyone but the owner and managers.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business or customer, or the user isn't part of it.
+   */
+  @ApiDoc({
+    summary: 'Unblock a customer',
+    description: "Lets a customer the business blocked book there again. For its owner and managers. Fine if they aren't blocked.",
+    response: businessCustomerSchema,
+    errors: ['FORBIDDEN', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'id', type: 'integer', description: "The business's id." })
+  @ApiParam({ name: 'customerId', type: 'integer', description: "The customer's id, from the list of customers." })
+  @Roles('owner', 'manager')
+  @HttpCode(HttpStatus.OK)
+  @Post('mine/:id/customers/:customerId/unblock')
+  async unblockCustomer(@Param() { id, customerId }: BusinessCustomerParamsDto, @CurrentUser() me: AuthUser): Promise<BusinessCustomer> {
+    return orNotFound(await this._businessesService.setCustomerBlocked(me.id, id, customerId, false))
   }
 
   //#endregion
@@ -291,11 +383,11 @@ export class BusinessesController {
    *
    * @param params The business's slug.
    * @returns The business, its week and its services.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or it is paused.
    */
   @ApiDoc({
     summary: 'See a business',
-    description: "The page of a business: its logo and photos, its opening hours, in its time zone, and the services to book, with their price and the people to choose from (staff, empty when a resource is booked). Then find a service's free times with GET /availability. Hidden services and deactivated people aren't shown. For anyone, without signing in.",
+    description: "The page of a business: its logo and photos, its rules for clients (notice to cancel, how far ahead to book...), its opening hours, in its time zone, and the services to book, with their price and the people to choose from (staff, empty when a resource is booked). Then find a service's free times with GET /availability. Hidden services and deactivated people aren't shown, nor is a paused business. For anyone, without signing in.",
     response: businessProfileSchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })

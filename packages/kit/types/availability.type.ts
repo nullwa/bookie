@@ -103,12 +103,18 @@ export interface Availability {
 
 /**
  * A stretch of time, used by the API to work out who is free.
+ * A booking followed by a break takes its person and resource until `busyUntil`; without it, until `endsAt`.
  *
  * @example { startsAt: new Date('2027-01-04T08:00:00Z'), endsAt: new Date('2027-01-04T09:00:00Z') }
  */
 export interface Period {
   startsAt: Date
   endsAt: Date
+
+  /**
+   * When the break after it ends, if there is one. Only other bookings must wait for it.
+   */
+  busyUntil?: Date | null
 }
 
 /**
@@ -116,7 +122,8 @@ export interface Period {
  * `staffId` and `resourceId` are the only person or resource it may take; `preferredResourceId` is the resource to keep
  * if it's still free, rather than the smallest. `guests` is how many people a
  * resource is for, `1` unless given. `isAnyTime` is `true` to start whenever someone is free, open or not, as the business
- * may; `false`, unless given, for one of the times offered to customers. `exceptBookingId` is the booking being moved, whose own time counts as free.
+ * may; `false`, unless given, for one of the times offered to customers. `exceptBookingId` is the booking being moved, whose own time counts as free;
+ * `keptPeriod` is the time it keeps when only something else changes, whatever the service lasts now.
  *
  * @example { guests: 4, exceptBookingId: 12 }
  */
@@ -127,6 +134,11 @@ export interface SlotOptions {
   guests?: number
   isAnyTime?: boolean
   exceptBookingId?: number
+
+  /**
+   * The time to keep as it is, rather than work it out from the service.
+   */
+  keptPeriod?: Period
 }
 
 /**

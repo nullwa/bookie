@@ -16,9 +16,9 @@ export const SEED_SERVICES = [
   { name: 'Consultation', description: 'A first talk about what you need.', duration: 15, price: 0, by: 'owner', isActive: true },
   { name: 'Express session', description: null, duration: 30, price: 25, by: 'team', isActive: true },
   { name: 'Full session', description: 'Everything in the express session, and more time.', duration: 60, price: 45, by: 'everyone', isActive: true },
-  { name: 'Premium treatment', description: 'Our longest treatment, products included.', duration: 120, price: 90, by: 'everyone', isActive: true },
+  { name: 'Premium treatment', description: 'Our longest treatment, products included.', duration: 120, breakAfter: 15, price: 90, by: 'everyone', isActive: true },
   { name: 'Summer offer', description: 'Hidden: clients no longer see it.', duration: 45, price: 30, by: 'team', isActive: false },
-] as const satisfies { name: string; description: string | null; duration: number; price: number; by: 'owner' | 'team' | 'everyone'; isActive: boolean }[]
+] as const satisfies { name: string; description: string | null; duration: number; breakAfter?: number; price: number; by: 'owner' | 'team' | 'everyone'; isActive: boolean }[]
 
 /**
  * Gives each business the services of {@link SEED_SERVICES}, priced in its currency. The last one, the

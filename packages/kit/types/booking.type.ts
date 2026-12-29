@@ -1,10 +1,15 @@
-import type { BOOKING_STATUSES } from '../constants/booking.constant.ts'
+import type { BOOKING_PARTIES, BOOKING_STATUSES } from '../constants/booking.constant.ts'
 import type { Currency } from './currency.type.ts'
 
 /**
  * One of {@link BOOKING_STATUSES}, e.g. `'pending'`.
  */
 export type BookingStatus = (typeof BOOKING_STATUSES)[number]
+
+/**
+ * One of {@link BOOKING_PARTIES}, e.g. `'customer'`.
+ */
+export type BookingParty = (typeof BOOKING_PARTIES)[number]
 
 /**
  * A booking: who gets what, from whom or with which resource, and when.
@@ -26,7 +31,7 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   startsAt: '2027-01-04T13:00:00.000Z',
  *   endsAt: '2027-01-04T14:00:00.000Z',
  *   confirmedAt: null,
- *   business: { id: 1, name: 'Salon Yasmine', phone: '+21671123456', timezone: 'Africa/Tunis' },
+ *   business: { id: 1, name: 'Salon Yasmine', phone: '+21671123456', address: '12 avenue Habib Bourguiba, Tunis', timezone: 'Africa/Tunis' },
  *   service: { id: 12, name: 'Haircut' },
  *   staff: { id: 3, firstName: 'Grace', lastName: 'Hopper' },
  *   resource: null,
@@ -34,6 +39,10 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number]
  *   price: 25000,
  *   currency: 'TND',
  *   isOutsideHours: false,
+ *   note: 'Allergic to ammonia.',
+ *   changeNotice: 2,
+ *   cancelledBy: null,
+ *   cancelReason: null,
  *   customer: { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456' },
  *   createdAt: '2027-01-02T10:00:00.000Z'
  * }
@@ -44,7 +53,11 @@ export interface Booking {
   startsAt: string
   endsAt: string
   confirmedAt: string | null
-  business: { id: number; name: string; phone: string | null; timezone: string }
+
+  /**
+   * The business it is at, with how to reach it.
+   */
+  business: { id: number; name: string; phone: string | null; address: string | null; timezone: string }
   service: { id: number; name: string }
   staff: { id: number; firstName: string; lastName: string } | null
   resource: { id: number; name: string; type: string } | null
@@ -52,6 +65,26 @@ export interface Booking {
   price: number
   currency: Currency
   isOutsideHours: boolean
+
+  /**
+   * What the customer, or the business booking for them, wrote when booking, or `null`.
+   */
+  note: string | null
+
+  /**
+   * How long before the start its customer can no longer move or cancel it, in hours: the business's when it was booked.
+   */
+  changeNotice: number
+
+  /**
+   * Who cancelled it, or `null` if it isn't cancelled, or was before this was kept.
+   */
+  cancelledBy: BookingParty | null
+
+  /**
+   * Why it was cancelled, if they said.
+   */
+  cancelReason: string | null
   customer: { id: number; firstName: string; lastName: string; phone: string | null }
   createdAt: string
 }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateBookingDto, IdParamsDto, ListBookingsDto, SetAttendanceDto, UpdateBookingDto, bookingPageSchema, bookingSchema } from '@bookie/kit'
+import { CancelBookingDto, CreateBookingDto, IdParamsDto, ListBookingsDto, SetAttendanceDto, UpdateBookingDto, bookingPageSchema, bookingSchema } from '@bookie/kit'
 import type { AuthUser, Booking, BookingPage } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
@@ -30,6 +30,7 @@ export class BookingsController {
    * @throws ApiException `NOT_FOUND` (404) if the user can't see such a service, or the person doesn't
    * perform it.
    * @throws ApiException `FORBIDDEN` (403) for a customer of a business the user isn't part of.
+   * @throws ApiException `CUSTOMER_BLOCKED` (403) if the business blocked the user.
    * @throws ApiException `PHONE_REQUIRED` (409) if the user has no phone number and isn't part of the business.
    * @throws ApiException `BOOKING_LIMIT_REACHED` (409) if a client has as many bookings to come there as they can.
    * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then.
@@ -37,10 +38,10 @@ export class BookingsController {
   @ApiDoc({
     summary: 'Book a service',
     description:
-      "Books a service at one of the times GET /availability gives; any other time gets SLOT_TAKEN. A client books up to 90 days ahead, and has 5 bookings to come in a business at most (BOOKING_LIMIT_REACHED). The people of the business have no such limits, and can start at any time from now on, even closed or between two quarters, e.g. for a walk-in, as long as someone is free and nothing is blocked: isOutsideHours then says if it's closed. staffId is who performs it: without it, staff is null until someone of the business takes the booking or is given it (PATCH /bookings/:id with staffId); the time stays kept for it. If only one person performs the service, it's theirs at once. A service that takes a resource (a table, a room...) keeps the smallest one free for guests, how many people come (1 unless given); if it only takes that, staffId is refused, and if someone performs it too, both must be free. Without customer, the booking is for the signed-in user, who needs a phone number (PHONE_REQUIRED). Clients give it at registration; an owner, or a client who signed up with Google, adds it with PATCH /users/me. It stays pending, with its time kept, until someone of the business confirms it (POST /bookings/:id/confirm) or cancels it. The people of the business book for a customer with customer, and their bookings are confirmed at once: the phone number finds the customer, or creates a placeholder with this name. phone can be left out for a walk-in who doesn't give one. Whoever then signs up with this number, or adds it to their profile, gets all of its bookings. A customer with an account is emailed when their booking is received and once it's confirmed, when the business moves or cancels it, and 2 hours before the start if it still isn't confirmed, to check with the business. The owner is reminded by email of all the bookings to confirm, once a day, every 3 hours for those that start within a day, and 2 hours before.",
+      "Books a service at one of the times GET /availability gives; any other time gets SLOT_TAKEN. Each business sets how far ahead a client books (maxDaysAhead) and how many bookings to come they can have there (maxUpcoming, BOOKING_LIMIT_REACHED). One the business blocked can't book there (CUSTOMER_BLOCKED). note is anything the business should know. The people of the business have no such limits, and can start at any time from now on, even closed or between two quarters, e.g. for a walk-in, as long as someone is free and nothing is blocked: isOutsideHours then says if it's closed. staffId is who performs it: without it, staff is null until someone of the business takes the booking or is given it (PATCH /bookings/:id with staffId); the time stays kept for it. If only one person performs the service, it's theirs at once. A service that takes a resource (a table, a room...) keeps the smallest one free for guests, how many people come (1 unless given); if it only takes that, staffId is refused, and if someone performs it too, both must be free. Without customer, the booking is for the signed-in user, who needs a phone number (PHONE_REQUIRED). Clients give it at registration; an owner, or a client who signed up with Google, adds it with PATCH /users/me. It stays pending, with its time kept, until someone of the business confirms it (POST /bookings/:id/confirm) or cancels it, unless the business confirms automatically (autoConfirm). The people of the business book for a customer with customer, and their bookings are confirmed at once: the phone number finds the customer, or creates a placeholder with this name. phone can be left out for a walk-in who doesn't give one. Whoever then signs up with this number, or adds it to their profile, gets all of its bookings. A customer with an account is emailed when their booking is received and once it's confirmed, when the business moves or cancels it, the day before as a reminder, and 2 hours before the start if it still isn't confirmed, to check with the business. The owner is reminded by email of all the bookings to confirm, once a day, every 3 hours for those that start within a day, and 2 hours before.",
     status: HttpStatus.CREATED,
     response: bookingSchema,
-    errors: ['FORBIDDEN', 'NOT_FOUND', 'PHONE_REQUIRED', 'BOOKING_LIMIT_REACHED', 'SLOT_TAKEN'],
+    errors: ['FORBIDDEN', 'CUSTOMER_BLOCKED', 'NOT_FOUND', 'PHONE_REQUIRED', 'BOOKING_LIMIT_REACHED', 'SLOT_TAKEN'],
   })
   @Post()
   create(@CurrentUser() me: AuthUser, @Body() dto: CreateBookingDto): Promise<Booking> {
@@ -82,15 +83,16 @@ export class BookingsController {
    * @returns The booking as it is now.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user, or the person
    * doesn't perform the service.
-   * @throws ApiException `CONFLICT` (409) if it is cancelled or has started, or starts in less than 2
-   * hours for its customer.
+   * @throws ApiException `CUSTOMER_BLOCKED` (403) for a customer the business blocked.
+   * @throws ApiException `CONFLICT` (409) if it is cancelled or has started, or for its customer, starts in less than
+   * its notice.
    * @throws ApiException `SLOT_TAKEN` (409) if the person isn't free then.
    */
   @ApiDoc({
     summary: 'Move a booking',
-    description: 'Moves a booking to another time (startsAt), another person (staffId), or both, by its customer or the business. The new time follows the rules of a new booking. With staffId, someone of the business also takes a booking that has nobody (staff null), or gives it to a colleague. For a resource, guests changes how many people come, and the business can choose the resource with resourceId; otherwise another time or number of guests keeps the smallest free one again. In the last 2 hours before it starts, only the business can change it (CONFLICT for its customer). Moved by the customer, it is pending again, until the business confirms it; by the business, it is confirmed. A cancelled booking, or one that has started, can\'t be moved (CONFLICT).',
+    description: 'Moves a booking to another time (startsAt), another person (staffId), or both, by its customer or the business. The new time follows the rules of a new booking. With staffId, someone of the business also takes a booking that has nobody (staff null), or gives it to a colleague. For a resource, guests changes how many people come, and the business can choose the resource with resourceId; otherwise another time or number of guests keeps the smallest free one again. Once it starts in less than changeNotice hours, only the business can change it (CONFLICT for its customer). Moved by the customer, it is pending again, until the business confirms it, unless it does automatically; by the business, it is confirmed. A cancelled booking, or one that has started, can\'t be moved (CONFLICT).',
     response: bookingSchema,
-    errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'SLOT_TAKEN'],
+    errors: ['FORBIDDEN', 'CUSTOMER_BLOCKED', 'NOT_FOUND', 'CONFLICT', 'SLOT_TAKEN'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The booking's id." })
   @Patch(':id')
@@ -126,22 +128,23 @@ export class BookingsController {
    *
    * @param params The id of the booking.
    * @param me The signed-in user.
+   * @param dto Why, if they say.
    * @returns The booking, cancelled.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user.
    * @throws ApiException `CONFLICT` (409) if it is already cancelled or over, or for its customer, has started, or
-   * starts in less than 2 hours and was booked more than 10 minutes ago.
+   * starts in less than its notice and was booked more than 10 minutes ago.
    */
   @ApiDoc({
     summary: 'Cancel a booking',
-    description: "Cancels a booking, pending or confirmed, by its customer or the business: its time is free again. It stays in the lists. Its customer can't cancel it in the last 2 hours before it starts, only the business can (CONFLICT), except within 10 minutes of booking it, in case of a mistake. Once it has started, only the business can cancel it, until it ends (CONFLICT).",
+    description: "Cancels a booking, pending or confirmed, by its customer or the business: its time is free again. It stays in the lists, with who cancelled it (cancelledBy) and why, if they say (reason, given to a customer in the email). Its customer can't cancel it once it starts in less than changeNotice hours, only the business can (CONFLICT), except within 10 minutes of booking it, in case of a mistake. Once it has started, only the business can cancel it, until it ends (CONFLICT).",
     response: bookingSchema,
     errors: ['NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The booking's id." })
   @HttpCode(HttpStatus.OK)
   @Post(':id/cancel')
-  cancel(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Booking> {
-    return this._bookingsService.cancel(me, id)
+  cancel(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: CancelBookingDto): Promise<Booking> {
+    return this._bookingsService.cancel(me, id, dto)
   }
 
   /**

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
-import { BOOKING_MAX_AHEAD, SLOT_STEP, closingOf, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
+import { SLOT_STEP, closingOf, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
 import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, Period, SetOpeningHoursDto, Slot, SlotOptions } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
@@ -35,7 +35,7 @@ export class AvailabilityService {
    * @param me The signed-in user, of any role, or `undefined` for a visitor.
    * @param dto The service, the date and maybe the person, already validated by `findAvailabilitySchema`.
    * @returns The times, every {@link SLOT_STEP} minutes from each opening; none on a closed day, nor, but for the people
-   * of the business, further than {@link BOOKING_MAX_AHEAD}.
+   * of the business, further ahead than it lets clients book.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
    * @throws ApiException `VALIDATION_FAILED` (400) for `guests` without a resource.
@@ -46,7 +46,7 @@ export class AvailabilityService {
     const { manager } = this._availabilityRepository
     const slots = await this._slotsOf(service, date, await this._loadDay(manager, service, date), { staffId, guests }, manager)
     const isMember = Boolean(me && (await this._staffService.findBusinessOrNull(me, service.businessId)))
-    const latest = Date.now() + BOOKING_MAX_AHEAD * 1000
+    const latest = Date.now() + service.business.maxDaysAhead * DAY * MINUTE
     return { serviceId, date, timezone: service.business.timezone, slots: isMember ? slots : slots.filter(({ startsAt }) => Date.parse(startsAt) <= latest) }
   }
 
@@ -57,12 +57,15 @@ export class AvailabilityService {
    * @param serviceId The service's id.
    * @param staffId Someone who must perform it, if given.
    * @returns The service, with its business, and the people who perform it with their accounts.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
-   * part of its business, or `staffId` doesn't perform it.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden or its business paused and the user
+   * isn't part of its business, or `staffId` doesn't perform it.
    */
   async findService(me: AuthUser | undefined, serviceId: number, staffId?: number): Promise<ServiceEntity> {
     const service = await this._availabilityRepository.manager.findOne(ServiceEntity, { where: { id: serviceId }, relations: { business: true, staff: { user: true } } })
-    if (!service || !(service.isActive || (me && (await this._staffService.findBusinessOrNull(me, service.businessId))))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
+    const isOpen = Boolean(service?.isActive && !service.business.pausedAt)
+    const isMember = Boolean(!isOpen && service && me && (await this._staffService.findBusinessOrNull(me, service.businessId)))
+    if (service?.isActive && !isOpen && !isMember) throw new ApiException('NOT_FOUND', "This business doesn't take bookings at the moment.")
+    if (!service || !(isOpen || isMember)) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     if (staffId !== undefined && !service.staff.some(({ id }) => id === staffId)) throw new ApiException('NOT_FOUND', 'This staff member does not perform this service.')
     return service
   }
@@ -71,7 +74,8 @@ export class AvailabilityService {
    * Takes a time for a booking, until the transaction ends or the booking is saved.
    * Someone with nothing then is chosen first; else a booking nobody has taken is moved out of the way.
    * A resource is the smallest one that is big enough, unless one is preferred. With `isAnyTime`, it may start between two of the times offered,
-   * or while the business is closed, but not during a blocked time.
+   * or while the business is closed, but not during a blocked time. The break after it only has to be free of other
+   * bookings.
    *
    * @param manager The transaction, which locked no booking before calling `lockTeam`.
    * @param service The service, from {@link AvailabilityService#findService}.
@@ -86,7 +90,7 @@ export class AvailabilityService {
     await lockTeam(manager, service.businessId)
     if (!(await manager.existsBy(ServiceEntity, { id: service.id }))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     const date = zonedDate(startsAt, service.business.timezone)
-    const period = { startsAt, endsAt: new Date(startsAt.getTime() + service.duration * MINUTE) }
+    const period = options.keptPeriod ?? periodOf(service, startsAt)
     if (!options.isAnyTime) {
       const slots = await this._slotsOf(service, date, await this._loadDay(manager, service, date), options, manager)
       if (!slots.some((slot) => Date.parse(slot.startsAt) === startsAt.getTime())) throw new ApiException('SLOT_TAKEN')
@@ -265,7 +269,7 @@ export class AvailabilityService {
     for (const { startsAt: opening, endsAt: closing } of openPeriods(hours, date, business.timezone)) {
       for (let start = opening.getTime(); start < nextMidnight && start + service.duration * MINUTE <= closing.getTime(); start += SLOT_STEP * MINUTE) {
         if (start < midnight || start <= Date.now()) continue
-        const period = { startsAt: new Date(start), endsAt: new Date(start + service.duration * MINUTE) }
+        const period = periodOf(service, new Date(start))
         const staffIds = performers.filter((member) => calendar.movesFor(member, period, options.exceptBookingId)).map(({ id }) => id)
         if (service.needsStaff() && !staffIds.length) continue
         if (service.resourceTypeId === null || resourcesFor(calendar, service.resourceTypeId, period, options).length) slots.push({ startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(), staffIds })
@@ -377,6 +381,18 @@ export class AvailabilityService {
  * @returns The people, from the calendar's team.
  */
 const performersOf = (service: ServiceEntity, calendar: Calendar, { staffId }: SlotOptions): StaffEntity[] => calendar.team.filter(({ id }) => (staffId === undefined || id === staffId) && service.staff.some((member) => member.id === id))
+
+/**
+ * The time a booking of a service takes, with the break after it.
+ *
+ * @param service The service.
+ * @param startsAt When it starts.
+ * @returns The time; `busyUntil` is `null` without a break.
+ */
+const periodOf = ({ duration, breakAfter }: ServiceEntity, startsAt: Date): Period => {
+  const endsAt = new Date(startsAt.getTime() + duration * MINUTE)
+  return { startsAt, endsAt, busyUntil: breakAfter ? new Date(endsAt.getTime() + breakAfter * MINUTE) : null }
+}
 
 /**
  * Whether a business is open for the whole of a period.

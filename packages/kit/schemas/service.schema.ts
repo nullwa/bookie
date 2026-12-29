@@ -22,6 +22,7 @@ export const listServicesSchema = z.strictObject({
  * Body of `POST /services`: the service to add to the business `businessId`.
  * `duration` is in minutes, up to a day; `price` in the smallest unit of the business's currency
  * (`25000` millimes is 25 TND, `2500` cents is 25 EUR), `0` for a free service.
+ * `breakAfter` is how many minutes to keep free after each booking, none unless given.
  * `resourceTypeId` makes a booking take a resource of that type (`GET /resources/types`): with `staffIds`, as well as
  * the time of one of these people; without, instead of it. This can't change afterwards.
  * `staffIds` are the people who perform it (`id` in the staff list): unless given, everyone but the owner,
@@ -38,6 +39,7 @@ export const createServiceSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(1000).nullable().default(null),
   duration: z.int().min(5).max(1_440),
+  breakAfter: z.int().min(0).max(240).default(0),
   price: z.int().min(0).max(1_000_000_000),
   isActive: z.boolean().default(true),
   staffIds: z.array(z.int().min(1).max(2_147_483_647)).min(1).max(100).optional(),
@@ -55,6 +57,7 @@ export const updateServiceSchema = z
     name: createServiceSchema.shape.name,
     description: createServiceSchema.shape.description.unwrap(),
     duration: createServiceSchema.shape.duration,
+    breakAfter: createServiceSchema.shape.breakAfter.unwrap(),
     price: createServiceSchema.shape.price,
     isActive: createServiceSchema.shape.isActive.unwrap(),
     staffIds: createServiceSchema.shape.staffIds.unwrap(),
@@ -76,6 +79,7 @@ export const serviceSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   duration: z.int().positive(),
+  breakAfter: z.int().nonnegative(),
   price: z.int().nonnegative(),
   currency: z.enum(CURRENCIES),
   isActive: z.boolean(),

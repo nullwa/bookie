@@ -21,27 +21,41 @@ export const BOOKING_REMINDER_INTERVAL = 24 * 60 * 60
 export const BOOKING_SOON_REMINDER_INTERVAL = 3 * 60 * 60
 
 /**
- * How long before a booking starts its customer can no longer move or cancel it, in seconds.
- * The business still can, until it starts. A booking nobody has taken goes then to whoever holds its time.
+ * How long before a booking starts nothing should wait anymore, in seconds.
+ * One nobody has taken goes to whoever holds its time, and the customer of one that isn't confirmed is told. Also the
+ * least notice a business can ask for to move or cancel ({@link BOOKING_RULES}).
  */
 export const BOOKING_CHANGE_NOTICE = 2 * 60 * 60
 
 /**
  * How long after booking its customer can still cancel it, however soon it starts, in seconds.
- * For a mistake made in the last {@link BOOKING_CHANGE_NOTICE}. Only to cancel, not to move.
+ * For a mistake made once the notice of the business has passed. Only to cancel, not to move.
  */
 export const BOOKING_CANCEL_GRACE = 10 * 60
 
 /**
- * How far ahead a client can book, in seconds: about 3 months. The business has no limit.
+ * The rules each business sets for its clients: the least and the most it can choose, and what it starts with.
+ * - `changeNotice`: how long before the start a client can no longer move or cancel, in hours.
+ * - `maxDaysAhead`: how far ahead a client can book, in days.
+ * - `maxUpcoming`: how many bookings to come a client can have there. Those the business makes for them count.
+ *
+ * None of them limits the business itself.
  */
-export const BOOKING_MAX_AHEAD = 90 * 24 * 60 * 60
+export const BOOKING_RULES = {
+  changeNotice: { min: BOOKING_CHANGE_NOTICE / 3_600, max: 7 * 24, default: 2 },
+  maxDaysAhead: { min: 1, max: 365, default: 90 },
+  maxUpcoming: { min: 1, max: 20, default: 5 },
+} as const
 
 /**
- * How many bookings to come a client can have in one business. Those the business makes for them count, but
- * the business itself has no limit.
+ * How long before a booking starts its customer is reminded of it, in seconds.
  */
-export const BOOKING_MAX_UPCOMING = 5
+export const BOOKING_REMINDER_NOTICE = 24 * 60 * 60
+
+/**
+ * Who can cancel a booking: its customer, or anyone of the business.
+ */
+export const BOOKING_PARTIES = ['customer', 'business'] as const
 
 /**
  * How many bookings `GET /bookings` gives per page.

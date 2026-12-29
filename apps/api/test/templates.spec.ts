@@ -75,7 +75,7 @@ describe('Templates (@bookie/kit)', () => {
 
   describe('bookingMail', () => {
     it("says what happened, in the business's time zone, with names escaped", () => {
-      const booking = { id: 1, status: 'pending' as const, startsAt: '2030-01-07T13:00:00.000Z', endsAt: '2030-01-07T14:00:00.000Z', confirmedAt: null, business: { id: 1, name: 'Salon <Y>', phone: null, timezone: 'Africa/Tunis' }, service: { id: 1, name: 'Haircut' }, staff: { id: 1, firstName: 'Grace', lastName: 'Hopper' }, resource: null, guests: null, price: 25_000, currency: 'TND' as const, isOutsideHours: false, customer: { id: 1, firstName: 'Ada', lastName: 'Lovelace', phone: null }, createdAt: '2030-01-02T10:00:00.000Z' }
+      const booking = { id: 1, status: 'pending' as const, startsAt: '2030-01-07T13:00:00.000Z', endsAt: '2030-01-07T14:00:00.000Z', confirmedAt: null, business: { id: 1, name: 'Salon <Y>', phone: null, address: null, timezone: 'Africa/Tunis' }, service: { id: 1, name: 'Haircut' }, staff: { id: 1, firstName: 'Grace', lastName: 'Hopper' }, resource: null, guests: null, price: 25_000, currency: 'TND' as const, isOutsideHours: false, note: null, changeNotice: 2, cancelledBy: null, cancelReason: null, customer: { id: 1, firstName: 'Ada', lastName: 'Lovelace', phone: null }, createdAt: '2030-01-02T10:00:00.000Z' }
       const mails = (['received', 'confirmed', 'moved', 'cancelled', 'unconfirmed'] as const).map((kind) => bookingMail({ email: 'ada@example.com', firstName: 'Ada' }, kind, booking, { link: 'http://localhost:3000' }))
       const text = (data: object) => bookingMail({ email: 'ada@example.com', firstName: 'Ada' }, 'confirmed', { ...booking, ...data }, { link: 'http://localhost:3000' }).text
       expect(text({})).toContain('Haircut at Salon <Y>, with Grace Hopper, on Monday, 7 January 2030 at 14:00.')
@@ -89,6 +89,16 @@ describe('Templates (@bookie/kit)', () => {
       expect(mails[0]!.text).toContain('move or cancel it in Bookie up to 2 hours before')
       expect(bookingMail({ email: 'ada@example.com', firstName: 'Ada' }, 'received', { ...booking, createdAt: '2030-01-07T11:30:00.000Z' }, { link: 'http://localhost:3000' }).text).toContain('cancel it in Bookie for 10 minutes after booking it')
       expect(mails[0]!.text).toContain("Salon <Y> has to confirm it: we'll email you when they do.")
+      expect(text({ changeNotice: 48 })).toContain('move or cancel it in Bookie up to 2 days before')
+      expect(text({ changeNotice: 168 })).toContain('cancel it in Bookie for 10 minutes after booking it')
+
+      const other = (kind: 'cancelled' | 'reminder', data: object) => bookingMail({ email: 'ada@example.com', firstName: 'Ada' }, kind, { ...booking, ...data }, { link: 'http://localhost:3000' })
+      expect(other('cancelled', { cancelReason: '<Ill>' }).text).toContain('Their reason: <Ill>')
+      expect(other('cancelled', { cancelReason: '<Ill>' }).html).not.toContain('<Ill>')
+      const nextDay = other('reminder', { business: { ...booking.business, phone: '+21671123456', address: '12 rue A' } })
+      expect(nextDay.subject).toBe('Booking reminder: Salon <Y>')
+      expect(nextDay.text).toContain('Address: 12 rue A.')
+      expect(nextDay.text).toContain('up to 2 hours before it starts. Later, contact the business: +21671123456.')
 
       const reminder = bookingsToConfirmMail({ email: 'owner@example.com', firstName: 'Bob' }, Array.from({ length: 22 }, () => booking), { link: 'http://localhost:3000' })
       expect(reminder).toMatchObject({ to: 'owner@example.com', subject: '22 bookings to confirm: Salon <Y>' })

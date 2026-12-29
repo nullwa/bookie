@@ -19,6 +19,7 @@ import type { Currency } from './currency.type.ts'
  *   name: 'Haircut',
  *   description: 'Wash, cut and blow-dry.',
  *   duration: 45,
+ *   breakAfter: 0,
  *   price: 25000,
  *   currency: 'TND',
  *   isActive: true,
@@ -35,6 +36,12 @@ export interface Service {
   name: string
   description: string | null
   duration: number
+
+  /**
+   * How long the person and the resource stay busy afterwards, in minutes, e.g. to clean; `0` for no break.
+   * Only the business sees it.
+   */
+  breakAfter: number
   price: number
   currency: Currency
   isActive: boolean

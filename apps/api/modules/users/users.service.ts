@@ -13,6 +13,7 @@ import { lockTeam, moveUntaken } from '@/common/utils/calendar.util'
 import { containing } from '@/common/utils/search.util'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BlockedCustomerEntity } from '@/modules/businesses/entities/blocked-customer.entity'
 import { BusinessPhotoEntity } from '@/modules/businesses/entities/business-photo.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { PicturesService } from '@/modules/pictures/pictures.service'
@@ -237,7 +238,7 @@ export class UsersService {
    * Deletes accounts, and the businesses they own, but not the bookings made with them.
    * What a booking needs is kept for it alone: an account loses everything but its name, and its places,
    * businesses and services are hidden. Whatever has no booking is deleted for good.
-   * What they booked for later themselves is cancelled.
+   * What they booked for later themselves is cancelled, and what they wrote in their bookings is deleted.
    *
    * @param manager The transaction, which checked that nobody has booked them for later.
    * @param userIds The accounts. For an owner, erase their staff first.
@@ -245,7 +246,9 @@ export class UsersService {
    * replace their names with {@link DELETED_USER_NAME}.
    */
   async erase(manager: EntityManager, userIds: number[], { keepsNames = false } = {}): Promise<void> {
-    await manager.update(BookingEntity, { customerId: In(userIds), cancelledAt: IsNull(), startsAt: MoreThan(new Date()) }, { cancelledAt: new Date() })
+    await manager.update(BookingEntity, { customerId: In(userIds), cancelledAt: IsNull(), startsAt: MoreThan(new Date()) }, { cancelledAt: new Date(), cancelledBy: 'customer' })
+    await manager.update(BookingEntity, { customerId: In(userIds) }, { note: null })
+    await manager.update(BookingEntity, { customerId: In(userIds), cancelledBy: 'customer' }, { cancelReason: null })
     const rows = await manager.query<{ id: number }[]>(
       `SELECT u.id FROM users u WHERE u.id = ANY($1) AND (
         EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = u.id)
@@ -258,26 +261,36 @@ export class UsersService {
     if (!keptIds.length) return
 
     for (const { id: businessId } of await manager.findBy(BusinessEntity, { ownerId: In(keptIds) })) {
-      if (!(await manager.existsBy(BookingEntity, { businessId }))) {
-        await manager.delete(BusinessEntity, { id: businessId })
-        continue
-      }
-      await manager.delete(AvailabilityEntity, { businessId })
-      await manager.softDelete(ServiceEntity, { businessId })
-      await manager.softDelete(ResourceEntity, { businessId })
-      // The files go with the next `PicturesTasks`, once nothing has their address.
-      await manager.delete(BusinessPhotoEntity, { businessId })
-      await manager.update(BusinessEntity, { id: businessId }, { logoUrl: null })
-      await manager.softDelete(BusinessEntity, { id: businessId })
+      await this._removeBusiness(manager, businessId)
     }
 
-    const places = (await manager.findBy(StaffEntity, { userId: In(keptIds) })).map(({ id }) => id)
-    await manager.delete(AvailabilityEntity, { staffId: In(places) })
-    await manager.query('DELETE FROM services_staff WHERE staff_id = ANY($1)', [places])
-    await manager.softDelete(StaffEntity, { id: In(places) })
+    await this._removePlaces(manager, (await manager.findBy(StaffEntity, { userId: In(keptIds) })).map(({ id }) => id))
+    await manager.delete(BlockedCustomerEntity, { customerId: In(keptIds) })
     await manager.delete(UserSessionEntity, { userId: In(keptIds) })
     // `update` skips the entity hooks, so `null` is stored as is.
     await manager.update(UserEntity, { id: In(keptIds) }, { email: null, password: null, googleId: null, phone: null, avatarUrl: null, abilities: [], isActive: false, ...(!keepsNames && DELETED_USER_NAME) })
+  }
+
+  /**
+   * Deletes one business, with the accounts of its staff, but not its owner's nor the bookings made there.
+   * Same as when the owner's account goes ({@link UsersService#erase}). The times the owner blocked for themselves there
+   * go to another of their businesses, if they have one: they count in all of them.
+   *
+   * @param manager The transaction, which locked the business's calendar and checked that it has no booking to come.
+   * @param businessId The business's id.
+   */
+  async eraseBusiness(manager: EntityManager, businessId: number): Promise<void> {
+    const { ownerId } = await manager.findOneByOrFail(BusinessEntity, { id: businessId })
+    const team = await manager.findBy(StaffEntity, { businessId })
+    await this.erase(manager, team.filter(({ userId }) => userId !== ownerId).map(({ userId }) => userId), { keepsNames: true })
+
+    const place = team.find(({ userId }) => userId === ownerId)
+    if (place) {
+      const other = await manager.findOne(StaffEntity, { where: { userId: ownerId, businessId: Not(businessId) }, order: { id: 'ASC' } })
+      if (other) await manager.update(AvailabilityEntity, { staffId: place.id }, { staffId: other.id, businessId: other.businessId })
+      await this._removePlaces(manager, [place.id])
+    }
+    await this._removeBusiness(manager, businessId)
   }
 
   //#endregion
@@ -790,7 +803,42 @@ export class UsersService {
     const placeholder = await manager.findOne(UserEntity, { where: { phone, email: IsNull() }, lock: { mode: 'pessimistic_write' } })
     if (!placeholder) return
     await manager.update(BookingEntity, { customerId: placeholder.id }, { customerId: userId })
+    // Blocked with the placeholder, they stay so.
+    await manager.query('INSERT INTO blocked_customers (business_id, customer_id) SELECT business_id, $2 FROM blocked_customers WHERE customer_id = $1 ON CONFLICT DO NOTHING', [placeholder.id, userId])
     await manager.delete(UserEntity, { id: placeholder.id })
+  }
+
+  /**
+   * Deletes a business and all it has, or hides it if it has bookings, for them only.
+   *
+   * @param manager The transaction.
+   * @param businessId The business's id.
+   */
+  private async _removeBusiness(manager: EntityManager, businessId: number): Promise<void> {
+    if (!(await manager.existsBy(BookingEntity, { businessId }))) {
+      await manager.delete(BusinessEntity, { id: businessId })
+      return
+    }
+    await manager.delete(AvailabilityEntity, { businessId })
+    await manager.delete(BlockedCustomerEntity, { businessId })
+    await manager.softDelete(ServiceEntity, { businessId })
+    await manager.softDelete(ResourceEntity, { businessId })
+    // The files go with the next `PicturesTasks`, once nothing has their address.
+    await manager.delete(BusinessPhotoEntity, { businessId })
+    await manager.update(BusinessEntity, { id: businessId }, { logoUrl: null })
+    await manager.softDelete(BusinessEntity, { id: businessId })
+  }
+
+  /**
+   * Takes people off the staff of businesses. Their places are hidden, for the bookings they had.
+   *
+   * @param manager The transaction.
+   * @param staffIds Their places.
+   */
+  private async _removePlaces(manager: EntityManager, staffIds: number[]): Promise<void> {
+    await manager.delete(AvailabilityEntity, { staffId: In(staffIds) })
+    await manager.query('DELETE FROM services_staff WHERE staff_id = ANY($1)', [staffIds])
+    await manager.softDelete(StaffEntity, { id: In(staffIds) })
   }
 
   /**

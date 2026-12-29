@@ -1,7 +1,7 @@
 import { Check, Column, Entity, Exclusion, Index, JoinColumn, ManyToOne } from 'typeorm'
 
-import { CURRENCIES } from '@bookie/kit'
-import type { Booking, BookingStatus, Currency } from '@bookie/kit'
+import { BOOKING_PARTIES, BOOKING_RULES, CURRENCIES } from '@bookie/kit'
+import type { Booking, BookingParty, BookingStatus, Currency } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -23,11 +23,11 @@ END`
 
 /**
  * A customer's booking of a service, with someone who performs it, a resource, or both.
- * - It takes that person's time unless it's cancelled or the customer didn't come: `bookings_staff_busy_exclusion` refuses another one
- *   then. Checked at the end of a transaction, so two bookings can swap people.
+ * - It takes that person's time, and the break after it, unless it's cancelled or the customer didn't come:
+ *   `bookings_staff_busy_until_exclusion` refuses another one then. Checked at the end of a transaction, so two bookings can swap people.
  * - Until someone takes it (`is_assigned`), it only holds the time of someone who could. 2 hours before it starts, it
  *   is theirs.
- * - When its service takes a type of resource, it takes one for some guests (`bookings_resource_busy_exclusion`), with
+ * - When its service takes a type of resource, it takes one for some guests (`bookings_resource_busy_until_exclusion`), with
  *   or without a person: `bookings_taken_check` makes sure it has at least one of them.
  * - Its status isn't stored: it follows from `confirmed_at`, `cancelled_at`, `came` and the time. A pending one
  *   waits for the business, and keeps its time meanwhile.
@@ -37,8 +37,8 @@ END`
 @Entity('bookings')
 @Check('bookings_times_check', 'starts_at < ends_at')
 @Check('bookings_taken_check', '(staff_id IS NOT NULL OR resource_id IS NOT NULL) AND ((resource_id IS NULL) = (guests IS NULL))')
-@Exclusion('bookings_staff_busy_exclusion', 'USING gist (staff_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
-@Exclusion('bookings_resource_busy_exclusion', 'USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
+@Exclusion('bookings_staff_busy_until_exclusion', 'USING gist (staff_id WITH =, tstzrange(starts_at, COALESCE(busy_until, ends_at)) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
+@Exclusion('bookings_resource_busy_until_exclusion', 'USING gist (resource_id WITH =, tstzrange(starts_at, COALESCE(busy_until, ends_at)) WITH &&) WHERE (cancelled_at IS NULL AND came IS NOT FALSE)', { deferrable: 'INITIALLY DEFERRED' })
 export class BookingEntity extends BaseEntity {
   //#region Properties
 
@@ -152,10 +152,28 @@ export class BookingEntity extends BaseEntity {
   startsAt: Date
 
   /**
-   * When it ends: the person can be booked again from then.
+   * When it ends: the person can be booked again from then, unless there is a break ({@link BookingEntity#busyUntil}).
    */
   @Column({ type: 'timestamptz' })
   endsAt: Date
+
+  /**
+   * When the break after it ends, and the person and the resource can be booked again. `null` without a break.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  busyUntil: Date | null
+
+  /**
+   * What was written for the business when booking, or `null`. Deleted with the customer's account.
+   */
+  @Column({ type: 'varchar', nullable: true })
+  note: string | null
+
+  /**
+   * How long before the start its customer can no longer move or cancel it, in hours: the business's rule when it was booked.
+   */
+  @Column({ type: 'integer', default: BOOKING_RULES.changeNotice.default })
+  changeNotice: number
 
   /**
    * When the business confirmed it, or `null` while it hasn't. One it makes is confirmed at once.
@@ -184,6 +202,18 @@ export class BookingEntity extends BaseEntity {
   cancelledAt: Date | null
 
   /**
+   * Who cancelled it, one of {@link BOOKING_PARTIES}. `null` if it isn't cancelled, or was before this was kept.
+   */
+  @Column({ type: 'enum', enum: BOOKING_PARTIES, enumName: 'booking_party', nullable: true })
+  cancelledBy: BookingParty | null
+
+  /**
+   * Why it was cancelled, or `null` if they didn't say. The customer's is deleted with their account.
+   */
+  @Column({ type: 'varchar', nullable: true })
+  cancelReason: string | null
+
+  /**
    * Whether the customer came: `false` for a no-show, which frees the time, `true` if the business said they did.
    * `null` while it didn't say: they are taken to have come once it's over.
    */
@@ -203,6 +233,13 @@ export class BookingEntity extends BaseEntity {
    */
   @Column({ type: 'timestamptz', nullable: true })
   confirmationEmailSentAt: Date | null
+
+  /**
+   * When its customer was reminded of it, the day before, or `null` if they weren't. Sends that email once for each time
+   * it is moved to.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  reminderEmailSentAt: Date | null
 
   //#endregion
 
@@ -238,7 +275,7 @@ export class BookingEntity extends BaseEntity {
       startsAt: this.startsAt.toISOString(),
       endsAt: this.endsAt.toISOString(),
       confirmedAt: this.confirmedAt?.toISOString() ?? null,
-      business: { id: business.id, name: business.name, phone: business.phone, timezone: business.timezone },
+      business: { id: business.id, name: business.name, phone: business.phone, address: business.address, timezone: business.timezone },
       service: { id: service.id, name: service.name },
       staff: staff && this.isAssigned ? { id: staff.id, firstName: staff.user.firstName, lastName: staff.user.lastName } : null,
       resource: resource && { id: resource.id, name: resource.name, type: resource.type.name },
@@ -246,6 +283,10 @@ export class BookingEntity extends BaseEntity {
       price: this.price,
       currency: this.currency,
       isOutsideHours: this.isOutsideHours,
+      note: this.note,
+      changeNotice: this.changeNotice,
+      cancelledBy: this.cancelledBy,
+      cancelReason: this.cancelReason,
       customer: { id: customer.id, firstName: customer.firstName, lastName: customer.lastName, phone: customer.phone },
       createdAt: this.createdAt.toISOString(),
     }

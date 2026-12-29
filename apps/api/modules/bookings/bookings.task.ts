@@ -40,6 +40,18 @@ export class BookingsTasks {
   }
 
   /**
+   * Reminds customers of their booking the day before: checks every minute which are due.
+   */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async remindCustomers(): Promise<void> {
+    try {
+      await this._bookingsService.remindCustomers()
+    } catch (error) {
+      this._logger.error("Couldn't remind the customers of their bookings", error instanceof Error ? error.stack : error)
+    }
+  }
+
+  /**
    * Tells customers their booking starts soon and isn't confirmed, every minute.
    */
   @Cron(CronExpression.EVERY_MINUTE)

@@ -1,11 +1,13 @@
 import { z } from 'zod'
 
+import { BOOKING_RULES } from '../constants/booking.constant.ts'
 import { BUSINESS_MAX_PHOTOS } from '../constants/business.constant.ts'
 import { CURRENCIES } from '../constants/currency.constant.ts'
-import type { Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessSummary, PublicService } from '../types/business.type.ts'
+import type { Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessRules, BusinessSummary, BusinessWithBookings, PublicService } from '../types/business.type.ts'
 import { isTimeZone } from '../utils/is-time-zone.util.ts'
 import { idParamsSchema, pageSchema, phoneSchema, searchSchema } from './api.schema.ts'
 import { openingRangeSchema } from './availability.schema.ts'
+import { bookingSchema } from './booking.schema.ts'
 import { serviceSchema } from './service.schema.ts'
 
 //#region Requests
@@ -30,9 +32,10 @@ export const createBusinessSchema = z.strictObject({
 /**
  * Body of `PATCH /businesses/mine/:id`: only the fields sent are changed, and `null` empties one.
  * Same rules as {@link createBusinessSchema}, without its defaults (`unwrap()`): they would overwrite
- * the fields left out. Unknown fields are rejected.
+ * the fields left out. The rules for clients stay within {@link BOOKING_RULES}. Unknown fields are rejected.
  *
  * @example { name: 'Salon Yasmine & Co', address: null }
+ * @example { changeNotice: 24, autoConfirm: true }
  */
 export const updateBusinessSchema = z
   .strictObject({
@@ -42,6 +45,10 @@ export const updateBusinessSchema = z
     address: createBusinessSchema.shape.address.unwrap(),
     timezone: createBusinessSchema.shape.timezone.unwrap(),
     currency: createBusinessSchema.shape.currency.unwrap(),
+    changeNotice: z.int().min(BOOKING_RULES.changeNotice.min).max(BOOKING_RULES.changeNotice.max),
+    maxDaysAhead: z.int().min(BOOKING_RULES.maxDaysAhead.min).max(BOOKING_RULES.maxDaysAhead.max),
+    maxUpcoming: z.int().min(BOOKING_RULES.maxUpcoming.min).max(BOOKING_RULES.maxUpcoming.max),
+    autoConfirm: z.boolean(),
   })
   .partial()
 
@@ -78,6 +85,17 @@ export const listCustomersSchema = z.strictObject({
 })
 
 /**
+ * Route parameters of `POST /businesses/mine/:id/customers/:customerId/block` and `…/unblock`. Unknown parameters are
+ * rejected.
+ *
+ * @example { id: 1, customerId: 9 }
+ */
+export const businessCustomerParamsSchema = z.strictObject({
+  id: idParamsSchema.shape.id,
+  customerId: idParamsSchema.shape.id,
+})
+
+/**
  * Route parameters of `DELETE /businesses/mine/:id/photos/:photoId`. Unknown parameters are rejected.
  *
  * @example { id: 1, photoId: 4 }
@@ -102,6 +120,16 @@ export const orderPhotosSchema = z.strictObject({
 //#region Responses
 
 /**
+ * What a business asks of its clients ({@link BusinessRules}).
+ */
+export const businessRulesSchema = z.object({
+  changeNotice: z.int().positive(),
+  maxDaysAhead: z.int().positive(),
+  maxUpcoming: z.int().positive(),
+  autoConfirm: z.boolean(),
+}) satisfies z.ZodType<BusinessRules>
+
+/**
  * A business as the API returns it ({@link Business}).
  * Dates are ISO 8601 strings.
  */
@@ -116,9 +144,18 @@ export const businessSchema = z.object({
   logoUrl: z.url().nullable(),
   timezone: z.string(),
   currency: z.enum(CURRENCIES),
+  ...businessRulesSchema.shape,
+  pausedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 }) satisfies z.ZodType<Business>
+
+/**
+ * A business just paused, with its bookings to come ({@link BusinessWithBookings}).
+ */
+export const businessWithBookingsSchema = businessSchema.extend({
+  bookings: z.array(bookingSchema),
+}) satisfies z.ZodType<BusinessWithBookings>
 
 /**
  * A business as anyone can see it ({@link BusinessSummary}).
@@ -154,6 +191,7 @@ export const publicServiceSchema = serviceSchema.pick({ id: true, name: true, de
  * The page of a business ({@link BusinessProfile}).
  */
 export const businessProfileSchema = businessSummarySchema.extend({
+  ...businessRulesSchema.shape,
   photos: z.array(businessPhotoSchema),
   hours: z.array(openingRangeSchema),
   services: z.array(publicServiceSchema),
@@ -170,6 +208,7 @@ export const businessCustomerSchema = z.object({
   bookings: z.int().nonnegative(),
   noShows: z.int().nonnegative(),
   lastVisitAt: z.iso.datetime().nullable(),
+  isBlocked: z.boolean(),
 }) satisfies z.ZodType<BusinessCustomer>
 
 /**

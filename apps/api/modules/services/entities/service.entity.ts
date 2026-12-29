@@ -75,6 +75,13 @@ export class ServiceEntity extends BaseEntity {
   duration: number
 
   /**
+   * How long the person and the resource stay busy after it, in minutes; `0` for no break.
+   * A booking keeps its own (`busy_until`), so a change only counts for new ones.
+   */
+  @Column({ type: 'integer', default: 0 })
+  breakAfter: number
+
+  /**
    * What it costs, in the smallest unit of the business's currency: `25000` millimes is 25 TND, `2500`
    * cents is 25 EUR. A whole number, so sums are exact.
    */
@@ -135,6 +142,7 @@ export class ServiceEntity extends BaseEntity {
       name: this.name,
       description: this.description,
       duration: this.duration,
+      breakAfter: this.breakAfter,
       price: this.price,
       currency,
       isActive: this.isActive,

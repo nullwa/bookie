@@ -1,20 +1,27 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { IsNull, LessThan, MoreThan, Not, Or, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
-import { BUSINESSES_PER_PAGE, BUSINESS_MAX_PHOTOS, CUSTOMERS_PER_PAGE, PLAN_MAX_BUSINESSES, RESERVED_SLUGS, slugify } from '@bookie/kit'
-import type { Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessWithStaff, CreateBusinessDto, FindBusinessesDto, ListCustomersDto, OrderPhotosDto, UpdateBusinessDto, UploadedPicture } from '@bookie/kit'
+import { BUSINESSES_PER_PAGE, BUSINESS_DELETION_NOTICES, BUSINESS_MAX_PHOTOS, BUSINESS_PAUSE_MAX, CUSTOMERS_PER_PAGE, PLAN_MAX_BUSINESSES, RESERVED_SLUGS, businessDeletionMail, slugify } from '@bookie/kit'
+import type { Business, BusinessCustomer, BusinessCustomerPage, BusinessPage, BusinessPhoto, BusinessProfile, BusinessWithBookings, BusinessWithStaff, CreateBusinessDto, FindBusinessesDto, ListCustomersDto, OrderPhotosDto, UpdateBusinessDto, UploadedPicture } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { bookingsToCome, lockTeam } from '@/common/utils/calendar.util'
 import { containing } from '@/common/utils/search.util'
+import type { Env } from '@/config/env.config'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
+import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { BlockedCustomerEntity } from '@/modules/businesses/entities/blocked-customer.entity'
 import { BusinessPhotoEntity } from '@/modules/businesses/entities/business-photo.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { MailService } from '@/modules/mail/mail.service'
 import { PicturesService } from '@/modules/pictures/pictures.service'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
+import { UsersService } from '@/modules/users/users.service'
 
 /**
  * Reads and writes businesses (`businesses`), within the limit of their owner's plan.
@@ -23,27 +30,38 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 @Injectable()
 export class BusinessesService {
   /**
+   * Logs the emails that couldn't be sent.
+   */
+  private readonly _logger = new Logger(BusinessesService.name)
+
+  /**
    * Gets what the service needs from Nest.
    *
    * @param _businessRepository The businesses, and the manager for the other tables.
    * @param _picturesService Keeps the files of the logos and photos.
+   * @param _usersService Deletes a business with the accounts of its staff.
+   * @param _mailService Emails the owners.
+   * @param _configService The configuration, for the links in the emails.
    */
   constructor(
     @InjectRepository(BusinessEntity) private readonly _businessRepository: Repository<BusinessEntity>,
-    private readonly _picturesService: PicturesService
+    private readonly _picturesService: PicturesService,
+    private readonly _usersService: UsersService,
+    private readonly _mailService: MailService,
+    private readonly _configService: ConfigService<Env, true>
   ) {}
 
   //#region Browsing
 
   /**
-   * Finds the businesses anyone can book, by name: those with a service that isn't hidden.
+   * Finds the businesses anyone can book, by name: those with a service that isn't hidden, but the paused ones.
    *
    * @param dto The words to look for, if any, and the page, already validated by `findBusinessesSchema`.
    * @returns That page, empty past the last one. The words are looked for as they are, in any case, in the name, the
    * description, the address and the services' names; without their accents, in the slug.
    */
   async find({ search, page }: FindBusinessesDto): Promise<BusinessPage> {
-    const query = this._businessRepository.createQueryBuilder('b').where('EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.is_active AND s.deleted_at IS NULL)')
+    const query = this._businessRepository.createQueryBuilder('b').where('b.paused_at IS NULL AND EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.is_active AND s.deleted_at IS NULL)')
     if (search) {
       query.andWhere(
         `(b.name ILIKE :words OR b.description ILIKE :words OR b.address ILIKE :words OR (:slug <> '' AND strpos(b.slug, :slug) > 0)
@@ -56,13 +74,13 @@ export class BusinessesService {
   }
 
   /**
-   * Reads the page of a business: its photos, its week, and the services that aren't hidden with who performs them.
+   * Reads the page of a business: its photos, its rules, its week, and the services that aren't hidden with who performs them.
    *
    * @param slug The business's slug.
-   * @returns The page, or `null` if there is no such business. Deactivated people aren't in it.
+   * @returns The page, or `null` if there is no such business, or it is paused. Deactivated people aren't in it.
    */
   async findProfile(slug: string): Promise<BusinessProfile | null> {
-    const business = await this._businessRepository.findOneBy({ slug })
+    const business = await this._businessRepository.findOneBy({ slug, pausedAt: IsNull() })
     if (!business) return null
     const { manager } = this._businessRepository
     const { id: businessId, currency } = business
@@ -72,6 +90,7 @@ export class BusinessesService {
     ])
     return {
       ...business.toSummary(),
+      ...business.rules(),
       photos: await this._photosOf(manager, businessId),
       hours: hours.map((range) => range.toRange()),
       services: services.map((service) => ({
@@ -164,6 +183,85 @@ export class BusinessesService {
       await manager.save(manager.merge(BusinessEntity, business, dto))
       return business.to()
     })
+  }
+
+  //#endregion
+
+  //#region Pausing
+
+  /**
+   * Pauses one of an owner's businesses: clients don't find it anymore and can't book. Its bookings to come stay.
+   * Left paused for {@link BUSINESS_PAUSE_MAX}, it is deleted. Pausing twice is fine: the first date is kept.
+   *
+   * @param ownerId The owner's id.
+   * @param id The business's id.
+   * @returns The business and its bookings to come, or `null` if there is none, or it is someone else's.
+   */
+  async pause(ownerId: number, id: number): Promise<BusinessWithBookings | null> {
+    const business = await this._setPaused(ownerId, id, true)
+    return business && { ...business, bookings: (await bookingsToCome(this._businessRepository.manager, { businessId: id })).map((booking) => booking.to()) }
+  }
+
+  /**
+   * Opens a paused business again. Fine if it isn't paused.
+   *
+   * @param ownerId The owner's id.
+   * @param id The business's id.
+   * @returns The business, or `null` if there is none, or it is someone else's.
+   */
+  resume(ownerId: number, id: number): Promise<Business | null> {
+    return this._setPaused(ownerId, id, false)
+  }
+
+  /**
+   * Emails the owners whose paused business will be deleted, {@link BUSINESS_DELETION_NOTICES} before.
+   * An email that couldn't be sent is tried again the next time. Run every hour by `BusinessesTasks`.
+   */
+  async warnOwners(): Promise<void> {
+    const paused = await this._businessRepository.find({ where: { pausedAt: Not(IsNull()), owner: { isActive: true } }, relations: { owner: true }, order: { id: 'ASC' } })
+    for (const { id, name, timezone, pausedAt, deletionEmailSentAt, owner } of paused) {
+      const deletesAt = pausedAt!.getTime() + BUSINESS_PAUSE_MAX * 1000
+      const noticeAt = BUSINESS_DELETION_NOTICES.map((notice) => deletesAt - notice * 1000).findLast((time) => time <= Date.now())
+      if (!noticeAt || !owner.email) continue
+      // Claimed first, so several instances don't send it twice.
+      const { affected } = await this._businessRepository.update({ id, pausedAt: Not(IsNull()), deletionEmailSentAt: Or(IsNull(), LessThan(new Date(noticeAt))) }, { deletionEmailSentAt: new Date() })
+      if (!affected) continue
+      try {
+        const link = this._configService.get('MAIL_FRONTEND_URL', { infer: true })
+        const date = new Date(Math.max(deletesAt, Date.now() + LAST_NOTICE)).toISOString()
+        await this._mailService.send(businessDeletionMail({ email: owner.email, firstName: owner.firstName }, { name, timezone, deletesAt: date }, { link, supportEmail: this._configService.get('MAIL_SUPPORT_EMAIL', { infer: true }) }))
+      } catch (error) {
+        await this._businessRepository.update({ id }, { deletionEmailSentAt })
+        this._logger.error(`Couldn't warn the owner of business ${id} that it will be deleted`, error instanceof Error ? error.stack : error)
+      }
+    }
+  }
+
+  /**
+   * Deletes the businesses paused for {@link BUSINESS_PAUSE_MAX}, with the accounts of their staff; past bookings are
+   * kept. Not one with bookings to come, which waits for the last to be over, nor one whose owner wasn't
+   * warned at least a day before, or can't sign in to resume it. Run every hour by `BusinessesTasks`.
+   *
+   * @returns How many were deleted.
+   */
+  async deletePaused(): Promise<number> {
+    const due = () => ({ pausedAt: LessThan(new Date(Date.now() - BUSINESS_PAUSE_MAX * 1000)), deletionEmailSentAt: LessThan(new Date(Date.now() - LAST_NOTICE)) })
+    let deleted = 0
+    for (const { id } of await this._businessRepository.find({ select: { id: true }, where: { ...due(), owner: { isActive: true } }, order: { id: 'ASC' } })) {
+      try {
+        deleted += await this._businessRepository.manager.transaction(async (manager) => {
+          await lockTeam(manager, id)
+          // Read again: it may have been resumed, or booked, since.
+          if (!(await manager.findOne(BusinessEntity, { where: { id, ...due() }, lock: { mode: 'pessimistic_write' } }))) return 0
+          if (await manager.existsBy(BookingEntity, { businessId: id, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) return 0
+          await this._usersService.eraseBusiness(manager, id)
+          return 1
+        })
+      } catch (error) {
+        this._logger.error(`Couldn't delete the paused business ${id}`, error instanceof Error ? error.stack : error)
+      }
+    }
+    return deleted
   }
 
   //#endregion
@@ -267,24 +365,74 @@ export class BusinessesService {
     const { manager } = this._businessRepository
     if (!(await manager.existsBy(StaffEntity, { businessId: id, userId }))) return null
 
-    const from = `FROM bookings b JOIN users u ON u.id = b.customer_id
-      WHERE b.business_id = $1 AND (u.email IS NOT NULL OR u.is_active) AND ($2::text IS NULL OR u.first_name || ' ' || u.last_name ILIKE $2 OR u.phone ILIKE $2)`
-    const filters = [id, search === undefined ? null : containing(search)]
-    const [count] = await manager.query<{ total: number }[]>(`SELECT count(DISTINCT u.id)::int AS total ${from}`, filters)
-    const customers = await manager.query<(Omit<BusinessCustomer, 'lastVisitAt'> & { lastVisitAt: Date | null })[]>(
-      `SELECT u.id, u.first_name AS "firstName", u.last_name AS "lastName", u.phone,
-        (count(*) FILTER (WHERE b.cancelled_at IS NULL))::int AS bookings,
-        (count(*) FILTER (WHERE b.cancelled_at IS NULL AND b.came IS FALSE))::int AS "noShows",
-        max(b.starts_at) FILTER (WHERE b.cancelled_at IS NULL AND b.came IS NOT FALSE AND (b.came OR b.ends_at <= now())) AS "lastVisitAt"
-      ${from} GROUP BY u.id ORDER BY lower(u.first_name), lower(u.last_name), u.id LIMIT $3 OFFSET $4`,
-      [...filters, CUSTOMERS_PER_PAGE, (page - 1) * CUSTOMERS_PER_PAGE]
-    )
-    return { customers: customers.map((customer) => ({ ...customer, lastVisitAt: customer.lastVisitAt?.toISOString() ?? null })), page, perPage: CUSTOMERS_PER_PAGE, total: count!.total }
+    const words = search === undefined ? null : containing(search)
+    const [count] = await manager.query<{ total: number }[]>(`SELECT count(DISTINCT u.id)::int AS total ${CUSTOMERS_SQL}`, [id, words, null])
+    return { customers: await this._findCustomers(id, { words, offset: (page - 1) * CUSTOMERS_PER_PAGE }), page, perPage: CUSTOMERS_PER_PAGE, total: count!.total }
+  }
+
+  /**
+   * Blocks a customer of a business, or unblocks them. Blocked, they can't book or move there themselves; the
+   * business still can for them, and what they booked stays. Doing it twice is fine.
+   *
+   * @param userId The signed-in user, its owner or one of its managers.
+   * @param id The business's id.
+   * @param customerId The customer's id.
+   * @param isBlocked `true` to block them, `false` to unblock them.
+   * @returns The customer as they are now, or `null` if there is no such business, or the user isn't part of it.
+   * @throws ApiException `NOT_FOUND` (404) if they never booked there, or deleted their account.
+   */
+  async setCustomerBlocked(userId: number, id: number, customerId: number, isBlocked: boolean): Promise<BusinessCustomer | null> {
+    const { manager } = this._businessRepository
+    if (!(await manager.existsBy(StaffEntity, { businessId: id, userId }))) return null
+    if (!(await this._findCustomers(id, { customerId })).length) throw new ApiException('NOT_FOUND', 'This customer does not exist.')
+    if (isBlocked) await manager.createQueryBuilder().insert().into(BlockedCustomerEntity).values({ businessId: id, customerId }).orIgnore().execute()
+    else await manager.delete(BlockedCustomerEntity, { businessId: id, customerId })
+    const [customer] = await this._findCustomers(id, { customerId })
+    if (!customer) throw new ApiException('NOT_FOUND', 'This customer does not exist.')
+    return customer
   }
 
   //#endregion
 
   //#region Helpers
+
+  /**
+   * Pauses a business or opens it again.
+   *
+   * @param ownerId The owner's id.
+   * @param id The business's id.
+   * @param isPaused `true` to pause it, `false` to open it.
+   * @returns The business as it is now, or `null` if there is none, or it is someone else's.
+   */
+  private _setPaused(ownerId: number, id: number, isPaused: boolean): Promise<Business | null> {
+    return this._businessRepository.manager.transaction(async (manager) => {
+      const business = await manager.findOne(BusinessEntity, { where: { id, ownerId }, lock: { mode: 'pessimistic_write' } })
+      if (!business) return null
+      if (Boolean(business.pausedAt) !== isPaused) await manager.save(Object.assign(business, { pausedAt: isPaused ? new Date() : null, deletionEmailSentAt: null }))
+      return business.to()
+    })
+  }
+
+  /**
+   * The customers of a business, by name: a page of them, or one.
+   *
+   * @param businessId The business's id.
+   * @param options `words`: a pattern their name or phone number must match; `customerId`: the only one to find;
+   * `offset`: how many to skip.
+   * @returns The customers.
+   */
+  private async _findCustomers(businessId: number, { words = null, customerId = null, offset = 0 }: { words?: string | null; customerId?: number | null; offset?: number }): Promise<BusinessCustomer[]> {
+    const customers = await this._businessRepository.manager.query<(Omit<BusinessCustomer, 'lastVisitAt'> & { lastVisitAt: Date | null })[]>(
+      `SELECT u.id, u.first_name AS "firstName", u.last_name AS "lastName", u.phone,
+        (count(*) FILTER (WHERE b.cancelled_at IS NULL))::int AS bookings,
+        (count(*) FILTER (WHERE b.cancelled_at IS NULL AND b.came IS FALSE))::int AS "noShows",
+        max(b.starts_at) FILTER (WHERE b.cancelled_at IS NULL AND b.came IS NOT FALSE AND (b.came OR b.ends_at <= now())) AS "lastVisitAt",
+        EXISTS (SELECT 1 FROM blocked_customers x WHERE x.business_id = $1 AND x.customer_id = u.id) AS "isBlocked"
+      ${CUSTOMERS_SQL} GROUP BY u.id ORDER BY lower(u.first_name), lower(u.last_name), u.id LIMIT $4 OFFSET $5`,
+      [businessId, words, customerId, CUSTOMERS_PER_PAGE, offset]
+    )
+    return customers.map((customer) => ({ ...customer, lastVisitAt: customer.lastVisitAt?.toISOString() ?? null }))
+  }
 
   /**
    * Changes the pictures of one of an owner's businesses, one change at a time.
@@ -334,3 +482,21 @@ export class BusinessesService {
 
   //#endregion
 }
+
+//#region Helpers
+
+/**
+ * How long before it is deleted the owner of a paused business is warned for the last time, in milliseconds.
+ */
+const LAST_NOTICE = Math.min(...BUSINESS_DELETION_NOTICES) * 1000
+
+/**
+ * The customers of the business `$1` (`u`) and their bookings there (`b`), without deleted accounts.
+ * Only those whose name or phone number matches `$2`, and the one with the id `$3`, unless `null`.
+ */
+const CUSTOMERS_SQL = `FROM bookings b JOIN users u ON u.id = b.customer_id
+  WHERE b.business_id = $1 AND (u.email IS NOT NULL OR u.is_active)
+    AND ($2::text IS NULL OR u.first_name || ' ' || u.last_name ILIKE $2 OR u.phone ILIKE $2)
+    AND ($3::int IS NULL OR u.id = $3)`
+
+//#endregion

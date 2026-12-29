@@ -155,13 +155,13 @@ export function setupDocs(app: INestApplication): void {
     .addTag('Users', "Change your own profile and picture. For those with the user:mod ability (admins have it), manage accounts: list, deactivate and reactivate them, and change an owner's plan.")
     .addTag(
       'Businesses',
-      "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them, with their logo and photos, and see their customers. The standard plan allows one, the enterprise plan any number."
+      "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them, with their logo and photos, set the rules for clients, pause them, and see or block their customers. The standard plan allows one, the enterprise plan any number."
     )
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Resources', "What customers book, with someone's time or instead of it: tables, rooms, courts... The types are the same for every business, kept by the admins; each business defines its own resources.")
     .addTag('Availability', 'When a service can be booked, and with whom, for anyone, signed in or not. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
-    .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings, and say who came.')
+    .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings, say why, and say who came.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()
     .addSecurityRequirements('bearer')

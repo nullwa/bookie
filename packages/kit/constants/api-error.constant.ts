@@ -33,6 +33,7 @@ export const API_ERRORS = {
   PHONE_REQUIRED: { status: 409, message: 'Add your phone number to your profile to book: the business needs it to reach you.' },
   SLOT_TAKEN: { status: 409, message: 'This time slot is no longer available.' },
   BOOKING_LIMIT_REACHED: { status: 409, message: 'You already have as many bookings to come as you can in this business. Contact it to book more.' },
+  CUSTOMER_BLOCKED: { status: 403, message: "This business doesn't take your bookings online. Contact it directly." },
   BUSINESS_LIMIT_REACHED: { status: 409, message: "Your plan doesn't allow another business. Move to the Enterprise plan to add more." },
   PHOTO_LIMIT_REACHED: { status: 409, message: 'This business has as many photos as it can. Delete one first.' },
   PICTURE_INVALID: { status: 400, message: 'Send a JPEG, PNG or WebP picture of 5 MB at most.' },

@@ -43,7 +43,7 @@ export class Calendar {
 
   /**
    * Reads the calendar of a business during a period.
-   * And a day around it: a booking that must move may start before the period, or end after.
+   * And two days around it: a booking that must move may start before the period, or end after, and has a break.
    *
    * @param manager The transaction, or the default manager.
    * @param businessId The business's id.
@@ -52,8 +52,8 @@ export class Calendar {
    * @returns The calendar.
    */
   static async load(manager: EntityManager, businessId: number, start: Date, end: Date): Promise<Calendar> {
-    // A service lasts a day at most.
-    const [from, to] = [new Date(start.getTime() - DAY), new Date(end.getTime() + DAY)]
+    // A service lasts a day at most, and its break a few hours.
+    const [from, to] = [new Date(start.getTime() - 2 * DAY), new Date(end.getTime() + 2 * DAY)]
     // One after the other: a transaction has a single connection.
     const team = await manager.find(StaffEntity, { where: { businessId }, relations: { user: true }, order: { id: 'ASC' } })
     const resources = await manager.find(ResourceEntity, { where: { businessId }, order: { capacity: 'ASC', id: 'ASC' } })
@@ -153,7 +153,7 @@ export class Calendar {
    */
   resourcesFor(typeId: number, guests: number, period: Period, exceptBookingId?: number): ResourceEntity[] {
     const isBlocked = (resource: ResourceEntity) => this._blocks.some((block) => block.userId === null && (block.resourceId === null || block.resourceId === resource.id) && overlap(block, period))
-    return this._resources.filter((resource) => resource.typeId === typeId && resource.capacity >= guests && !isBlocked(resource) && !this._bookings.some((booking) => booking.resourceId === resource.id && booking.id !== exceptBookingId && overlap(booking, period)))
+    return this._resources.filter((resource) => resource.typeId === typeId && resource.capacity >= guests && !isBlocked(resource) && !this._bookings.some((booking) => booking.resourceId === resource.id && booking.id !== exceptBookingId && overlap(withBreak(booking), withBreak(period))))
   }
 
   //#endregion
@@ -172,7 +172,7 @@ export class Calendar {
   }
 
   /**
-   * Someone's bookings during a period, in all of their businesses.
+   * Someone's bookings during a period, in all of their businesses, with the break after each.
    *
    * @param member The person.
    * @param period The period.
@@ -180,7 +180,7 @@ export class Calendar {
    * @returns The bookings.
    */
   private _bookingsOf(member: StaffEntity, period: Period, exceptBookingId?: number): BookingEntity[] {
-    return this._bookings.filter((booking) => booking.staff?.userId === member.userId && booking.id !== exceptBookingId && overlap(booking, period))
+    return this._bookings.filter((booking) => booking.staff?.userId === member.userId && booking.id !== exceptBookingId && overlap(withBreak(booking), withBreak(period)))
   }
 
   //#endregion
@@ -270,6 +270,14 @@ const WEEK = 7 * DAY
  * @returns `true` if they do, `false` if one ends before the other starts, or as it does.
  */
 const overlap = (a: Period, b: Period): boolean => a.startsAt < b.endsAt && a.endsAt > b.startsAt
+
+/**
+ * A booked time and the break after it. Two bookings must not share any of it; a blocked time or the closing may.
+ *
+ * @param period The time.
+ * @returns The time until the person and the resource are free again.
+ */
+const withBreak = ({ startsAt, endsAt, busyUntil }: Period): Period => ({ startsAt, endsAt: busyUntil ?? endsAt })
 
 /**
  * When a blocked time falls during a period: once, or every week from its start.
