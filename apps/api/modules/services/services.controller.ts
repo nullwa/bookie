@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateServiceDto, IdParamsDto, ListServicesDto, UpdateServiceDto, serviceSchema } from '@bookie/kit'
-import type { AuthUser, Service } from '@bookie/kit'
+import { CreateServiceDto, IdParamsDto, ListServicesDto, UpdateServiceDto, serviceSchema, serviceWithBookingsSchema } from '@bookie/kit'
+import type { AuthUser, Service, ServiceWithBookings } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
@@ -97,7 +97,7 @@ export class ServicesController {
    * @param params The id of the service.
    * @param me The signed-in user.
    * @param dto The fields to change.
-   * @returns The service as it is now.
+   * @returns The service as it is now, and its bookings to come whose person doesn't perform it anymore.
    * @throws ApiException `FORBIDDEN` (403) without the `service:mod` ability.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
    * `staffIds` isn't part of its business.
@@ -105,14 +105,14 @@ export class ServicesController {
   @ApiDoc({
     summary: 'Update a service',
     description:
-      'Changes a service: only the fields sent. staffIds replaces everyone who performs it, e.g. to hand it from the owner to a manager or a staff member. Send isActive false to hide it from clients, and null to empty the description. Needs the service:mod ability (the owner and managers have it).',
-    response: serviceSchema,
+      'Changes a service: only the fields sent. staffIds replaces everyone who performs it, e.g. to hand it from the owner to a manager or a staff member. Bookings to come with someone who no longer performs it are not cancelled: they are listed in bookings, to give to someone else, move or cancel. One nobody has taken goes to someone who does, if possible. Send isActive false to hide it from clients, and null to empty the description. Needs the service:mod ability (the owner and managers have it).',
+    response: serviceWithBookingsSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })
   @Abilities('service:mod')
   @Patch(':id')
-  update(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateServiceDto): Promise<Service> {
+  update(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser, @Body() dto: UpdateServiceDto): Promise<ServiceWithBookings> {
     return this._servicesService.update(me, id, dto)
   }
 
@@ -126,7 +126,7 @@ export class ServicesController {
    */
   @ApiDoc({
     summary: 'Delete a service',
-    description: 'Deletes a service for good, with its past bookings. Refused while it has bookings to come (CONFLICT). To only stop offering it, set isActive to false instead. Needs the service:delete ability (owners have it).',
+    description: 'Deletes a service for good. Its past bookings are kept, with its name. Refused while it has bookings to come (CONFLICT). To only stop offering it, set isActive to false instead. Needs the service:delete ability (owners have it).',
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The service's id." })

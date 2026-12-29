@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, MoreThan, Not, Repository } from 'typeorm'
 
-import type { AuthUser, Business, CreateServiceDto, Service, UpdateServiceDto } from '@bookie/kit'
+import type { AuthUser, Business, CreateServiceDto, Service, ServiceWithBookings, UpdateServiceDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { bookingsToCome, lockTeam, moveUntaken } from '@/common/utils/calendar.util'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { ResourceTypeEntity } from '@/modules/resources/entities/resource-type.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
@@ -78,21 +79,29 @@ export class ServicesService {
    * @param me The signed-in user, someone of the business.
    * @param serviceId The service's id.
    * @param dto The changes, already validated by `updateServiceSchema`.
-   * @returns The service as it is now.
+   * @returns The service as it is now, and its bookings to come whose person doesn't perform it anymore. Those nobody
+   * has taken went to someone who does, if anyone was free.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
    * `staffIds` isn't part of its business.
    * @throws ApiException `VALIDATION_FAILED` (400) for `staffIds` on a service that books a resource.
    */
-  async update(me: AuthUser, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<Service> {
+  async update(me: AuthUser, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<ServiceWithBookings> {
     const { service, business } = await this._find(me, serviceId)
     if (staffIds && service.resourceTypeId !== null) throw new ApiException('VALIDATION_FAILED', 'Nobody performs a service that books a resource.')
     this._serviceRepository.merge(service, fields)
     if (staffIds) service.staff = await this._findPerformers(business.id, staffIds)
-    return (await this._serviceRepository.save(service)).to(business.currency)
+    const { manager } = this._serviceRepository
+    await manager.transaction(async (transaction) => {
+      await lockTeam(transaction, business.id)
+      await transaction.save(service)
+      if (staffIds) await moveUntaken(transaction, business.id)
+    })
+    const affected = service.resourceTypeId === null ? await bookingsToCome(manager, { serviceId, staffId: Not(In(service.staff.map(({ id }) => id))) }) : []
+    return { ...service.to(business.currency), bookings: affected.map((booking) => booking.to()) }
   }
 
   /**
-   * Deletes a service for good, with its past bookings. Not while it has bookings to come.
+   * Deletes a service for good. Not while it has bookings to come; past ones are kept, with its name.
    *
    * @param me The signed-in user, someone of the business.
    * @param serviceId The service's id.
@@ -102,8 +111,12 @@ export class ServicesService {
    */
   async remove(me: AuthUser, serviceId: number): Promise<void> {
     const { service } = await this._find(me, serviceId)
-    if (await this._serviceRepository.manager.existsBy(BookingEntity, { serviceId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This service has bookings to come: cancel them first, or hide it.')
-    await this._serviceRepository.delete({ id: service.id })
+    await this._serviceRepository.manager.transaction(async (manager) => {
+      await lockTeam(manager, service.businessId)
+      if (await manager.existsBy(BookingEntity, { serviceId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This service has bookings to come: cancel them first, or hide it.')
+      if (await manager.existsBy(BookingEntity, { serviceId })) await manager.softDelete(ServiceEntity, { id: serviceId })
+      else await manager.delete(ServiceEntity, { id: serviceId })
+    })
   }
 
   //#endregion

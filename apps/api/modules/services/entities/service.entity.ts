@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne } from 'typeorm'
+import { Column, DeleteDateColumn, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne } from 'typeorm'
 
 import type { Currency, Service } from '@bookie/kit'
 
@@ -12,6 +12,7 @@ import { StaffEntity } from '@/modules/staff/entities/staff.entity'
  * - Performed by people of that business (`services_staff`): the owner, managers or staff. One with
  *   a type of resource is performed by nobody: a booking takes one of the business's resources of that type.
  * - Deleting the business deletes its services; deleting a staff account takes them off theirs.
+ * - One with bookings is kept once deleted, for them only ({@link ServiceEntity#deletedAt}).
  */
 @Entity('services')
 export class ServiceEntity extends BaseEntity {
@@ -84,6 +85,13 @@ export class ServiceEntity extends BaseEntity {
   @ManyToMany(() => StaffEntity, { onDelete: 'CASCADE' })
   @JoinTable({ name: 'services_staff', joinColumn: { name: 'service_id' }, inverseJoinColumn: { name: 'staff_id' } })
   staff: StaffEntity[]
+
+  /**
+   * When it was deleted, or `null`. Only one with bookings is kept, so they still show its name.
+   * TypeORM leaves it out of everything else, unless asked with `withDeleted`.
+   */
+  @DeleteDateColumn({ type: 'timestamptz' })
+  deletedAt: Date | null
 
   //#endregion
 
