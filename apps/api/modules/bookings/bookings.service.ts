@@ -45,6 +45,7 @@ export class BookingsService {
    * One the business makes is confirmed at once; any other confirms itself later (see `confirmationOf`),
    * and needs the user's phone number, so the business can reach them.
    * Without `staffId` it waits for someone to take it, unless only one person performs the service.
+   * It keeps the service's price of that moment.
    *
    * @param me The signed-in user, of any role.
    * @param dto The booking, already validated by `createBookingSchema`.
@@ -67,7 +68,7 @@ export class BookingsService {
     const { id } = await this._bookingRepository.manager.transaction(async (manager) => {
       const slot = await this._availabilityService.take(manager, service, new Date(startsAt), { staffId, guests })
       const customerId = customer ? await this._usersService.findOrCreateCustomer(manager, customer) : me.id
-      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), isAssigned: isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
+      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), price: service.price, currency: service.business.currency, isAssigned: isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
     })
     const booking = await this._read(id)
     if (booking.status === 'pending') void this._email('received', booking)
@@ -92,7 +93,7 @@ export class BookingsService {
    * Also how someone of the business takes a booking that waits for anyone, or gives it to someone.
    * Changed by its customer, it waits for the business again; by the business, it is confirmed, and its
    * customer emailed if the time, the guests or the person they had changed. A resource is chosen again, unless
-   * the business names one.
+   * the business names one. The price stays the one it was booked at.
    *
    * In the last {@link BOOKING_CHANGE_NOTICE} before it starts, only the business can change it.
    *
@@ -266,13 +267,13 @@ export class BookingsService {
   }
 
   /**
-   * Some bookings as the API sends them.
+   * Some bookings as the API sends them, even if their service, person, resource, business or customer was deleted.
    *
    * @param where Which ones.
    * @returns The bookings, by date.
    */
   private async _readAll(where: FindOptionsWhere<BookingEntity>): Promise<Booking[]> {
-    const bookings = await this._bookingRepository.find({ where, relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true }, order: { startsAt: 'ASC', id: 'ASC' } })
+    const bookings = await this._bookingRepository.find({ where, relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true }, withDeleted: true, order: { startsAt: 'ASC', id: 'ASC' } })
     return bookings.map((booking) => booking.to())
   }
 

@@ -1,6 +1,7 @@
 import { Check, Column, Entity, Exclusion, Index, JoinColumn, ManyToOne } from 'typeorm'
 
-import type { Booking, BookingStatus } from '@bookie/kit'
+import { CURRENCIES } from '@bookie/kit'
+import type { Booking, BookingStatus, Currency } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -18,7 +19,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  *   `bookings_place_check` makes sure it has one or the other.
  * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at` and the time, so a pending
  *   booking confirms itself without any task running.
- * - It goes with its business, service, staff member, resource or customer.
+ * - It outlives its business, service, staff member, resource and customer: those are kept, hidden, once
+ *   deleted. Load them with `withDeleted`.
  */
 @Entity('bookings')
 @Check('bookings_times_check', 'starts_at < ends_at')
@@ -104,6 +106,19 @@ export class BookingEntity extends BaseEntity {
   isAssigned: boolean
 
   /**
+   * What it costs, in the smallest unit of {@link BookingEntity#currency}: the service's price when it was booked.
+   * Neither a new price nor moving the booking changes it.
+   */
+  @Column({ type: 'integer' })
+  price: number
+
+  /**
+   * The currency of its price, one of {@link CURRENCIES}: the business's when it was booked.
+   */
+  @Column({ type: 'enum', enum: CURRENCIES, enumName: 'currency' })
+  currency: Currency
+
+  /**
    * Id of the customer's account, or placeholder.
    */
   @Index('bookings_customer_id_index')
@@ -186,6 +201,8 @@ export class BookingEntity extends BaseEntity {
       staff: staff && this.isAssigned ? { id: staff.id, firstName: staff.user.firstName, lastName: staff.user.lastName } : null,
       resource: resource && { id: resource.id, name: resource.name, type: resource.type.name },
       guests: this.guests,
+      price: this.price,
+      currency: this.currency,
       customer: { id: customer.id, firstName: customer.firstName, lastName: customer.lastName, phone: customer.phone },
       createdAt: this.createdAt.toISOString(),
     }
