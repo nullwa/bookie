@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm'
+import { Column, DeleteDateColumn, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm'
 
 import type { BusinessRole, Staff } from '@bookie/kit'
 
@@ -9,7 +9,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 /**
  * Someone who works for a business: its owner, a manager or a staff member.
  * - The owner has a row in each of their businesses, made with it. Anyone else has one: their account
- *   belongs to the business, and removing them deletes it, which deletes the row.
+ *   belongs to the business, and removing them deletes it, which deletes the row. If they had bookings, both
+ *   are kept for them only ({@link StaffEntity#deletedAt}), without anything to sign in with.
  * - Their role is on their account (`users.role`).
  */
 @Entity('staff')
@@ -45,6 +46,13 @@ export class StaffEntity extends BaseEntity {
   @ManyToOne(() => UserEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: UserEntity
+
+  /**
+   * When they were removed, or `null`. Only someone with bookings is kept, so they still show who performed them.
+   * TypeORM leaves them out of everything else, unless asked with `withDeleted`.
+   */
+  @DeleteDateColumn({ type: 'timestamptz' })
+  deletedAt: Date | null
 
   //#endregion
 

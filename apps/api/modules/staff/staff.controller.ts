@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
 import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 
-import { CreateStaffDto, IdParamsDto, ListStaffDto, ResetStaffPasswordDto, UpdateStaffDto, staffSchema, workplaceSchema } from '@bookie/kit'
-import type { AuthUser, Staff, Workplace } from '@bookie/kit'
+import { CreateStaffDto, IdParamsDto, ListStaffDto, ResetStaffPasswordDto, UpdateStaffDto, staffSchema, staffWithBookingsSchema, workplaceSchema } from '@bookie/kit'
+import type { AuthUser, Staff, StaffWithBookings, Workplace } from '@bookie/kit'
 
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
@@ -131,14 +131,14 @@ export class StaffController {
    *
    * @param params The id of the person's place in the business.
    * @param me The signed-in owner.
-   * @returns The person, deactivated.
+   * @returns The person, deactivated, and the bookings to come they still have.
    * @throws ApiException `FORBIDDEN` (403) for anyone but an owner.
    * @throws ApiException `NOT_FOUND` (404) if the owner has no such staff member.
    */
   @ApiDoc({
     summary: 'Deactivate a staff account',
-    description: 'Signs someone who works for the business out everywhere, at once, and keeps them from signing in. They stay in the list, with isActive false. Deactivating twice is fine. Owners only.',
-    response: staffSchema,
+    description: 'Signs someone who works for the business out everywhere, at once, and keeps them from signing in. They stay in the list, with isActive false. Their bookings to come are not cancelled: they are listed in bookings, to give to someone else, move or cancel. One nobody has taken goes to someone else if possible. Deactivating twice is fine. Owners only.',
+    response: staffWithBookingsSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The person's id in the staff list (id, not userId)." })
@@ -146,8 +146,8 @@ export class StaffController {
   @Roles('owner')
   @HttpCode(HttpStatus.OK)
   @Post(':id/deactivate')
-  deactivate(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Staff> {
-    return this._staffService.setActive(me, id, false)
+  deactivate(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<StaffWithBookings> {
+    return this._staffService.deactivate(me, id)
   }
 
   /**
@@ -171,7 +171,7 @@ export class StaffController {
   @HttpCode(HttpStatus.OK)
   @Post(':id/reactivate')
   reactivate(@Param() { id }: IdParamsDto, @CurrentUser() me: AuthUser): Promise<Staff> {
-    return this._staffService.setActive(me, id, true)
+    return this._staffService.reactivate(me, id)
   }
 
   /**
@@ -184,7 +184,7 @@ export class StaffController {
    */
   @ApiDoc({
     summary: 'Delete a staff account',
-    description: 'Deletes the account of someone who works for the business, for good: they are signed out everywhere, and their username is free again. Their past bookings go too, and it is refused while they have bookings to come (CONFLICT). To keep it, deactivate it instead. Owners only.',
+    description: 'Deletes the account of someone who works for the business, for good: they are signed out everywhere, and their username is free again. Their past bookings are kept, with their name. Refused while they have bookings to come (CONFLICT). To keep it, deactivate it instead. Owners only.',
     errors: ['FORBIDDEN', 'NOT_FOUND', 'CONFLICT'],
   })
   @ApiParam({ name: 'id', type: 'integer', description: "The person's id in the staff list (id, not userId)." })

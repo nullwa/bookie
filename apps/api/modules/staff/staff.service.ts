@@ -4,16 +4,17 @@ import { IsNull, MoreThan, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
 import { ROLE_ABILITIES, staffEmail } from '@bookie/kit'
-import type { AuthUser, Business, BusinessRole, CreateStaffDto, Staff, StaffRole, Workplace } from '@bookie/kit'
+import type { AuthUser, Business, BusinessRole, CreateStaffDto, Staff, StaffRole, StaffWithBookings, Workplace } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
-import { lockTeam, moveUntaken } from '@/common/utils/calendar.util'
+import { bookingsToCome, lockTeam, moveUntaken } from '@/common/utils/calendar.util'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { LoginAttemptEntity } from '@/modules/users/entities/login-attempt.entity'
 import { UserSessionEntity } from '@/modules/users/entities/user-session.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
+import { UsersService } from '@/modules/users/users.service'
 
 /**
  * The people who work for a business (`staff`), its owner included.
@@ -24,7 +25,10 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  */
 @Injectable()
 export class StaffService {
-  constructor(@InjectRepository(StaffEntity) private readonly _staffRepository: Repository<StaffEntity>) {}
+  constructor(
+    @InjectRepository(StaffEntity) private readonly _staffRepository: Repository<StaffEntity>,
+    private readonly _usersService: UsersService
+  ) {}
 
   //#region Staff
 
@@ -141,30 +145,44 @@ export class StaffService {
   }
 
   /**
-   * Deactivates or reactivates the account of someone who works for a business.
-   * Deactivated, they are signed out everywhere and can't sign in, but stay in the list. The bookings
-   * nobody has taken no longer count on them.
+   * Deactivates the account of someone who works for a business.
+   * They are signed out everywhere and can't sign in, but stay in the list. The bookings nobody has taken go to
+   * someone else, if there is anyone; their other ones stay, and are given with the answer.
    *
    * @param me The signed-in owner.
    * @param staffId The person's place in the business.
-   * @param isActive `false` to deactivate, `true` to reactivate.
+   * @returns The person as they are now, and the bookings to come they still have.
+   * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
+   * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
+   */
+  async deactivate(me: AuthUser, staffId: number): Promise<StaffWithBookings> {
+    const staff = await this._change(me, staffId, async (manager, user, businessId) => {
+      await manager.update(UserEntity, { id: user.id }, { isActive: false })
+      await manager.delete(UserSessionEntity, { userId: user.id })
+      await moveUntaken(manager, businessId)
+    })
+    return { ...staff, bookings: (await bookingsToCome(this._staffRepository.manager, { staffId })).map((booking) => booking.to()) }
+  }
+
+  /**
+   * Lets someone deactivated sign in and be booked again.
+   *
+   * @param me The signed-in owner.
+   * @param staffId The person's place in the business.
    * @returns The person as they are now.
    * @throws ApiException `NOT_FOUND` (404) if nobody has this id, or not in a business of the owner.
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
    */
-  setActive(me: AuthUser, staffId: number, isActive: boolean): Promise<Staff> {
-    return this._change(me, staffId, async (manager, user, businessId) => {
-      await manager.update(UserEntity, { id: user.id }, { isActive })
-      if (isActive) return
-      await manager.delete(UserSessionEntity, { userId: user.id })
-      await moveUntaken(manager, businessId)
+  reactivate(me: AuthUser, staffId: number): Promise<Staff> {
+    return this._change(me, staffId, async (manager, user) => {
+      await manager.update(UserEntity, { id: user.id }, { isActive: true })
     })
   }
 
   /**
    * Deletes the account of someone who works for a business, for good: they are signed out everywhere,
    * and their username is free again. Not while they have bookings to come, or
-   * one nobody has taken that only they can perform; past ones go with them.
+   * one nobody has taken that only they can perform; past ones are kept, with their name.
    *
    * @param me The signed-in owner.
    * @param staffId The person's place in the business.
@@ -179,7 +197,7 @@ export class StaffService {
       await manager.update(UserEntity, { id: user.id }, { isActive: false })
       await moveUntaken(manager, businessId)
       if (await manager.existsBy(BookingEntity, { staffId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This staff member has bookings to come: move or cancel them first.')
-      await manager.delete(UserEntity, { id: user.id })
+      await this._usersService.erase(manager, [user.id], { keepsNames: true })
     })
   }
 
