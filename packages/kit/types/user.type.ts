@@ -61,6 +61,9 @@ export interface User {
  * An account as an administrator sees it in the list, with the businesses they own or work for.
  */
 export interface UserWithBusinesses extends User {
+  /**
+   * The businesses they own or work for, the first joined first. Empty for a client or an admin.
+   */
   businesses: Pick<Business, 'id' | 'name' | 'slug'>[]
 }
 
@@ -69,8 +72,23 @@ export interface UserWithBusinesses extends User {
  * `total` counts those of every page, `perPage` is how many a page has at most.
  */
 export interface UserPage {
+  /**
+   * The accounts of this page, the newest first.
+   */
   users: UserWithBusinesses[]
+
+  /**
+   * The number of this page, from `1`.
+   */
   page: number
+
+  /**
+   * How many a page has at most.
+   */
   perPage: number
+
+  /**
+   * How many accounts there are on every page together.
+   */
   total: number
 }

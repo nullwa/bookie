@@ -33,6 +33,10 @@ export interface Business {
   description: string | null
   phone: string | null
   address: string | null
+
+  /**
+   * Address of the logo, or `null` for none.
+   */
   logoUrl: string | null
   timezone: string
   currency: Currency
@@ -46,7 +50,14 @@ export interface Business {
  * @example { id: 4, url: 'http://localhost:4000/uploads/0b8f6c1e-2f0a-4b57-9a35-6f0d4c0d3f11.jpg' }
  */
 export interface BusinessPhoto {
+  /**
+   * The photo's id.
+   */
   id: number
+
+  /**
+   * The address of the picture, for anyone.
+   */
   url: string
 }
 
@@ -55,6 +66,9 @@ export interface BusinessPhoto {
  * its owner first.
  */
 export interface BusinessWithStaff extends Business {
+  /**
+   * Its photos, in the order the owner chose.
+   */
   photos: BusinessPhoto[]
   staff: Staff[]
 }
@@ -89,6 +103,9 @@ export interface PublicService extends Pick<Service, 'id' | 'name' | 'descriptio
  * Its photos, its week, from Monday, in its `timezone`, and the services they can book, by name.
  */
 export interface BusinessProfile extends BusinessSummary {
+  /**
+   * Its photos, in the order the owner chose.
+   */
   photos: BusinessPhoto[]
   hours: OpeningRange[]
   services: PublicService[]
@@ -102,12 +119,39 @@ export interface BusinessProfile extends BusinessSummary {
  * @example { id: 9, firstName: 'Ada', lastName: 'Lovelace', phone: '+21620123456', bookings: 6, noShows: 1, lastVisitAt: '2026-12-20T13:00:00.000Z' }
  */
 export interface BusinessCustomer {
+  /**
+   * The customer's id, for `GET /bookings?businessId=&customerId=`.
+   */
   id: number
+
+  /**
+   * Their first name.
+   */
   firstName: string
+
+  /**
+   * Their last name.
+   */
   lastName: string
+
+  /**
+   * Their phone number, or `null` if they gave none.
+   */
   phone: string | null
+
+  /**
+   * How many bookings they have in this business, past and to come, without the cancelled ones.
+   */
   bookings: number
+
+  /**
+   * How many of these they didn't come to.
+   */
   noShows: number
+
+  /**
+   * When the last one they came to started, in UTC, or `null` if there is none.
+   */
   lastVisitAt: string | null
 }
 
@@ -116,8 +160,23 @@ export interface BusinessCustomer {
  * `total` counts those of every page, `perPage` is how many a page has at most.
  */
 export interface BusinessCustomerPage {
+  /**
+   * The customers of this page, by name.
+   */
   customers: BusinessCustomer[]
+
+  /**
+   * The number of this page, from `1`.
+   */
   page: number
+
+  /**
+   * How many a page has at most.
+   */
   perPage: number
+
+  /**
+   * How many customers there are on every page together.
+   */
   total: number
 }

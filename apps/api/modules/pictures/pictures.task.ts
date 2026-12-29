@@ -9,8 +9,16 @@ import { PicturesService } from '@/modules/pictures/pictures.service'
  */
 @Injectable()
 export class PicturesTasks {
+  /**
+   * Logs what each run deleted, and its failures.
+   */
   private readonly _logger = new Logger(PicturesTasks.name)
 
+  /**
+   * Gets what the task needs from Nest.
+   *
+   * @param _picturesService Deletes the files.
+   */
   constructor(private readonly _picturesService: PicturesService) {}
 
   /**

@@ -61,8 +61,23 @@ export interface Booking {
  * `total` counts those of every page, `perPage` is how many a page has at most.
  */
 export interface BookingPage {
+  /**
+   * The bookings of this page, in the order asked for.
+   */
   bookings: Booking[]
+
+  /**
+   * The number of this page, from `1`.
+   */
   page: number
+
+  /**
+   * How many a page has at most.
+   */
   perPage: number
+
+  /**
+   * How many bookings there are on every page together.
+   */
   total: number
 }

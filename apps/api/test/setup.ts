@@ -49,6 +49,10 @@ await dataSource.destroy()
 // The writes: the app built by each test (ConfigModule) then reads the test database's URL, and no SMTP server.
 process.env.DATABASE_URL = testUrl.toString()
 process.env.MAIL_HOST = ''
+
+/**
+ * The temporary folder of the pictures the tests upload, deleted when they end.
+ */
 const uploads = mkdtempSync(join(tmpdir(), 'bookie-uploads-'))
 process.env.API_UPLOADS_DIR = uploads
 process.on('exit', () => rmSync(uploads, { recursive: true, force: true }))

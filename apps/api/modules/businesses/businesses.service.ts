@@ -22,6 +22,12 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  */
 @Injectable()
 export class BusinessesService {
+  /**
+   * Gets what the service needs from Nest.
+   *
+   * @param _businessRepository The businesses, and the manager for the other tables.
+   * @param _picturesService Keeps the files of the logos and photos.
+   */
   constructor(
     @InjectRepository(BusinessEntity) private readonly _businessRepository: Repository<BusinessEntity>,
     private readonly _picturesService: PicturesService

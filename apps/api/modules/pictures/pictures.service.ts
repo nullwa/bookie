@@ -20,8 +20,17 @@ import { UPLOADS_PATH } from '@/config/uploads.config'
  */
 @Injectable()
 export class PicturesService {
+  /**
+   * Logs the files that couldn't be deleted.
+   */
   private readonly _logger = new Logger(PicturesService.name)
 
+  /**
+   * Gets what the service needs from Nest.
+   *
+   * @param _dataSource The database, to find which pictures are shown.
+   * @param _configService The configuration, for `API_UPLOADS_DIR` and `API_URL`.
+   */
   constructor(
     @InjectDataSource() private readonly _dataSource: DataSource,
     private readonly _configService: ConfigService<Env, true>
