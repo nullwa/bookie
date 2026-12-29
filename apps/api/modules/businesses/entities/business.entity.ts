@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm'
+import { Column, DeleteDateColumn, Entity, Index, JoinColumn, ManyToOne } from 'typeorm'
 
 import { CURRENCIES } from '@bookie/kit'
 import type { Business, Currency } from '@bookie/kit'
@@ -9,11 +9,12 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 /**
  * A business that takes bookings.
  * - How many an owner can have depends on their plan (`PLAN_MAX_BUSINESSES` in `@bookie/kit`).
- * - Deleting the owner's account deletes their businesses.
+ * - Deleting the owner's account deletes their businesses. One with bookings is kept, for its customers'
+ *   history only ({@link BusinessEntity#deletedAt}); its slug is free again.
  * - The API answers with a {@link Business}, made by {@link BusinessEntity#to}.
  */
 @Entity('businesses')
-@Unique('businesses_slug_unique', ['slug'])
+@Index('businesses_slug_unique', ['slug'], { unique: true, where: 'deleted_at IS NULL' })
 export class BusinessEntity extends BaseEntity {
   //#region Properties
 
@@ -75,6 +76,13 @@ export class BusinessEntity extends BaseEntity {
    */
   @Column({ type: 'enum', enum: CURRENCIES, enumName: 'currency', default: 'TND' })
   currency: Currency
+
+  /**
+   * When it was deleted, or `null`. Only one with bookings is kept, so they still show its name.
+   * TypeORM leaves it out of everything else, unless asked with `withDeleted`.
+   */
+  @DeleteDateColumn({ type: 'timestamptz' })
+  deletedAt: Date | null
 
   //#endregion
 

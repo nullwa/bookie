@@ -111,7 +111,7 @@ export class BusinessesService {
   private async _freeSlug(manager: EntityManager, name: string): Promise<string> {
     await manager.query("SELECT pg_advisory_xact_lock(hashtext('businesses_slug'))")
     const base = slugify(name) || 'business'
-    const rows = await manager.query<{ slug: string }[]>('SELECT slug FROM businesses WHERE slug = $1 OR starts_with(slug, $2)', [base, `${base}-`])
+    const rows = await manager.query<{ slug: string }[]>('SELECT slug FROM businesses WHERE deleted_at IS NULL AND (slug = $1 OR starts_with(slug, $2))', [base, `${base}-`])
     const taken = new Set(rows.map(({ slug }) => slug))
     let slug = base
     for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
