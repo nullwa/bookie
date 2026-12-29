@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, IsNull, MoreThan, Repository } from 'typeorm'
+import { In, IsNull, MoreThan, Not, Repository } from 'typeorm'
 
 import type { AuthUser, Business, CreateServiceDto, Service, UpdateServiceDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
+import { ResourceTypeEntity } from '@/modules/resources/entities/resource-type.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { StaffService } from '@/modules/staff/staff.service'
@@ -29,14 +30,17 @@ export class ServicesService {
    *
    * @param me The signed-in user, someone of the business.
    * @param dto The new service and its business, already validated by `createServiceSchema`.
-   * @returns The service. The owner performs it unless the request names others.
+   * @returns The service. Unless the request names others, everyone but the owner performs it, or the owner
+   * if they work alone; nobody performs one that books a resource.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, the user isn't part of it, or
-   * one of `staffIds` isn't.
+   * one of `staffIds` isn't, or there is no such approved type of resource.
    */
   async create(me: AuthUser, { businessId, staffIds, ...fields }: CreateServiceDto): Promise<Service> {
     const { ownerId, currency } = await this._staffService.findBusiness(me, businessId)
     const service = this._serviceRepository.create({ ...fields, businessId })
-    service.staff = staffIds ? await this._findPerformers(businessId, staffIds) : await this._serviceRepository.manager.findBy(StaffEntity, { businessId, userId: ownerId })
+    service.resourceType = fields.resourceTypeId === null ? null : await this._serviceRepository.manager.findOneBy(ResourceTypeEntity, { id: fields.resourceTypeId, isApproved: true })
+    if (fields.resourceTypeId !== null && !service.resourceType) throw new ApiException('NOT_FOUND', 'This type of resource does not exist, or is not approved yet.')
+    service.staff = staffIds ? await this._findPerformers(businessId, staffIds) : service.resourceTypeId !== null ? [] : await this._defaultPerformers(businessId, ownerId)
     return (await this._serviceRepository.save(service)).to(currency)
   }
 
@@ -50,7 +54,7 @@ export class ServicesService {
    */
   async list(me: AuthUser, businessId: number): Promise<Service[]> {
     const { currency } = await this._staffService.findBusiness(me, businessId)
-    const services = await this._serviceRepository.find({ where: { businessId }, relations: { staff: true }, order: { name: 'ASC', id: 'ASC' } })
+    const services = await this._serviceRepository.find({ where: { businessId }, relations: { staff: true, resourceType: true }, order: { name: 'ASC', id: 'ASC' } })
     return services.map((service) => service.to(currency))
   }
 
@@ -77,9 +81,11 @@ export class ServicesService {
    * @returns The service as it is now.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, or the user or one of
    * `staffIds` isn't part of its business.
+   * @throws ApiException `VALIDATION_FAILED` (400) for `staffIds` on a service that books a resource.
    */
   async update(me: AuthUser, serviceId: number, { staffIds, ...fields }: UpdateServiceDto): Promise<Service> {
     const { service, business } = await this._find(me, serviceId)
+    if (staffIds && service.resourceTypeId !== null) throw new ApiException('VALIDATION_FAILED', 'Nobody performs a service that books a resource.')
     this._serviceRepository.merge(service, fields)
     if (staffIds) service.staff = await this._findPerformers(business.id, staffIds)
     return (await this._serviceRepository.save(service)).to(business.currency)
@@ -115,10 +121,23 @@ export class ServicesService {
    * its business.
    */
   private async _find(me: AuthUser, serviceId: number): Promise<{ service: ServiceEntity; business: Business }> {
-    const service = await this._serviceRepository.findOne({ where: { id: serviceId }, relations: { staff: true } })
+    const service = await this._serviceRepository.findOne({ where: { id: serviceId }, relations: { staff: true, resourceType: true } })
     const business = service && (await this._staffService.findBusinessOrNull(me, service.businessId))
     if (!business) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     return { service, business }
+  }
+
+  /**
+   * Who performs a new service when nobody is named.
+   *
+   * @param businessId The business's id.
+   * @param ownerId The owner's account.
+   * @returns Everyone but the owner whose account is active; the owner if there is nobody else.
+   */
+  private async _defaultPerformers(businessId: number, ownerId: number): Promise<StaffEntity[]> {
+    const { manager } = this._serviceRepository
+    const team = await manager.findBy(StaffEntity, { businessId, userId: Not(ownerId), user: { isActive: true } })
+    return team.length ? team : manager.findBy(StaffEntity, { businessId, userId: ownerId })
   }
 
   /**

@@ -7,6 +7,7 @@ import { ROLE_ABILITIES, staffEmail } from '@bookie/kit'
 import type { AuthUser, Business, BusinessRole, CreateStaffDto, Staff, StaffRole, Workplace } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { lockTeam, moveUntaken } from '@/common/utils/calendar.util'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
@@ -141,7 +142,8 @@ export class StaffService {
 
   /**
    * Deactivates or reactivates the account of someone who works for a business.
-   * Deactivated, they are signed out everywhere and can't sign in, but stay in the list.
+   * Deactivated, they are signed out everywhere and can't sign in, but stay in the list. The bookings
+   * nobody has taken no longer count on them.
    *
    * @param me The signed-in owner.
    * @param staffId The person's place in the business.
@@ -151,15 +153,18 @@ export class StaffService {
    * @throws ApiException `FORBIDDEN` (403) on the owner's own account.
    */
   setActive(me: AuthUser, staffId: number, isActive: boolean): Promise<Staff> {
-    return this._change(me, staffId, async (manager, user) => {
+    return this._change(me, staffId, async (manager, user, businessId) => {
       await manager.update(UserEntity, { id: user.id }, { isActive })
-      if (!isActive) await manager.delete(UserSessionEntity, { userId: user.id })
+      if (isActive) return
+      await manager.delete(UserSessionEntity, { userId: user.id })
+      await moveUntaken(manager, businessId)
     })
   }
 
   /**
    * Deletes the account of someone who works for a business, for good: they are signed out everywhere,
-   * and their username is free again. Not while they have bookings to come; past ones go with them.
+   * and their username is free again. Not while they have bookings to come, or
+   * one nobody has taken that only they can perform; past ones go with them.
    *
    * @param me The signed-in owner.
    * @param staffId The person's place in the business.
@@ -169,7 +174,10 @@ export class StaffService {
    */
   async remove(me: AuthUser, staffId: number): Promise<void> {
     await this._staffRepository.manager.transaction(async (manager) => {
-      const { user } = await this._lockStaff(manager, me, staffId)
+      const { user, businessId } = await this._lockStaff(manager, me, staffId)
+      // So that the bookings nobody has taken go to someone else.
+      await manager.update(UserEntity, { id: user.id }, { isActive: false })
+      await moveUntaken(manager, businessId)
       if (await manager.existsBy(BookingEntity, { staffId, cancelledAt: IsNull(), endsAt: MoreThan(new Date()) })) throw new ApiException('CONFLICT', 'This staff member has bookings to come: move or cancel them first.')
       await manager.delete(UserEntity, { id: user.id })
     })
@@ -227,6 +235,7 @@ export class StaffService {
 
   /**
    * Someone's place in a business the user is part of, with their account, locked until the transaction ends.
+   * So is the calendar of the business ({@link lockTeam}).
    * Someone in another business answers exactly as an id nobody has, so ids tell nothing.
    *
    * @param manager The transaction.
@@ -239,6 +248,8 @@ export class StaffService {
    * manager's.
    */
   private async _lockStaff(manager: EntityManager, me: AuthUser, staffId: number): Promise<StaffEntity> {
+    const place = await manager.findOneBy(StaffEntity, { id: staffId })
+    if (place) await lockTeam(manager, place.businessId)
     const staff = await manager.findOne(StaffEntity, { where: { id: staffId }, lock: { mode: 'pessimistic_write' } })
     const business = staff && (await this._findBusinessOrNull(manager, me, staff.businessId))
     if (!business) throw new ApiException('NOT_FOUND', 'This staff member does not exist.')
@@ -252,14 +263,14 @@ export class StaffService {
    *
    * @param me The signed-in user.
    * @param staffId The person's place in the business.
-   * @param change Makes the change, given the transaction and the account.
+   * @param change Makes the change, given the transaction, the account and the business's id.
    * @returns The person as they are now.
    * @throws ApiException `NOT_FOUND` (404) or `FORBIDDEN` (403), as {@link StaffService#_lockStaff}.
    */
-  private _change(me: AuthUser, staffId: number, change: (manager: EntityManager, user: UserEntity) => Promise<void>): Promise<Staff> {
+  private _change(me: AuthUser, staffId: number, change: (manager: EntityManager, user: UserEntity, businessId: number) => Promise<void>): Promise<Staff> {
     return this._staffRepository.manager.transaction(async (manager) => {
       const staff = await this._lockStaff(manager, me, staffId)
-      await change(manager, staff.user)
+      await change(manager, staff.user, staff.businessId)
       staff.user = await manager.findOneByOrFail(UserEntity, { id: staff.userId })
       return staff.to()
     })

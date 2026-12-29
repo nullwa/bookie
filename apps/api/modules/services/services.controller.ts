@@ -38,7 +38,7 @@ export class ServicesController {
   @ApiDoc({
     summary: 'Create a service',
     description:
-      'Adds a service clients can book. duration is in minutes, price in the smallest unit of the business currency: millimes for TND (25000 is 25 TND), cents for EUR and USD (2500 is 25 EUR). staffIds are the people who perform it, by their id in the staff list: the owner, managers or staff. Without it, the owner does. Needs the service:mod ability (the owner and managers have it).',
+      'Adds a service clients can book. duration is in minutes, price in the smallest unit of the business currency: millimes for TND (25000 is 25 TND), cents for EUR and USD (2500 is 25 EUR). staffIds are the people who perform it, by their id in the staff list: the owner, managers or staff. Without it, everyone but the owner does, or the owner if they work alone. As many bookings can be made at once as there are people who perform it. With resourceTypeId (one of GET /resources/types), nobody performs it: a booking takes one of the business\'s resources of that type (POST /resources), e.g. a table or a court, and staffIds is refused. It can\'t change afterwards. Needs the service:mod ability (the owner and managers have it).',
     status: HttpStatus.CREATED,
     response: serviceSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],

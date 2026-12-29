@@ -4,11 +4,13 @@ import type { Currency, Service } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { ResourceTypeEntity } from '@/modules/resources/entities/resource-type.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 
 /**
  * Something clients can book at a business.
- * - Performed by people of that business (`services_staff`): the owner, managers or staff.
+ * - Performed by people of that business (`services_staff`): the owner, managers or staff. One with
+ *   a type of resource is performed by nobody: a booking takes one of the business's resources of that type.
  * - Deleting the business deletes its services; deleting a staff account takes them off theirs.
  */
 @Entity('services')
@@ -29,6 +31,20 @@ export class ServiceEntity extends BaseEntity {
   @ManyToOne(() => BusinessEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'business_id' })
   business: BusinessEntity
+
+  /**
+   * Id of the type of resource a booking takes, or `null` when someone performs it. Never changes.
+   */
+  @Column({ type: 'integer', nullable: true })
+  resourceTypeId: number | null
+
+  /**
+   * The type of resource a booking takes, or `null` when someone performs it.
+   * Not loaded unless asked for; {@link ServiceEntity#to} needs it.
+   */
+  @ManyToOne(() => ResourceTypeEntity)
+  @JoinColumn({ name: 'resource_type_id' })
+  resourceType: ResourceTypeEntity | null
 
   /**
    * The name clients see.
@@ -75,7 +91,7 @@ export class ServiceEntity extends BaseEntity {
 
   /**
    * The service as the API sends it.
-   * Load {@link ServiceEntity#staff} first.
+   * Load {@link ServiceEntity#staff} and {@link ServiceEntity#resourceType} first.
    *
    * @param currency The business's currency, which the price is in.
    * @returns A {@link Service}: every column, and the ids of the people who perform it, in order.
@@ -84,6 +100,7 @@ export class ServiceEntity extends BaseEntity {
     return {
       id: this.id,
       businessId: this.businessId,
+      resourceType: this.resourceType && { id: this.resourceType.id, name: this.resourceType.name },
       name: this.name,
       description: this.description,
       duration: this.duration,
