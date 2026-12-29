@@ -4,6 +4,7 @@ import { weekdayOf, zonedInstant } from '@bookie/kit'
 
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import type { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
 
 /**
@@ -13,6 +14,7 @@ import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
  *   the next one.
  * - Blocked for its first manager for a week from tomorrow, and for its last person on the afternoon of
  *   the next weekday.
+ * - Blocked for its first resource, if it has any, for a week in 20 days.
  *
  * @param manager The transaction to write through.
  * @param businesses The seeded businesses.
@@ -25,13 +27,16 @@ export async function seedAvailabilities(manager: EntityManager, businesses: Bus
     const dateIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
     const at = (days: number, hour: number) => zonedInstant(dateIn(days), hour * 60, timezone)
     const nextWeekday = [1, 2, 3].find((days) => weekdayOf(dateIn(days)) <= 5)!
-    const block = (startsAt: Date, endsAt: Date, reason: string, staffId: number | null = null) => manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId, startsAt, endsAt, reason })
+    const block = (startsAt: Date, endsAt: Date, reason: string, staffId: number | null = null, resourceId: number | null = null) => manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId, resourceId, startsAt, endsAt, reason })
+
+    const resource = await manager.findOne(ResourceEntity, { where: { businessId }, order: { id: 'ASC' } })
 
     await manager.save([
       ...[1, 2, 3, 4, 5].flatMap((weekday) => [open(weekday, 9, 13), open(weekday, 14, 18)]),
       open(6, 9, 13),
       block(at(30, 0), at(31, 0), 'Closed for works'),
       manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId: null, startsAt: at(nextWeekday, 17), endsAt: at(nextWeekday, 18), weekly: true, reason: 'Team meeting' }),
+      ...(resource ? [block(at(20, 0), at(27, 0), 'Under repair', null, resource.id)] : []),
       block(at(1, 0), at(8, 0), 'Holidays', team[1]!.id),
       block(at(nextWeekday, 14), at(nextWeekday, 18), 'Training', team.at(-1)!.id),
     ])

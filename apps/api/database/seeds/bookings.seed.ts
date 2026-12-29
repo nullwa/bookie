@@ -25,7 +25,7 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
   const dateIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
   const dates = [-7, -6, -5, -4, 10, 11, 12, 13].map(dateIn).filter((date) => weekdayOf(date) <= 5)
 
-  for (const [index, { id: businessId, timezone }] of businesses.entries()) {
+  for (const [index, { id: businessId, timezone, currency }] of businesses.entries()) {
     const placeholder = await manager.save(manager.create(UserEntity, { firstName: 'Walk-in', lastName: `Customer ${index + 1}`, phone: `+2162000000${index + 1}` }))
     const customers = [clients[0]!, ...clients.slice(1 + index * 3, 4 + index * 3), placeholder]
     const team = staff.filter((member) => member.businessId === businessId)
@@ -43,6 +43,8 @@ export async function seedBookings(manager: EntityManager, businesses: BusinessE
         staffId: member?.id ?? null,
         resourceId: table?.id ?? null,
         guests: table && Math.max(1, table.capacity - (position % 2)),
+        price: service.price,
+        currency,
         isAssigned: service.staff.length <= 1 || position % 4 !== 1 || startsAt.getTime() < Date.now(),
         customerId: customers[position % customers.length]!.id,
         startsAt,
