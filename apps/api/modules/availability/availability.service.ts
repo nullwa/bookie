@@ -1,20 +1,19 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, IsNull, MoreThan, Repository } from 'typeorm'
+import { In, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
 import { SLOT_STEP, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
 import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, Period, SetOpeningHoursDto, Slot, SlotOptions } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
-import { Calendar, applyMoves, lockTeam, moveUntaken, occurrencesOf } from '@/common/utils/calendar.util'
+import { Calendar, applyMoves, bookingsToCome, lockTeam, moveUntaken, occurrencesOf } from '@/common/utils/calendar.util'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
-import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
-import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import type { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { StaffService } from '@/modules/staff/staff.service'
-import type { ResourceEntity } from '@/modules/resources/entities/resource.entity'
+import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 
 /**
  * The calendar of businesses (`availabilities`), and when their services can be booked.
@@ -74,10 +73,12 @@ export class AvailabilityService {
    * @param startsAt When it starts.
    * @param options Who or which resource, and the booking being moved.
    * @returns Who performs it or holds its time, or which resource is kept, and when.
+   * @throws ApiException `NOT_FOUND` (404) if the service was deleted in the meantime.
    * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then, or no such resource is free.
    */
   async take(manager: EntityManager, service: ServiceEntity, startsAt: Date, options: SlotOptions): Promise<Period & { staffId: number | null; resourceId: number | null }> {
     await lockTeam(manager, service.businessId)
+    if (!(await manager.existsBy(ServiceEntity, { id: service.id }))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     const date = zonedDate(startsAt, service.business.timezone)
     const calendar = await this._loadDay(manager, service, date)
     const slot = (await this._slotsOf(service, date, calendar, options, manager)).find((candidate) => Date.parse(candidate.startsAt) === startsAt.getTime())
@@ -101,28 +102,34 @@ export class AvailabilityService {
    *
    * @param me The signed-in user, someone of the business.
    * @param businessId The business's id.
-   * @returns The week, from Monday.
+   * @returns The week, from Monday, and the bookings to come outside of it.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
   async readHours(me: AuthUser, businessId: number): Promise<OpeningHours> {
-    await this._staffService.findBusiness(me, businessId)
+    const { timezone } = await this._staffService.findBusiness(me, businessId)
     const hours = await this._availabilityRepository.find({ where: { type: 'hours', businessId }, order: { weekday: 'ASC', opensAt: 'ASC' } })
-    return { businessId, hours: hours.map((range) => range.toRange()) }
+    const isOpen = ({ startsAt, endsAt }: BookingEntity) => {
+      const date = zonedDate(startsAt, timezone)
+      return joined(hours.filter(({ weekday }) => weekday === weekdayOf(date))).some(({ opensAt, closesAt }) => zonedInstant(date, opensAt, timezone) <= startsAt && endsAt <= zonedInstant(date, closesAt, timezone))
+    }
+    const outside = (await bookingsToCome(this._availabilityRepository.manager, { businessId })).filter((booking) => !isOpen(booking))
+    return { businessId, hours: hours.map((range) => range.toRange()), bookings: outside.map((booking) => booking.to()) }
   }
 
   /**
    * Replaces the week of a business.
-   * Locks the business, so two weeks saved together don't mix.
+   * Locks its calendar, so two weeks saved together don't mix, nor does a booking being made. Bookings to come outside
+   * the new hours stay, and are given with them, for the business to move or cancel.
    *
    * @param me The signed-in user, someone of the business.
    * @param dto The whole week, already validated by `setOpeningHoursSchema`.
-   * @returns The week as it is now.
+   * @returns The week as it is now, and the bookings to come outside of it.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
   async setHours(me: AuthUser, { businessId, hours }: SetOpeningHoursDto): Promise<OpeningHours> {
     await this._staffService.findBusiness(me, businessId)
     await this._availabilityRepository.manager.transaction(async (manager) => {
-      await manager.findOne(BusinessEntity, { where: { id: businessId }, lock: { mode: 'pessimistic_write' } })
+      await lockTeam(manager, businessId)
       await manager.delete(AvailabilityEntity, { type: 'hours', businessId })
       await manager.save(hours.map(({ weekday, opensAt, closesAt }) => manager.create(AvailabilityEntity, { type: 'hours', businessId, weekday, opensAt: minutesOf(opensAt), closesAt: minutesOf(closesAt) })))
     })
@@ -134,9 +141,10 @@ export class AvailabilityService {
   //#region Blocked time
 
   /**
-   * Blocks a time in a business's calendar, for everyone or for one person, once or every week.
+   * Blocks a time in a business's calendar, for everyone, one person or one resource, once or every week.
    * Two dates block whole days, from midnight to midnight in the business's time zone. A person's time can
-   * only be blocked within the opening hours; the whole business's, at any time. Nothing can be blocked in
+   * only be blocked within the opening hours; a resource's or the whole business's, at any time. An owner's own time
+   * is blocked in all of their businesses. Nothing can be blocked in
    * the past, but today can still be blocked whole.
    *
    * The bookings to come then stay, and are given with it, for the business to move or cancel. Only those
@@ -145,15 +153,16 @@ export class AvailabilityService {
    * @param me The signed-in user, someone of the business.
    * @param dto The time, already validated by `createBlockedTimeSchema`.
    * @returns The blocked time, and the bookings to come during it.
-   * @throws ApiException `NOT_FOUND` (404) if there is no such business or person in it, or the user
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business, or person or resource in it, or the user
    * isn't part of the business.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
    * @throws ApiException `VALIDATION_FAILED` (400) for a time in the past, or a person's outside the
    * opening hours.
    */
-  async block(me: AuthUser, { businessId, staffId, startsAt, endsAt, weekly, reason }: CreateBlockedTimeDto): Promise<BlockedTime> {
+  async block(me: AuthUser, { businessId, staffId, resourceId, startsAt, endsAt, weekly, reason }: CreateBlockedTimeDto): Promise<BlockedTime> {
     const { timezone } = await this._staffService.findBusiness(me, businessId)
     if (staffId !== null) await this._staffService.assertWorksFor(businessId, staffId)
+    if (resourceId !== null && !(await this._availabilityRepository.manager.existsBy(ResourceEntity, { id: resourceId, businessId }))) throw new ApiException('NOT_FOUND', 'This resource does not exist.')
     await this._assertCanBlock(me, businessId, staffId)
 
     const wholeDays = isDate(startsAt)
@@ -165,12 +174,13 @@ export class AvailabilityService {
     if (staffId !== null) await (wholeDays ? this._assertOpenBetween(businessId, startsAt, endsAt) : this._assertWithinHours(businessId, timezone, start, end))
 
     const block = await this._availabilityRepository.manager.transaction(async (manager) => {
-      await lockTeam(manager, businessId)
-      const saved = await manager.save(manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId, startsAt: start, endsAt: end, weekly, reason }))
-      if (staffId !== null) await moveUntaken(manager, businessId)
+      const businessIds = staffId === null ? [businessId] : await this._workplacesOf(manager, staffId)
+      await lockTeam(manager, ...businessIds)
+      const saved = await manager.save(manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId, resourceId, startsAt: start, endsAt: end, weekly, reason }))
+      if (staffId !== null) for (const id of businessIds) await moveUntaken(manager, id)
       return saved
     })
-    return (await this._withBookings([block], businessId, timezone))[0]!
+    return (await this._withBookings(me, [block], businessId, timezone))[0]!
   }
 
   /**
@@ -184,7 +194,7 @@ export class AvailabilityService {
   async listBlocked(me: AuthUser, businessId: number): Promise<BlockedTime[]> {
     const { timezone } = await this._staffService.findBusiness(me, businessId)
     const blocked = await this._availabilityRepository.find({ where: { type: 'blocked', businessId }, order: { startsAt: 'ASC', id: 'ASC' } })
-    return this._withBookings(blocked, businessId, timezone)
+    return this._withBookings(me, blocked, businessId, timezone)
   }
 
   /**
@@ -252,22 +262,39 @@ export class AvailabilityService {
 
   /**
    * Blocked times as the API sends them, each with the bookings to come it should have prevented.
+   * For the user's own time, those in their other businesses too; nobody else is shown these.
    *
+   * @param me The signed-in user, someone of the business.
    * @param blocks Some blocked times of the business.
    * @param businessId The business's id.
    * @param timezone Its time zone.
    * @returns The blocked times, in the same order.
    */
-  private async _withBookings(blocks: AvailabilityEntity[], businessId: number, timezone: string): Promise<BlockedTime[]> {
-    const bookings = await this._availabilityRepository.manager.find(BookingEntity, {
-      where: { businessId, cancelledAt: IsNull(), startsAt: MoreThan(new Date()) },
-      relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true },
-      order: { startsAt: 'ASC', id: 'ASC' },
-    })
+  private async _withBookings(me: AuthUser, blocks: AvailabilityEntity[], businessId: number, timezone: string): Promise<BlockedTime[]> {
+    const { manager } = this._availabilityRepository
+    const mine = await manager.findOneBy(StaffEntity, { businessId, userId: me.id })
+    const bookings = await bookingsToCome(manager, { businessId }, { staff: { userId: me.id } })
+    const concerns = (block: AvailabilityEntity, booking: BookingEntity) => {
+      if (block.staffId !== null && block.staffId === mine?.id) return booking.staff?.userId === me.id
+      if (block.staffId !== null) return booking.staffId === block.staffId
+      return booking.businessId === businessId && (block.resourceId === null || booking.resourceId === block.resourceId)
+    }
     return blocks.map((block) => {
-      const affected = bookings.filter(({ staffId, startsAt, endsAt }) => (block.staffId === null || block.staffId === staffId) && occurrencesOf(block, timezone, startsAt, endsAt).length)
+      const affected = bookings.filter((booking) => concerns(block, booking) && occurrencesOf(block, timezone, booking.startsAt, booking.endsAt).length)
       return block.toBlockedTime(affected.map((booking) => booking.to()))
     })
+  }
+
+  /**
+   * The businesses someone works for: several for an owner, else one.
+   *
+   * @param manager The transaction.
+   * @param staffId Their place in one of them.
+   * @returns The ids of the businesses.
+   */
+  private async _workplacesOf(manager: EntityManager, staffId: number): Promise<number[]> {
+    const { userId } = await manager.findOneByOrFail(StaffEntity, { id: staffId })
+    return (await manager.findBy(StaffEntity, { userId })).map(({ businessId }) => businessId)
   }
 
   /**
@@ -276,7 +303,7 @@ export class AvailabilityService {
    *
    * @param me The signed-in user, someone of the business.
    * @param businessId The business's id.
-   * @param staffId The person it is for, or `null` for the whole business.
+   * @param staffId The person it is for, or `null` for a resource or the whole business.
    * @throws ApiException `FORBIDDEN` (403) otherwise.
    */
   private async _assertCanBlock(me: AuthUser, businessId: number, staffId: number | null): Promise<void> {

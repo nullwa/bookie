@@ -5,18 +5,20 @@ import type { AvailabilityType, BlockedTime, Booking, OpeningRange } from '@book
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 
 /**
  * A part of a business's calendar: a stretch of time open each week, or a time nobody can book.
- * - The columns of the other type are `null`; `availabilities_columns_check` makes sure its own are set.
+ * - The columns of the other type are `null`; `availabilities_type_check` makes sure its own are set,
+ *   and that a blocked time is for a person or a resource, never both.
  * - Weekly hours are in the business's time zone: 09:00 stays 09:00 all year. Blocked times are instants.
  * - Bookings aren't here: they make their staff member busy on their own.
  */
 @Entity('availabilities')
 @Check(
-  'availabilities_columns_check',
-  "(type = 'hours' AND staff_id IS NULL AND weekday IS NOT NULL AND opens_at IS NOT NULL AND closes_at IS NOT NULL) OR (type = 'blocked' AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)"
+  'availabilities_type_check',
+  "(type = 'hours' AND staff_id IS NULL AND resource_id IS NULL AND weekday IS NOT NULL AND opens_at IS NOT NULL AND closes_at IS NOT NULL) OR (type = 'blocked' AND (staff_id IS NULL OR resource_id IS NULL) AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)"
 )
 export class AvailabilityEntity extends BaseEntity {
   //#region Properties
@@ -63,13 +65,22 @@ export class AvailabilityEntity extends BaseEntity {
   //#region Blocked time
 
   /**
-   * Who can't be booked then (their place in the business), or `null` for the whole business.
-   * Deleting the person deletes the row.
+   * Who can't be booked then (their place in the business), or `null` for a resource or the whole business.
+   * An owner can't be booked in their other businesses either. Deleting the person deletes the row.
    */
   @Index('availabilities_staff_id_index')
   @ForeignKey(() => StaffEntity, { onDelete: 'CASCADE' })
   @Column({ type: 'integer', nullable: true })
   staffId: number | null
+
+  /**
+   * Which resource can't be booked then, or `null` for a person or the whole business.
+   * Deleting the resource deletes the row.
+   */
+  @Index('availabilities_resource_id_index')
+  @ForeignKey(() => ResourceEntity, { onDelete: 'CASCADE' })
+  @Column({ type: 'integer', nullable: true })
+  resourceId: number | null
 
   /**
    * When it starts.
@@ -116,7 +127,7 @@ export class AvailabilityEntity extends BaseEntity {
    * @returns A {@link BlockedTime}.
    */
   toBlockedTime(bookings: Booking[]): BlockedTime {
-    return { id: this.id, businessId: this.businessId, staffId: this.staffId, startsAt: this.startsAt!.toISOString(), endsAt: this.endsAt!.toISOString(), weekly: this.weekly, reason: this.reason, bookings, createdAt: this.createdAt.toISOString() }
+    return { id: this.id, businessId: this.businessId, staffId: this.staffId, resourceId: this.resourceId, startsAt: this.startsAt!.toISOString(), endsAt: this.endsAt!.toISOString(), weekly: this.weekly, reason: this.reason, bookings, createdAt: this.createdAt.toISOString() }
   }
 
   //#endregion

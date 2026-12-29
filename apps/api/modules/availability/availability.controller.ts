@@ -59,13 +59,13 @@ export class AvailabilityController {
    *
    * @param query The id of the business.
    * @param me The signed-in user.
-   * @returns The week, from Monday.
+   * @returns The week, from Monday, and the bookings to come outside of it.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:view` ability.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
     summary: 'Read the opening hours',
-    description: "The week of a business. weekday goes from 1 (Monday) to 7 (Sunday), and times are in the business's time zone.",
+    description: "The week of a business. weekday goes from 1 (Monday) to 7 (Sunday), and times are in the business's time zone. bookings are those to come outside these hours, to move or cancel.",
     response: openingHoursSchema,
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
@@ -81,13 +81,13 @@ export class AvailabilityController {
    *
    * @param me The signed-in user.
    * @param dto The whole week.
-   * @returns The week as it is now.
+   * @returns The week as it is now, and the bookings to come outside of it.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business.
    */
   @ApiDoc({
     summary: 'Set the opening hours',
-    description: 'Replaces the whole week of a business. A day with a break has two ranges, a closed day none; an empty hours closes the business all week. Needs the staff:mod ability (the owner and managers have it).',
+    description: 'Replaces the whole week of a business. A day with a break has two ranges, a closed day none; an empty hours closes the business all week. Bookings to come outside the new hours are not cancelled: they are listed in bookings, to move or cancel. Needs the staff:mod ability (the owner and managers have it).',
     response: openingHoursSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
@@ -111,12 +111,12 @@ export class AvailabilityController {
    * opening hours.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
    * @throws ApiException `NOT_FOUND` (404) if the user isn't part of such a business, or it has no such
-   * staff member.
+   * staff member or resource.
    */
   @ApiDoc({
     summary: 'Block a time',
     description:
-      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, or for one person with staffId (their id in the staff list). startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. With weekly, the same time is blocked every week from then on, until it's deleted; it then lasts a week at most. Bookings already made then are not cancelled: they are listed in bookings, to move or cancel. One nobody has taken goes to someone else if possible. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, staff only their own.",
+      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, for one person with staffId (their id in the staff list), or for one resource with resourceId, never both. An owner's own time is blocked in all of their businesses. startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. With weekly, the same time is blocked every week from then on, until it's deleted; it then lasts a week at most. Bookings already made then are not cancelled: they are listed in bookings, to move or cancel. One nobody has taken goes to someone else if possible. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, a resource and the whole business, staff only their own time.",
     status: HttpStatus.CREATED,
     response: blockedTimeSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
@@ -138,7 +138,7 @@ export class AvailabilityController {
    */
   @ApiDoc({
     summary: 'List the blocked times',
-    description: 'The times blocked in the calendar of a business, for everyone (staffId null) or for one person, by date, past ones included. bookings are those to come at a blocked time, to move or cancel.',
+    description: 'The times blocked in the calendar of a business, for everyone (staffId and resourceId null), one person or one resource, by date, past ones included. bookings are those to come at a blocked time, to move or cancel.',
     response: blockedTimeSchema.array(),
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })
