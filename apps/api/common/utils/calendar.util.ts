@@ -1,5 +1,5 @@
 import { In, IsNull, LessThan, MoreThan, Not } from 'typeorm'
-import type { EntityManager } from 'typeorm'
+import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
 import { zonedShift } from '@bookie/kit'
 import type { BookingMove, Period } from '@bookie/kit'
@@ -25,7 +25,8 @@ export class Calendar {
    *
    * @param team Everyone who works for the business, with their accounts.
    * @param _resources Its resources, the smallest first.
-   * @param _blocks The times blocked, for one person or for everyone.
+   * @param _blocks The times blocked: for one person, by account and in other businesses too, for one resource, or
+   * for everyone.
    * @param _bookings The bookings of the team, in other businesses too, with their staff member, and
    * those of the resources.
    * @param _performers Who performs the services of the bookings nobody has taken.
@@ -33,7 +34,7 @@ export class Calendar {
   private constructor(
     readonly team: StaffEntity[],
     private readonly _resources: ResourceEntity[],
-    private readonly _blocks: (Period & { staffId: number | null })[],
+    private readonly _blocks: (Period & { userId: number | null; resourceId: number | null })[],
     private readonly _bookings: BookingEntity[],
     private readonly _performers: Map<number, Set<number>>
   ) {}
@@ -51,13 +52,18 @@ export class Calendar {
    */
   static async load(manager: EntityManager, businessId: number, from: Date, to: Date): Promise<Calendar> {
     // One after the other: a transaction has a single connection.
-    const { timezone } = await manager.findOneByOrFail(BusinessEntity, { id: businessId })
     const team = await manager.find(StaffEntity, { where: { businessId }, relations: { user: true }, order: { id: 'ASC' } })
     const resources = await manager.find(ResourceEntity, { where: { businessId }, order: { capacity: 'ASC', id: 'ASC' } })
-    const blocked = await manager.findBy(AvailabilityEntity, [
-      { type: 'blocked', businessId, weekly: false, startsAt: LessThan(to), endsAt: MoreThan(from) },
-      { type: 'blocked', businessId, weekly: true, startsAt: LessThan(to) },
-    ])
+    const { timezone } = await manager.findOneByOrFail(BusinessEntity, { id: businessId })
+    // Someone away is away everywhere: an owner's own time counts from all of their businesses.
+    const places = new Map((await manager.find(StaffEntity, { where: { userId: In(team.map(({ userId }) => userId)) }, relations: { business: true } })).map((place) => [place.id, place]))
+    const blocked = await manager.findBy(
+      AvailabilityEntity,
+      [{ businessId, staffId: IsNull() }, { staffId: In([...places.keys()]) }].flatMap((whose) => [
+        { type: 'blocked' as const, ...whose, weekly: false, startsAt: LessThan(to), endsAt: MoreThan(from) },
+        { type: 'blocked' as const, ...whose, weekly: true, startsAt: LessThan(to) },
+      ])
+    )
     const during = { cancelledAt: IsNull(), startsAt: LessThan(to), endsAt: MoreThan(from) }
     const bookings = await manager.find(BookingEntity, {
       where: [{ staff: { userId: In(team.map(({ userId }) => userId)) }, ...during }, { businessId, resourceId: Not(IsNull()), ...during }],
@@ -69,7 +75,10 @@ export class Calendar {
     return new Calendar(
       team,
       resources,
-      blocked.flatMap((block) => occurrencesOf(block, timezone, from, to).map((period) => ({ ...period, staffId: block.staffId }))),
+      blocked.flatMap((block) => {
+        const place = block.staffId === null ? undefined : places.get(block.staffId)
+        return occurrencesOf(block, place?.business.timezone ?? timezone, from, to).map((period) => ({ ...period, userId: place?.userId ?? null, resourceId: block.resourceId }))
+      }),
       bookings,
       new Map(services.map(({ id, staff }) => [id, new Set(staff.map((member) => member.id))]))
     )
@@ -108,6 +117,17 @@ export class Calendar {
   }
 
   /**
+   * Whether the person holding a booking nobody has taken still can.
+   *
+   * @param booking The booking.
+   * @returns `true` if they perform its service and have nothing else then; `false` otherwise.
+   */
+  isHeld(booking: BookingEntity): boolean {
+    const holder = this.team.find(({ id }) => id === booking.staffId)
+    return Boolean(holder && this._performers.get(booking.serviceId)?.has(holder.id) && this.isFree(holder, booking, booking.id))
+  }
+
+  /**
    * Someone else who could hold a booking nobody has taken.
    *
    * @param booking The booking.
@@ -126,11 +146,11 @@ export class Calendar {
    * @param guests How many people come.
    * @param period The period, within the one read.
    * @param exceptBookingId A booking that counts as free, e.g. the one being moved.
-   * @returns The resources big enough, the smallest first; none while the business is blocked.
+   * @returns The resources big enough, the smallest first, without those blocked; none while the business is blocked.
    */
   resourcesFor(typeId: number, guests: number, period: Period, exceptBookingId?: number): ResourceEntity[] {
-    if (this._blocks.some((block) => block.staffId === null && overlap(block, period))) return []
-    return this._resources.filter((resource) => resource.typeId === typeId && resource.capacity >= guests && !this._bookings.some((booking) => booking.resourceId === resource.id && booking.id !== exceptBookingId && overlap(booking, period)))
+    const isBlocked = (resource: ResourceEntity) => this._blocks.some((block) => block.userId === null && (block.resourceId === null || block.resourceId === resource.id) && overlap(block, period))
+    return this._resources.filter((resource) => resource.typeId === typeId && resource.capacity >= guests && !isBlocked(resource) && !this._bookings.some((booking) => booking.resourceId === resource.id && booking.id !== exceptBookingId && overlap(booking, period)))
   }
 
   //#endregion
@@ -145,7 +165,7 @@ export class Calendar {
    * @returns `true` if their account is active and nothing is blocked for them or for everyone; `false` otherwise.
    */
   private _isWorking(member: StaffEntity, period: Period): boolean {
-    return member.user.isActive && !this._blocks.some((block) => (block.staffId === null || block.staffId === member.id) && overlap(block, period))
+    return member.user.isActive && !this._blocks.some((block) => block.resourceId === null && (block.userId === null || block.userId === member.userId) && overlap(block, period))
   }
 
   /**
@@ -166,21 +186,21 @@ export class Calendar {
 //#region Changes
 
 /**
- * Keeps anyone else from changing the calendar of a business until the transaction ends.
- * Locks the accounts of its people (its owner at least), not their places: an owner has one in each business, but one
- * calendar. Call it before locking a booking, so two transactions never wait for each other.
+ * Keeps anyone else from changing the calendar of some businesses until the transaction ends.
+ * Locks the accounts of their people (its owner at least), not their places: an owner has one in each business, but one
+ * calendar. Call it once, before locking a booking, so two transactions never wait for each other.
  *
  * @param manager The transaction.
- * @param businessId The business's id.
+ * @param businessIds The ids of the businesses.
  */
-export async function lockTeam(manager: EntityManager, businessId: number): Promise<void> {
-  const team = await manager.findBy(StaffEntity, { businessId })
+export async function lockTeam(manager: EntityManager, ...businessIds: number[]): Promise<void> {
+  const team = await manager.findBy(StaffEntity, { businessId: In(businessIds) })
   await manager.find(UserEntity, { select: { id: true }, where: { id: In(team.map(({ userId }) => userId)) }, order: { id: 'ASC' }, lock: { mode: 'for_no_key_update' } })
 }
 
 /**
  * Gives the bookings nobody has taken, held by someone who can't come anymore, to someone who can.
- * After a time is blocked, or an account deactivated. Those nobody else can hold stay as they are.
+ * After a time is blocked, an account deactivated, or a service given to other people. Those nobody else can hold stay as they are.
  *
  * @param manager The transaction, which called {@link lockTeam}.
  * @param businessId The business's id.
@@ -189,8 +209,7 @@ export async function moveUntaken(manager: EntityManager, businessId: number): P
   const bookings = await manager.find(BookingEntity, { where: { businessId, isAssigned: false, cancelledAt: IsNull(), startsAt: MoreThan(new Date()) }, order: { startsAt: 'ASC', id: 'ASC' } })
   for (const booking of bookings) {
     const calendar = await Calendar.load(manager, businessId, booking.startsAt, booking.endsAt)
-    const holder = calendar.team.find(({ id }) => id === booking.staffId)
-    if (holder && calendar.isFree(holder, booking, booking.id)) continue
+    if (calendar.isHeld(booking)) continue
     const substitute = calendar.substituteFor(booking)
     if (substitute) await applyMoves(manager, [{ bookingId: booking.id, staffId: substitute.id }])
   }
@@ -204,6 +223,26 @@ export async function moveUntaken(manager: EntityManager, businessId: number): P
  */
 export async function applyMoves(manager: EntityManager, moves: BookingMove[]): Promise<void> {
   for (const { bookingId, staffId } of moves) await manager.update(BookingEntity, { id: bookingId, isAssigned: false }, { staffId })
+}
+
+//#endregion
+
+//#region Bookings to come
+
+/**
+ * The bookings that haven't started and aren't cancelled, with all {@link BookingEntity#to} needs.
+ * To show the business those a change affects.
+ *
+ * @param manager The transaction, or the default manager.
+ * @param where Which ones: any of these.
+ * @returns The bookings, by date.
+ */
+export function bookingsToCome(manager: EntityManager, ...where: FindOptionsWhere<BookingEntity>[]): Promise<BookingEntity[]> {
+  return manager.find(BookingEntity, {
+    where: where.map((which) => ({ ...which, cancelledAt: IsNull(), startsAt: MoreThan(new Date()) })),
+    relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true },
+    order: { startsAt: 'ASC', id: 'ASC' },
+  })
 }
 
 //#endregion
