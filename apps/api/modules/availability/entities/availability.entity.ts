@@ -1,7 +1,7 @@
 import { Check, Column, Entity, ForeignKey, Index } from 'typeorm'
 
 import { AVAILABILITY_TYPES, timeOfDay } from '@bookie/kit'
-import type { AvailabilityType, BlockedTime, OpeningRange } from '@bookie/kit'
+import type { AvailabilityType, BlockedTime, Booking, OpeningRange } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
@@ -84,6 +84,13 @@ export class AvailabilityEntity extends BaseEntity {
   endsAt: Date | null
 
   /**
+   * Whether it comes back every week, at the same time in the business's time zone. `startsAt` and
+   * `endsAt` are then the first time.
+   */
+  @Column({ type: 'boolean', default: false })
+  weekly: boolean
+
+  /**
    * Why, for the people of the business, or `null`.
    */
   @Column({ type: 'varchar', nullable: true })
@@ -105,10 +112,11 @@ export class AvailabilityEntity extends BaseEntity {
   /**
    * A `blocked` row as the API sends it.
    *
+   * @param bookings The bookings to come during it.
    * @returns A {@link BlockedTime}.
    */
-  toBlockedTime(): BlockedTime {
-    return { id: this.id, businessId: this.businessId, staffId: this.staffId, startsAt: this.startsAt!.toISOString(), endsAt: this.endsAt!.toISOString(), reason: this.reason, createdAt: this.createdAt.toISOString() }
+  toBlockedTime(bookings: Booking[]): BlockedTime {
+    return { id: this.id, businessId: this.businessId, staffId: this.staffId, startsAt: this.startsAt!.toISOString(), endsAt: this.endsAt!.toISOString(), weekly: this.weekly, reason: this.reason, bookings, createdAt: this.createdAt.toISOString() }
   }
 
   //#endregion

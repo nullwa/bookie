@@ -37,13 +37,14 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Find free times',
     description:
-      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
+      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. For a service that books a resource, staffIds is empty and guests, 1 unless given, is how many seats are needed. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
     response: availabilitySchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })
   @ApiQuery({ name: 'serviceId', type: 'integer', description: "The service's id." })
   @ApiQuery({ name: 'date', type: 'string', format: 'date', description: "The day, as YYYY-MM-DD, in the business's time zone." })
   @ApiQuery({ name: 'staffId', type: 'integer', required: false, description: "Someone's id in the staff list, for their free times only." })
+  @ApiQuery({ name: 'guests', type: 'integer', required: false, description: 'How many people come, for a resource.' })
   @Get()
   find(@Query() query: FindAvailabilityDto, @CurrentUser() me: AuthUser): Promise<Availability> {
     return this._availabilityService.find(me, query)
@@ -105,7 +106,7 @@ export class AvailabilityController {
    *
    * @param me The signed-in user.
    * @param dto The time, and who it is for.
-   * @returns The blocked time.
+   * @returns The blocked time, and the bookings to come during it.
    * @throws ApiException `VALIDATION_FAILED` (400) for a time in the past, or a person's outside the
    * opening hours.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
@@ -115,7 +116,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Block a time',
     description:
-      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, or for one person with staffId (their id in the staff list). startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, staff only their own.",
+      "Blocks a time in a business's calendar, so nobody can book it: an hour, an afternoon, weeks of holidays. For the whole business, or for one person with staffId (their id in the staff list). startsAt and endsAt take an offset (2027-01-04T14:00:00+01:00, or Z for UTC), or are two dates to block whole days, endsAt included: 2027-01-04 twice blocks that day. With weekly, the same time is blocked every week from then on, until it's deleted; it then lasts a week at most. Bookings already made then are not cancelled: they are listed in bookings, to move or cancel. One nobody has taken goes to someone else if possible. Nothing can be blocked in the past, but today can still be blocked whole. One person's time must be within the opening hours: it starts and ends while the business is open, on the same day, or covers whole days with at least one the business opens on (VALIDATION_FAILED otherwise). The owner and managers (staff:mod) block anyone's time, staff only their own.",
     status: HttpStatus.CREATED,
     response: blockedTimeSchema,
     errors: ['FORBIDDEN', 'NOT_FOUND'],
@@ -137,7 +138,7 @@ export class AvailabilityController {
    */
   @ApiDoc({
     summary: 'List the blocked times',
-    description: 'The times blocked in the calendar of a business, for everyone (staffId null) or for one person, by date, past ones included.',
+    description: 'The times blocked in the calendar of a business, for everyone (staffId null) or for one person, by date, past ones included. bookings are those to come at a blocked time, to move or cancel.',
     response: blockedTimeSchema.array(),
     errors: ['VALIDATION_FAILED', 'FORBIDDEN', 'NOT_FOUND'],
   })

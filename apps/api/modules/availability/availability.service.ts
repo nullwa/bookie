@@ -1,23 +1,25 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm'
+import { In, IsNull, MoreThan, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
 import { SLOT_STEP, isDate, minutesOf, weekdayOf, zonedDate, zonedInstant } from '@bookie/kit'
-import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, SetOpeningHoursDto, Slot } from '@bookie/kit'
+import type { AuthUser, Availability, BlockedTime, CreateBlockedTimeDto, FindAvailabilityDto, OpeningHours, Period, SetOpeningHoursDto, Slot, SlotOptions } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { Calendar, applyMoves, lockTeam, moveUntaken, occurrencesOf } from '@/common/utils/calendar.util'
 import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
 import { StaffService } from '@/modules/staff/staff.service'
+import type { ResourceEntity } from '@/modules/resources/entities/resource.entity'
 
 /**
  * The calendar of businesses (`availabilities`), and when their services can be booked.
  * The weekly hours and the blocked times are stored; the free times are worked out from them, and from
- * the bookings.
+ * the bookings ({@link Calendar}).
  */
 @Injectable()
 export class AvailabilityService {
@@ -36,10 +38,13 @@ export class AvailabilityService {
    * @returns The times, every {@link SLOT_STEP} minutes from each opening; none on a closed day.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
+   * @throws ApiException `VALIDATION_FAILED` (400) for `guests` without a resource.
    */
-  async find(me: AuthUser, { serviceId, date, staffId }: FindAvailabilityDto): Promise<Availability> {
+  async find(me: AuthUser, { serviceId, date, staffId, guests }: FindAvailabilityDto): Promise<Availability> {
     const service = await this.findService(me, serviceId, staffId)
-    return { serviceId, date, timezone: service.business.timezone, slots: await this.slotsOf(service, date, { staffId }) }
+    if (guests !== undefined && service.resourceTypeId === null) throw new ApiException('VALIDATION_FAILED', 'This service is not booked for a number of guests.')
+    const { manager } = this._availabilityRepository
+    return { serviceId, date, timezone: service.business.timezone, slots: await this._slotsOf(service, date, await this._loadDay(manager, service, date), { staffId, guests }, manager) }
   }
 
   /**
@@ -60,43 +65,31 @@ export class AvailabilityService {
   }
 
   /**
-   * The times a service can start on a date, for the bookings too.
-   * The business must be open for the whole service, with nothing blocked in its calendar for everyone or
-   * for the person. The person's account must be active, without a booking then, even in another business
-   * of the same owner. Times that have passed are left out.
+   * Takes a time for a booking, until the transaction ends or the booking is saved.
+   * Someone with nothing then is chosen first; else a booking nobody has taken is moved out of the way.
+   * For a resource, the smallest one that is big enough.
    *
+   * @param manager The transaction, which locked no booking before calling `lockTeam`.
    * @param service The service, from {@link AvailabilityService#findService}.
-   * @param date The date, as `YYYY-MM-DD`, where the business is.
-   * @param options `staffId` for one person only, `exceptBookingId` to count a booking as free (the one
-   * being moved), and `manager` to read in a transaction.
-   * @returns The times, in order.
+   * @param startsAt When it starts.
+   * @param options Who or which resource, and the booking being moved.
+   * @returns Who performs it or holds its time, or which resource is kept, and when.
+   * @throws ApiException `SLOT_TAKEN` (409) if nobody can perform it then, or no such resource is free.
    */
-  async slotsOf(service: ServiceEntity, date: string, { staffId, exceptBookingId, manager = this._availabilityRepository.manager }: { staffId?: number; exceptBookingId?: number; manager?: EntityManager }): Promise<Slot[]> {
-    const { businessId, business } = service
-    const performers = service.staff.filter(({ id, user }) => user.isActive && (staffId === undefined || id === staffId)).sort((a, b) => a.id - b.id)
-    const at = (minutes: number) => zonedInstant(date, minutes, business.timezone)
-    // One after the other: a transaction has a single connection.
-    const hours = await manager.find(AvailabilityEntity, { where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } })
-    const thatDay = { startsAt: LessThan(at(DAY)), endsAt: MoreThan(at(0)) }
-    const blocked = await manager.findBy(AvailabilityEntity, { type: 'blocked', businessId, ...thatDay })
-    const booked = await manager.find(BookingEntity, {
-      where: { staff: { userId: In(performers.map(({ userId }) => userId)) }, cancelledAt: IsNull(), ...thatDay, ...(exceptBookingId !== undefined && { id: Not(exceptBookingId) }) },
-      relations: { staff: true },
-    })
+  async take(manager: EntityManager, service: ServiceEntity, startsAt: Date, options: SlotOptions): Promise<Period & { staffId: number | null; resourceId: number | null }> {
+    await lockTeam(manager, service.businessId)
+    const date = zonedDate(startsAt, service.business.timezone)
+    const calendar = await this._loadDay(manager, service, date)
+    const slot = (await this._slotsOf(service, date, calendar, options, manager)).find((candidate) => Date.parse(candidate.startsAt) === startsAt.getTime())
+    if (!slot) throw new ApiException('SLOT_TAKEN')
 
-    const slots: Slot[] = []
-    for (const { opensAt, closesAt } of joined(hours)) {
-      const closing = at(closesAt).getTime()
-      for (let start = at(opensAt).getTime(); start + service.duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
-        if (start <= Date.now()) continue
-        const end = start + service.duration * MINUTE
-        const overlaps = ({ startsAt, endsAt }: { startsAt: Date | null; endsAt: Date | null }) => startsAt!.getTime() < end && endsAt!.getTime() > start
-        const [blocks, bookings] = [blocked.filter(overlaps), booked.filter(overlaps)]
-        const free = performers.filter(({ id, userId }) => !blocks.some((block) => block.staffId === null || block.staffId === id) && !bookings.some(({ staff }) => staff.userId === userId))
-        if (free.length) slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), staffIds: free.map(({ id }) => id) })
-      }
-    }
-    return slots
+    const period = { startsAt, endsAt: new Date(slot.endsAt) }
+    if (service.resourceTypeId !== null) return { ...period, staffId: null, resourceId: resourcesFor(calendar, service.resourceTypeId, period, options)[0]!.id }
+
+    const candidates = calendar.team.filter(({ id }) => slot.staffIds.includes(id))
+    const chosen = candidates.find((member) => calendar.isFree(member, period, options.exceptBookingId)) ?? candidates[0]!
+    await applyMoves(manager, calendar.movesFor(chosen, period, options.exceptBookingId)!)
+    return { ...period, staffId: chosen.id, resourceId: null }
   }
 
   //#endregion
@@ -141,21 +134,24 @@ export class AvailabilityService {
   //#region Blocked time
 
   /**
-   * Blocks a time in a business's calendar, for everyone or for one person.
+   * Blocks a time in a business's calendar, for everyone or for one person, once or every week.
    * Two dates block whole days, from midnight to midnight in the business's time zone. A person's time can
    * only be blocked within the opening hours; the whole business's, at any time. Nothing can be blocked in
    * the past, but today can still be blocked whole.
    *
+   * The bookings to come then stay, and are given with it, for the business to move or cancel. Only those
+   * nobody has taken go to someone else, if there is anyone.
+   *
    * @param me The signed-in user, someone of the business.
    * @param dto The time, already validated by `createBlockedTimeSchema`.
-   * @returns The blocked time.
+   * @returns The blocked time, and the bookings to come during it.
    * @throws ApiException `NOT_FOUND` (404) if there is no such business or person in it, or the user
    * isn't part of the business.
    * @throws ApiException `FORBIDDEN` (403) without the `staff:mod` ability, unless it is for the user.
    * @throws ApiException `VALIDATION_FAILED` (400) for a time in the past, or a person's outside the
    * opening hours.
    */
-  async block(me: AuthUser, { businessId, staffId, startsAt, endsAt, reason }: CreateBlockedTimeDto): Promise<BlockedTime> {
+  async block(me: AuthUser, { businessId, staffId, startsAt, endsAt, weekly, reason }: CreateBlockedTimeDto): Promise<BlockedTime> {
     const { timezone } = await this._staffService.findBusiness(me, businessId)
     if (staffId !== null) await this._staffService.assertWorksFor(businessId, staffId)
     await this._assertCanBlock(me, businessId, staffId)
@@ -167,11 +163,18 @@ export class AvailabilityService {
     const isPast = wholeDays ? startsAt < zonedDate(new Date(), timezone) : start.getTime() <= Date.now() - MINUTE
     if (isPast) throw new ApiException('VALIDATION_FAILED', "You can't block a time in the past.")
     if (staffId !== null) await (wholeDays ? this._assertOpenBetween(businessId, startsAt, endsAt) : this._assertWithinHours(businessId, timezone, start, end))
-    return (await this._availabilityRepository.save(this._availabilityRepository.create({ type: 'blocked', businessId, staffId, startsAt: start, endsAt: end, reason }))).toBlockedTime()
+
+    const block = await this._availabilityRepository.manager.transaction(async (manager) => {
+      await lockTeam(manager, businessId)
+      const saved = await manager.save(manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId, startsAt: start, endsAt: end, weekly, reason }))
+      if (staffId !== null) await moveUntaken(manager, businessId)
+      return saved
+    })
+    return (await this._withBookings([block], businessId, timezone))[0]!
   }
 
   /**
-   * Lists the blocked times of a business, by date, past ones included.
+   * Lists the blocked times of a business, by date, past ones included, with the bookings to come during each.
    *
    * @param me The signed-in user, someone of the business.
    * @param businessId The business's id.
@@ -179,9 +182,9 @@ export class AvailabilityService {
    * @throws ApiException `NOT_FOUND` (404) if there is no such business, or the user isn't part of it.
    */
   async listBlocked(me: AuthUser, businessId: number): Promise<BlockedTime[]> {
-    await this._staffService.findBusiness(me, businessId)
+    const { timezone } = await this._staffService.findBusiness(me, businessId)
     const blocked = await this._availabilityRepository.find({ where: { type: 'blocked', businessId }, order: { startsAt: 'ASC', id: 'ASC' } })
-    return blocked.map((block) => block.toBlockedTime())
+    return this._withBookings(blocked, businessId, timezone)
   }
 
   /**
@@ -203,6 +206,69 @@ export class AvailabilityService {
   //#endregion
 
   //#region Helpers
+
+  /**
+   * Reads the calendar of a service's business on a date.
+   *
+   * @param manager The transaction, or the default manager.
+   * @param service The service, with its business.
+   * @param date The date, as `YYYY-MM-DD`, where the business is.
+   * @returns The calendar, from midnight to midnight.
+   */
+  private _loadDay(manager: EntityManager, { businessId, business }: ServiceEntity, date: string): Promise<Calendar> {
+    return Calendar.load(manager, businessId, zonedInstant(date, 0, business.timezone), zonedInstant(date, DAY, business.timezone))
+  }
+
+  /**
+   * The times a service can start on a date.
+   * The business must be open for the whole service, and someone who performs it must be free, or be once
+   * a booking nobody has taken goes to someone else; for a service that books a resource, one must be. Times that have
+   * passed are left out.
+   *
+   * @param service The service, from {@link AvailabilityService#findService}.
+   * @param date The date, as `YYYY-MM-DD`, where the business is.
+   * @param calendar The calendar of that day.
+   * @param options Who or which resource, and the booking being moved.
+   * @param manager The transaction, or the default manager.
+   * @returns The times, in order.
+   */
+  private async _slotsOf(service: ServiceEntity, date: string, calendar: Calendar, options: SlotOptions, manager: EntityManager): Promise<Slot[]> {
+    const { businessId, business } = service
+    const performers = calendar.team.filter(({ id }) => (options.staffId === undefined || id === options.staffId) && service.staff.some((member) => member.id === id))
+    const hours = await manager.find(AvailabilityEntity, { where: { type: 'hours', businessId, weekday: weekdayOf(date) }, order: { opensAt: 'ASC' } })
+
+    const slots: Slot[] = []
+    for (const { opensAt, closesAt } of joined(hours)) {
+      const closing = zonedInstant(date, closesAt, business.timezone).getTime()
+      for (let start = zonedInstant(date, opensAt, business.timezone).getTime(); start + service.duration * MINUTE <= closing; start += SLOT_STEP * MINUTE) {
+        if (start <= Date.now()) continue
+        const period = { startsAt: new Date(start), endsAt: new Date(start + service.duration * MINUTE) }
+        const staffIds = performers.filter((member) => calendar.movesFor(member, period, options.exceptBookingId)).map(({ id }) => id)
+        if (service.resourceTypeId !== null ? resourcesFor(calendar, service.resourceTypeId, period, options).length : staffIds.length) slots.push({ startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(), staffIds })
+      }
+    }
+    return slots
+  }
+
+  /**
+   * Blocked times as the API sends them, each with the bookings to come it should have prevented.
+   *
+   * @param blocks Some blocked times of the business.
+   * @param businessId The business's id.
+   * @param timezone Its time zone.
+   * @returns The blocked times, in the same order.
+   */
+  private async _withBookings(blocks: AvailabilityEntity[], businessId: number, timezone: string): Promise<BlockedTime[]> {
+    const bookings = await this._availabilityRepository.manager.find(BookingEntity, {
+      where: { businessId, cancelledAt: IsNull(), startsAt: MoreThan(new Date()) },
+      relations: { business: true, service: true, staff: { user: true }, resource: { type: true }, customer: true },
+      order: { startsAt: 'ASC', id: 'ASC' },
+    })
+    return blocks.map((block) => {
+      const affected = bookings.filter(({ staffId, startsAt, endsAt }) => (block.staffId === null || block.staffId === staffId) && occurrencesOf(block, timezone, startsAt, endsAt).length)
+      return block.toBlockedTime(affected.map((booking) => booking.to()))
+    })
+  }
 
   /**
    * Checks that the user may block or unblock a time: with the `staff:mod` ability, anyone's; without it,
@@ -256,6 +322,18 @@ export class AvailabilityService {
 }
 
 //#region Helpers
+
+/**
+ * The resources a booking could take.
+ *
+ * @param calendar The calendar of that day.
+ * @param typeId The type the service books.
+ * @param period When.
+ * @param options For how many guests, and which resource if it must be one.
+ * @returns The free resources, the smallest first.
+ */
+const resourcesFor = (calendar: Calendar, typeId: number, period: Period, { resourceId, guests = 1, exceptBookingId }: SlotOptions): ResourceEntity[] =>
+  calendar.resourcesFor(typeId, guests, period, exceptBookingId).filter(({ id }) => resourceId === undefined || id === resourceId)
 
 /**
  * A minute, in milliseconds.
