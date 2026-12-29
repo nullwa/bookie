@@ -21,6 +21,7 @@ import { BusinessesModule } from '@/modules/businesses/businesses.module'
 import { DevModule } from '@/modules/dev/dev.module'
 import { ServicesModule } from '@/modules/services/services.module'
 import { StaffModule } from '@/modules/staff/staff.module'
+import { ResourcesModule } from '@/modules/resources/resources.module'
 import { UsersModule } from '@/modules/users/users.module'
 
 /**
@@ -40,6 +41,7 @@ import { UsersModule } from '@/modules/users/users.module'
     BusinessesModule,
     StaffModule,
     ServicesModule,
+    ResourcesModule,
     AvailabilityModule,
     BookingsModule,
     // Development tools (POST /dev/seed): never loaded in production.
