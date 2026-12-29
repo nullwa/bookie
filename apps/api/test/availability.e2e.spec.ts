@@ -370,7 +370,7 @@ describe('Availability (e2e)', () => {
       expect(await startsOf('2030-10-27')).toHaveLength(13)
     })
 
-    it('answers clients, but not about hidden or unknown services', async () => {
+    it('answers clients and visitors, but not about hidden or unknown services', async () => {
       const { send, serviceId, hire, open } = await createBusiness()
       const { id } = await hire('grace')
       const client = await createUser('client', 'client@example.com')
@@ -380,10 +380,13 @@ describe('Availability (e2e)', () => {
       await client('get', `${path}&staffId=${id}`).expect(404)
       await client('get', `/availability?serviceId=${serviceId}`).expect(400)
       await client('get', `/availability?serviceId=${serviceId}&date=2030-02-30`).expect(400)
-      await request(app.getHttpServer()).get(path).expect(401)
+      const visit = () => request(app.getHttpServer()).get(path)
+      expect((await visit().expect(200)).body).toEqual((await client('get', path)).body)
+      await visit().set('Authorization', 'Bearer nonsense').expect(401)
 
       await send('patch', `/services/${serviceId}`, { isActive: false }).expect(200)
       const hidden = await client('get', path).expect(404)
+      expect((await visit().expect(404)).body).toEqual(hidden.body)
       expect(hidden.body).toEqual((await client('get', `/availability?serviceId=2000000000&date=${MONDAY}`).expect(404)).body)
       expect((await send('get', path).expect(200)).body.data.slots).toHaveLength(1)
     })

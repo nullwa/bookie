@@ -148,11 +148,11 @@ export function setupDocs(app: INestApplication): void {
       'Accounts and tokens: register, verify the email address, sign in with a password or Google, link Google, change or reset the password, refresh, sessions (devices), sign out, the signed-in user, and deleting their account.'
     )
     .addTag('Users', "Change your own profile. For those with the user:mod ability (admins have it), manage accounts: deactivate and reactivate them, and change an owner's plan.")
-    .addTag('Businesses', "The signed-in owner's businesses: create, read and change them. The standard plan allows one, the enterprise plan any number.")
+    .addTag('Businesses', "Browse the businesses and see one's page, without signing in. And the signed-in owner's own: create, read and change them. The standard plan allows one, the enterprise plan any number.")
     .addTag('Staff', 'The people who work for a business: create their accounts, list them, change their role, reset their password, deactivate and delete them; and, for themselves, see where they work.')
     .addTag('Services', 'What a business offers: create, list, change and delete its services, and choose who performs each one, the owner included.')
     .addTag('Resources', "What customers book instead of someone's time: tables, rooms, courts... The types are the same for every business, kept by the admins; each business defines its own resources.")
-    .addTag('Availability', 'When a service can be booked, and with whom, for anyone signed in. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
+    .addTag('Availability', 'When a service can be booked, and with whom, for anyone, signed in or not. And what decides it, for the people of a business: the weekly hours and the times blocked in its calendar.')
     .addTag('Bookings', 'Book a service, for yourself or, for the people of a business, for a customer. List, move, confirm and cancel bookings.')
     .addTag('Development', "Tools for development and staging. These routes don't exist in production.")
     .addBearerAuth()

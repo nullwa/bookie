@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm'
+import { IsNull, LessThan, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm'
 import type { EntityManager, FindOptionsWhere } from 'typeorm'
 
-import { BOOKING_CHANGE_NOTICE, BOOKING_CONFIRMATION_DELAY, bookingMail, formatDuration, isStaffEmail } from '@bookie/kit'
+import { BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE, BOOKING_CONFIRMATION_DELAY, bookingMail, formatDuration, isStaffEmail } from '@bookie/kit'
 import type { AuthUser, Booking, BookingMailKind, CreateBookingDto, UpdateBookingDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
-import { lockTeam } from '@/common/utils/calendar.util'
+import { Calendar, applyMoves, lockTeam } from '@/common/utils/calendar.util'
 import type { Env } from '@/config/env.config'
 import { AvailabilityService } from '@/modules/availability/availability.service'
 import { BookingEntity } from '@/modules/bookings/entities/booking.entity'
@@ -44,7 +44,8 @@ export class BookingsService {
    * Books a service, for the user or for a customer of the business.
    * One the business makes is confirmed at once; any other confirms itself later (see `confirmationOf`),
    * and needs the user's phone number, so the business can reach them.
-   * Without `staffId` it waits for someone to take it, unless only one person performs the service.
+   * Without `staffId` it waits for someone to take it, unless only one person performs the service, or it starts too
+   * soon to wait ({@link BookingsService#assignUntaken}).
    * It keeps the service's price of that moment.
    *
    * @param me The signed-in user, of any role.
@@ -68,7 +69,7 @@ export class BookingsService {
     const { id } = await this._bookingRepository.manager.transaction(async (manager) => {
       const slot = await this._availabilityService.take(manager, service, new Date(startsAt), { staffId, guests })
       const customerId = customer ? await this._usersService.findOrCreateCustomer(manager, customer) : me.id
-      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), price: service.price, currency: service.business.currency, isAssigned: isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
+      return manager.save(manager.create(BookingEntity, { businessId, serviceId, customerId, ...slot, guests: service.resourceTypeId === null ? null : (guests ?? 1), price: service.price, currency: service.business.currency, isAssigned: isChosen(service, staffId) || isSoon(slot.startsAt), confirmsAt: confirmationOf(slot.startsAt, isMember) }))
     })
     const booking = await this._read(id)
     if (booking.status === 'pending') void this._email('received', booking)
@@ -127,7 +128,7 @@ export class BookingsService {
       // The email about the change also says it's confirmed; a placeholder gets none.
       const isTold = isNews && (await manager.existsBy(UserEntity, { id: booking.customerId, email: Not(IsNull()) }))
       if (isOwn || isNews) booking.confirmationEmailSentAt = isTold ? new Date() : null
-      Object.assign(booking, slot, { guests: party ?? null, isAssigned: booking.isAssigned || isChosen(service, staffId), confirmsAt: confirmationOf(slot.startsAt, isMember) })
+      Object.assign(booking, slot, { guests: party ?? null, isAssigned: booking.isAssigned || isChosen(service, staffId) || isSoon(slot.startsAt), confirmsAt: confirmationOf(slot.startsAt, isMember) })
     }, businessId)
     const booking = await this._read(id)
     if (isNews) void this._email('moved', booking)
@@ -161,17 +162,46 @@ export class BookingsService {
    * @returns The booking, cancelled.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user.
    * @throws ApiException `CONFLICT` (409) if it is already cancelled or has started, or for its customer,
-   * starts in less than {@link BOOKING_CHANGE_NOTICE}.
+   * starts in less than {@link BOOKING_CHANGE_NOTICE}, unless they booked it less than {@link BOOKING_CANCEL_GRACE} ago.
    */
   async cancel(me: AuthUser, id: number): Promise<Booking> {
     const { isMember } = await this._findBooking(me, id)
     await this._change(id, (_, booking) => {
-      if (!isMember) assertInTime(booking)
+      if (!isMember && Date.now() - booking.createdAt.getTime() >= BOOKING_CANCEL_GRACE * 1000) assertInTime(booking)
       booking.cancelledAt = new Date()
     })
     const booking = await this._read(id)
     if (booking.customer.id !== me.id) void this._email('cancelled', booking)
     return booking
+  }
+
+  //#endregion
+
+  //#region Automatic assignment
+
+  /**
+   * Gives the bookings nobody has taken, that start in less than {@link BOOKING_CHANGE_NOTICE}, to whoever holds
+   * their time. If they can't come anymore, to someone else who can; if nobody can, it is left as it is and tried
+   * again. The business can still give it to anyone. Run every minute by `BookingsTasks`.
+   */
+  async assignUntaken(): Promise<void> {
+    const due = () => ({ isAssigned: false, cancelledAt: IsNull(), startsAt: LessThan(new Date(Date.now() + BOOKING_CHANGE_NOTICE * 1000)), endsAt: MoreThan(new Date()) })
+    const { manager } = this._bookingRepository
+    for (const { id, businessId } of await this._bookingRepository.find({ select: { id: true, businessId: true }, where: due(), order: { startsAt: 'ASC', id: 'ASC' } })) {
+      await manager.transaction(async (transaction) => {
+        await lockTeam(transaction, businessId)
+        // Read again: it may have been taken, moved or cancelled since.
+        const booking = await transaction.findOneBy(BookingEntity, { id, ...due() })
+        if (!booking) return
+        const calendar = await Calendar.load(transaction, businessId, booking.startsAt, booking.endsAt)
+        if (!calendar.isHeld(booking)) {
+          const substitute = calendar.substituteFor(booking)
+          if (!substitute) return
+          await applyMoves(transaction, [{ bookingId: id, staffId: substitute.id }])
+        }
+        await transaction.update(BookingEntity, { id, ...due() }, { isAssigned: true })
+      })
+    }
   }
 
   //#endregion
@@ -293,13 +323,21 @@ export class BookingsService {
 const isChosen = (service: ServiceEntity, staffId?: number): boolean => staffId !== undefined || service.resourceTypeId !== null || service.staff.filter(({ user }) => user.isActive).length === 1
 
 /**
+ * Whether a booking starts too soon to wait for someone to take it.
+ *
+ * @param startsAt When it starts.
+ * @returns `true` in less than {@link BOOKING_CHANGE_NOTICE}: it goes to whoever holds its time; `false` otherwise.
+ */
+const isSoon = (startsAt: Date): boolean => startsAt.getTime() - Date.now() < BOOKING_CHANGE_NOTICE * 1000
+
+/**
  * Checks that a customer may still move, change or cancel their booking.
  *
  * @param booking The booking.
  * @throws ApiException `CONFLICT` (409) if it starts in less than {@link BOOKING_CHANGE_NOTICE}.
  */
 function assertInTime(booking: BookingEntity): void {
-  if (booking.startsAt.getTime() - Date.now() < BOOKING_CHANGE_NOTICE * 1000) throw new ApiException('CONFLICT', `It starts in less than ${formatDuration(BOOKING_CHANGE_NOTICE)}: contact the business to change or cancel it.`)
+  if (isSoon(booking.startsAt)) throw new ApiException('CONFLICT', `It starts in less than ${formatDuration(BOOKING_CHANGE_NOTICE)}: contact the business to change or cancel it.`)
 }
 
 /**

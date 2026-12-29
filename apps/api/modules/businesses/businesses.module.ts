@@ -8,7 +8,7 @@ import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 /**
  * Businesses, one per owner, or several on the Enterprise plan.
  * Registers the `businesses` repository and exports {@link BusinessesService}, the only way other
- * modules reach it. Its routes (`/businesses`, {@link BusinessesController}) are for owners.
+ * modules reach it. Its routes (`/businesses`, {@link BusinessesController}) are for owners, and for anyone to browse.
  */
 @Module({
   imports: [TypeOrmModule.forFeature([BusinessEntity])],

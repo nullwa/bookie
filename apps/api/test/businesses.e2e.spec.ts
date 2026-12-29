@@ -6,8 +6,8 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { USER_ROLES, businessSchema, businessWithStaffSchema } from '@bookie/kit'
-import type { UserRole } from '@bookie/kit'
+import { BUSINESSES_PER_PAGE, USER_ROLES, businessPageSchema, businessProfileSchema, businessSchema, businessWithStaffSchema } from '@bookie/kit'
+import type { BusinessPage, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
 import { UsersService } from '@/modules/users/users.service'
@@ -166,6 +166,78 @@ describe('Businesses (e2e)', () => {
       await send('get', '/businesses/mine/1').expect(403)
       await send('patch', '/businesses/mine/1', { name: 'Nope' }).expect(403)
     }
+  })
+
+  describe('browsing, without signing in', () => {
+    const visit = (path: string) => request(app.getHttpServer()).get(path)
+
+    /**
+     * Finds businesses as a visitor.
+     *
+     * @param query The query string.
+     * @returns The page.
+     */
+    const find = async (query = '') => (await visit(`/businesses${query}`).expect(200)).body.data as BusinessPage
+    const slugs = ({ businesses }: BusinessPage) => businesses.map(({ slug }) => slug)
+
+    it('lists those with something to book, and searches them and their services', async () => {
+      const { send } = await signedInAs('owner')
+      await db.query("update users set plan = 'enterprise'")
+      const add = async (business: object, ...services: object[]) => {
+        const { id: businessId } = (await send('post', '/businesses', business).expect(201)).body.data
+        for (const service of services) await send('post', '/services', { businessId, duration: 60, price: 0, ...service }).expect(201)
+      }
+      await add({ name: 'Spa Lumière', address: '1 rue de Paris', phone: '+21671123456' }, { name: 'Hot stones' }, { name: 'Secret', isActive: false })
+      await add({ name: 'Barber', description: '100% beards' }, { name: 'Shave' })
+      await add({ name: 'Empty' })
+      await add({ name: 'Closed' }, { name: 'Gone', isActive: false })
+
+      const all = await find()
+      expect(businessPageSchema.strict().safeParse(all).success).toBe(true)
+      expect(all).toMatchObject({ page: 1, perPage: BUSINESSES_PER_PAGE, total: 2 })
+      expect(slugs(all)).toEqual(['barber', 'spa-lumiere'])
+      expect(Object.keys(all.businesses[0]!)).not.toContain('ownerId')
+      for (const [search, found] of [['LUMIERE', 'spa-lumiere'], ['lumière', 'spa-lumiere'], ['stones', 'spa-lumiere'], ['paris', 'spa-lumiere'], ['100%', 'barber'], ['%', 'barber']]) expect(slugs(await find(`?search=${encodeURIComponent(search!)}`)), search).toEqual([found!])
+      for (const search of ['secret', 'empty', 'gone', '_', "'", '\\', 'صالون']) expect((await find(`?search=${encodeURIComponent(search)}`)).total, search).toBe(0)
+      for (const query of ['?page=0', '?page=x', '?search=', '?name=Barber']) await visit(`/businesses${query}`).expect(400)
+    })
+
+    it('gives them page by page', async () => {
+      const { id } = await signedInAs('owner')
+      await db.query("insert into businesses (owner_id, name, slug, timezone) select $1, 'Salon', 'salon-' || n, 'UTC' from generate_series(1, 23) n", [id])
+      await db.query("insert into services (business_id, name, duration, price) select id, 'Cut', 60, 0 from businesses")
+      const pages = [await find(), await find('?page=2'), await find('?page=3')]
+      expect(pages.map(({ businesses, total }) => [businesses.length, total])).toEqual([[20, 23], [3, 23], [0, 23]])
+      expect(new Set(pages.flatMap(slugs)).size).toBe(23)
+    })
+
+    it("shows a business's page: its week, and who performs what, without anything private", async () => {
+      const { send } = await signedInAs('owner')
+      const { id: businessId } = (await send('post', '/businesses', { name: 'Salon', timezone: 'UTC' }).expect(201)).body.data
+      const hire = async (username: string) => (await send('post', '/staff', { businessId, username, password: PASSWORD, firstName: username, lastName: 'Hopper' }).expect(201)).body.data
+      const [grace, alan] = [await hire('grace'), await hire('alan')]
+      await send('post', '/services', { businessId, name: 'Haircut', duration: 45, price: 25_000 }).expect(201)
+      await send('post', '/services', { businessId, name: 'Hidden', duration: 45, price: 0, isActive: false }).expect(201)
+      const [{ id: resourceTypeId }] = await db.query<[{ id: number }]>("insert into resource_types (name) values ('Browsed table') returning id")
+      await send('post', '/services', { businessId, name: 'Dinner', duration: 60, price: 0, resourceTypeId }).expect(201)
+      await send('post', `/staff/${alan.id}/deactivate`).expect(200)
+
+      const { body } = await visit('/businesses/salon').expect(200)
+      expect(businessProfileSchema.strict().safeParse(body.data).success).toBe(true)
+      expect(body.data).toMatchObject({ id: businessId, name: 'Salon', hours: [], services: [{ name: 'Dinner', resourceType: { name: 'Browsed table' }, staff: [] }, { name: 'Haircut', price: 25_000, currency: 'TND', staff: [{ id: grace.id, firstName: 'grace', lastName: 'Hopper', avatarUrl: null }] }] })
+      expect(body.data.services).toHaveLength(2)
+      expect(JSON.stringify(body)).not.toMatch(/email|ownerId|userId|@/)
+      await visit('/businesses/nowhere').expect(404)
+      await db.query('delete from businesses')
+      await db.query('delete from resource_types where id = $1', [resourceTypeId])
+    })
+
+    it("never gives a business the address of the owner's route", async () => {
+      const { send } = await signedInAs('owner')
+      expect((await send('post', '/businesses', { name: 'Mine' }).expect(201)).body.data.slug).toBe('mine-2')
+      await visit('/businesses/mine-2').expect(200)
+      await visit('/businesses/mine').expect(401)
+    })
   })
 
   it("goes with its owner's account", async () => {

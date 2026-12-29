@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common'
 import type { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { AuthGuard } from '@nestjs/passport'
+import type { Request } from 'express'
 
+import { IS_AUTH_OPTIONAL_KEY } from '@/common/decorators/optional-auth.decorator'
 import { isPublic } from '@/common/decorators/public.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 
 /**
  * Registered globally, after `ThrottlerGuard`: every route requires an access token, except `@Public()` ones.
- * Passport's `jwt` strategy (`AuthJwtStrategy`) checks it and sets `request.user`.
+ * An `@OptionalAuth()` route takes a request without a token, but checks the one it gets. Passport's `jwt` strategy (`AuthJwtStrategy`) checks it and sets `request.user`.
  * - No token, bad signature, refresh token: `UNAUTHORIZED` (401).
  * - Expired: `TOKEN_EXPIRED` (401), so the web app knows to refresh it.
  * - Session ended or user deleted: `UNAUTHORIZED` (401); account deactivated: `ACCOUNT_DEACTIVATED` (403).
@@ -20,13 +22,14 @@ export class AuthJwtGuard extends AuthGuard('jwt') {
   }
 
   /**
-   * Skips the token check on `@Public()` routes; elsewhere runs Passport's `jwt` strategy.
+   * Skips the token check on `@Public()` routes, and on `@OptionalAuth()` ones without a token; elsewhere runs Passport's `jwt` strategy.
    *
    * @param context The current request.
    * @returns `true` when the request may go on.
    */
   override canActivate(context: ExecutionContext) {
-    return isPublic(this._reflector, context) || super.canActivate(context)
+    const isChecked = this._reflector.getAllAndOverride<boolean | undefined>(IS_AUTH_OPTIONAL_KEY, [context.getHandler(), context.getClass()]) && context.switchToHttp().getRequest<Request>().headers.authorization !== undefined
+    return (!isChecked && isPublic(this._reflector, context)) || super.canActivate(context)
   }
 
   /**

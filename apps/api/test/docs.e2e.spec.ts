@@ -36,7 +36,7 @@ describe('API docs (e2e)', () => {
 
   it('lists every route', async () => {
     const { paths } = await openapi()
-    expect(Object.keys(paths).sort()).toEqual(['/auth/change-password', '/auth/delete-account', '/auth/forgot-password', '/auth/google', '/auth/google/callback', '/auth/google/link', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/sessions', '/auth/sessions/{id}', '/auth/verify-email', '/availability', '/availability/blocked', '/availability/blocked/{id}', '/availability/hours', '/bookings', '/bookings/{id}', '/bookings/{id}/cancel', '/bookings/{id}/confirm', '/businesses', '/businesses/mine', '/businesses/mine/{id}', '/dev/seed', '/resources', '/resources/types', '/resources/types/{id}', '/resources/types/{id}/approve', '/resources/{id}', '/services', '/services/{id}', '/staff', '/staff/me', '/staff/{id}', '/staff/{id}/deactivate', '/staff/{id}/reactivate', '/staff/{id}/reset-password', '/users/me', '/users/{id}/deactivate', '/users/{id}/plan', '/users/{id}/reactivate'])
+    expect(Object.keys(paths).sort()).toEqual(['/auth/change-password', '/auth/delete-account', '/auth/forgot-password', '/auth/google', '/auth/google/callback', '/auth/google/link', '/auth/login', '/auth/logout', '/auth/logout-all', '/auth/me', '/auth/refresh', '/auth/register', '/auth/resend-verification', '/auth/reset-password', '/auth/sessions', '/auth/sessions/{id}', '/auth/verify-email', '/availability', '/availability/blocked', '/availability/blocked/{id}', '/availability/hours', '/bookings', '/bookings/{id}', '/bookings/{id}/cancel', '/bookings/{id}/confirm', '/businesses', '/businesses/mine', '/businesses/mine/{id}', '/businesses/{slug}', '/dev/seed', '/resources', '/resources/types', '/resources/types/{id}', '/resources/types/{id}/approve', '/resources/{id}', '/services', '/services/{id}', '/staff', '/staff/me', '/staff/{id}', '/staff/{id}/deactivate', '/staff/{id}/reactivate', '/staff/{id}/reset-password', '/users/me', '/users/{id}/deactivate', '/users/{id}/plan', '/users/{id}/reactivate'])
   })
 
   it('describes the request bodies from their Zod schemas', async () => {
@@ -74,6 +74,8 @@ describe('API docs (e2e)', () => {
     expect(components.securitySchemes.bearer).toMatchObject({ type: 'http', scheme: 'bearer' })
     expect(paths['/auth/me'].get.security).toBeUndefined() // the document-wide requirement: a token
     expect(paths['/auth/login'].post.security).toEqual([{}]) // none
+    expect(paths['/availability'].get.security).toHaveLength(2) // either
+    expect(paths['/availability'].get.security).toEqual(expect.arrayContaining([{}, { bearer: [] }]))
   })
 
   /**

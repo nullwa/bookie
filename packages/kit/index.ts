@@ -3,6 +3,7 @@
 export * from './constants/api-error.constant.ts'
 export * from './constants/availability.constant.ts'
 export * from './constants/booking.constant.ts'
+export * from './constants/business.constant.ts'
 export * from './constants/currency.constant.ts'
 export * from './constants/plan.constant.ts'
 export * from './constants/postgres-error.constant.ts'

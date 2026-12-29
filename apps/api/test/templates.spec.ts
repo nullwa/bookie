@@ -86,6 +86,8 @@ describe('Templates (@bookie/kit)', () => {
         expect(text).toMatch(/Haircut at Salon <Y>, with Grace Hopper, on Monday,? 7 January 2030 at 14:00\./)
         expect(html).not.toContain('<Y>')
       }
+      expect(mails[0]!.text).toContain('move or cancel it in Bookie up to 2 hours before')
+      expect(bookingMail({ email: 'ada@example.com', firstName: 'Ada' }, 'received', { ...booking, createdAt: '2030-01-07T11:30:00.000Z' }, { link: 'http://localhost:3000' }).text).toContain('cancel it in Bookie for 10 minutes after booking it')
       expect(mails[0]!.text).toMatch(/confirmed by Wednesday,? 2 January 2030 at 12:00/)
     })
   })

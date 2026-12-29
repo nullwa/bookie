@@ -1,19 +1,20 @@
-import { Body, Controller, Get, HttpStatus, Param, Patch, Post } from '@nestjs/common'
-import { ApiParam, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Get, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
+import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { z } from 'zod'
 
-import { CreateBusinessDto, IdParamsDto, UpdateBusinessDto, businessSchema, businessWithStaffSchema } from '@bookie/kit'
-import type { AuthUser, Business, BusinessWithStaff } from '@bookie/kit'
+import { BusinessSlugParamsDto, CreateBusinessDto, FindBusinessesDto, IdParamsDto, UpdateBusinessDto, businessPageSchema, businessProfileSchema, businessSchema, businessWithStaffSchema } from '@bookie/kit'
+import type { AuthUser, Business, BusinessPage, BusinessProfile, BusinessSummary, BusinessWithStaff } from '@bookie/kit'
 
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
+import { Public } from '@/common/decorators/public.decorator'
 import { Roles } from '@/common/decorators/roles.decorator'
 import { ApiException } from '@/common/exceptions/api.exception'
 import { BusinessesService } from '@/modules/businesses/businesses.service'
 
 /**
- * Routes under `/businesses`, for owners only: each manages their own businesses.
- * They have one, or several on the Enterprise plan. Someone else's business answers `NOT_FOUND`, as if
+ * Routes under `/businesses`: anyone browses them, signed in or not, and each owner manages their own, under `mine`.
+ * An owner has one, or several on the Enterprise plan. Someone else's business answers `NOT_FOUND`, as if
  * it didn't exist. The work is done by {@link BusinessesService}.
  */
 @ApiTags('Businesses')
@@ -109,6 +110,51 @@ export class BusinessesController {
   }
 
   //#endregion
+
+  //#region Browsing
+
+  /**
+   * `GET /businesses`: the businesses anyone can book.
+   *
+   * @param query The words to look for, if any, and the page.
+   * @returns That page of the businesses, by name.
+   */
+  @ApiDoc({
+    summary: 'Browse the businesses',
+    description: 'The businesses with something to book, by name, 20 per page. search looks in their name, description and address, and in the names of their services. total counts those of every page. For anyone, without signing in.',
+    response: businessPageSchema,
+    errors: ['VALIDATION_FAILED'],
+  })
+  @ApiQuery({ name: 'search', type: 'string', required: false, description: 'What to look for, e.g. massage.' })
+  @ApiQuery({ name: 'page', type: 'integer', required: false, description: 'The page, from 1.' })
+  @Public()
+  @Get()
+  find(@Query() query: FindBusinessesDto): Promise<BusinessPage> {
+    return this._businessesService.find(query)
+  }
+
+  /**
+   * `GET /businesses/:slug`: the page of a business.
+   * Declared after `mine`, which no slug can be.
+   *
+   * @param params The business's slug.
+   * @returns The business, its week and its services.
+   * @throws ApiException `NOT_FOUND` (404) if there is no such business.
+   */
+  @ApiDoc({
+    summary: 'See a business',
+    description: "The page of a business: its opening hours, in its time zone, and the services to book, with their price and the people to choose from (staff, empty when a resource is booked). Then find a service's free times with GET /availability. Hidden services and deactivated people aren't shown. For anyone, without signing in.",
+    response: businessProfileSchema,
+    errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
+  })
+  @ApiParam({ name: 'slug', type: 'string', description: "The business's slug, e.g. salon-yasmine." })
+  @Public()
+  @Get(':slug')
+  async findProfile(@Param() { slug }: BusinessSlugParamsDto): Promise<BusinessProfile> {
+    return orNotFound(await this._businessesService.findProfile(slug))
+  }
+
+  //#endregion
 }
 
 //#region Helpers
@@ -116,12 +162,12 @@ export class BusinessesController {
 /**
  * The business found, once checked that there is one.
  *
- * @template T The business, with or without its staff.
+ * @template T The business, as its owner or anyone sees it.
  * @param business What the service found.
  * @returns The business.
  * @throws ApiException `NOT_FOUND` (404) if there is none.
  */
-function orNotFound<T extends Business>(business: T | null): T {
+function orNotFound<T extends BusinessSummary>(business: T | null): T {
   if (!business) throw new ApiException('NOT_FOUND', 'This business does not exist.')
   return business
 }

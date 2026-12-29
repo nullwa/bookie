@@ -3,10 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
 
-import { PLAN_MAX_BUSINESSES, slugify } from '@bookie/kit'
-import type { Business, BusinessWithStaff, CreateBusinessDto, UpdateBusinessDto } from '@bookie/kit'
+import { BUSINESSES_PER_PAGE, PLAN_MAX_BUSINESSES, RESERVED_SLUGS, slugify } from '@bookie/kit'
+import type { Business, BusinessPage, BusinessProfile, BusinessWithStaff, CreateBusinessDto, FindBusinessesDto, UpdateBusinessDto } from '@bookie/kit'
 
 import { ApiException } from '@/common/exceptions/api.exception'
+import { AvailabilityEntity } from '@/modules/availability/entities/availability.entity'
 import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import { StaffEntity } from '@/modules/staff/entities/staff.entity'
@@ -19,6 +20,62 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
 @Injectable()
 export class BusinessesService {
   constructor(@InjectRepository(BusinessEntity) private readonly _businessRepository: Repository<BusinessEntity>) {}
+
+  //#region Browsing
+
+  /**
+   * Finds the businesses anyone can book, by name: those with a service that isn't hidden.
+   *
+   * @param dto The words to look for, if any, and the page, already validated by `findBusinessesSchema`.
+   * @returns That page, empty past the last one. The words are looked for as they are, in any case, in the name, the
+   * description, the address and the services' names; without their accents, in the slug.
+   */
+  async find({ search, page }: FindBusinessesDto): Promise<BusinessPage> {
+    const query = this._businessRepository.createQueryBuilder('b').where('EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.is_active AND s.deleted_at IS NULL)')
+    if (search) {
+      const words = `%${search.replace(/[\\%_]/g, '\\$&')}%`
+      query.andWhere(
+        `(b.name ILIKE :words OR b.description ILIKE :words OR b.address ILIKE :words OR (:slug <> '' AND strpos(b.slug, :slug) > 0)
+          OR EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.is_active AND s.deleted_at IS NULL AND s.name ILIKE :words))`,
+        { words, slug: slugify(search) }
+      )
+    }
+    const [businesses, total] = await query.orderBy('b.name', 'ASC').addOrderBy('b.id', 'ASC').offset((page - 1) * BUSINESSES_PER_PAGE).limit(BUSINESSES_PER_PAGE).getManyAndCount()
+    return { businesses: businesses.map((business) => business.toSummary()), page, perPage: BUSINESSES_PER_PAGE, total }
+  }
+
+  /**
+   * Reads the page of a business: its week, and the services that aren't hidden with who performs them.
+   *
+   * @param slug The business's slug.
+   * @returns The page, or `null` if there is no such business. Deactivated people aren't in it.
+   */
+  async findProfile(slug: string): Promise<BusinessProfile | null> {
+    const business = await this._businessRepository.findOneBy({ slug })
+    if (!business) return null
+    const { manager } = this._businessRepository
+    const { id: businessId, currency } = business
+    const [hours, services] = await Promise.all([
+      manager.find(AvailabilityEntity, { where: { type: 'hours', businessId }, order: { weekday: 'ASC', opensAt: 'ASC' } }),
+      manager.find(ServiceEntity, { where: { businessId, isActive: true }, relations: { staff: { user: true }, resourceType: true }, order: { name: 'ASC', id: 'ASC', staff: { id: 'ASC' } } }),
+    ])
+    return {
+      ...business.toSummary(),
+      hours: hours.map((range) => range.toRange()),
+      services: services.map(({ id, name, description, duration, price, resourceType, staff }) => ({
+        id,
+        name,
+        description,
+        duration,
+        price,
+        currency,
+        resourceType: resourceType && { id: resourceType.id, name: resourceType.name },
+        staff: staff.filter(({ user }) => user.isActive).map(({ id, user }) => ({ id, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl })),
+      })),
+    }
+  }
+
+  //#endregion
 
   //#region Owner's businesses
 
@@ -101,7 +158,7 @@ export class BusinessesService {
   //#region Helpers
 
   /**
-   * A slug no business has, made from a name: `salon`, or `salon-2`, `salon-3`… if it's taken.
+   * A slug no business has, made from a name: `salon`, or `salon-2`, `salon-3`… if it's taken or reserved.
    * Businesses are then created one at a time until the transaction ends, so two can't get the same.
    *
    * @param manager The transaction.
@@ -112,7 +169,7 @@ export class BusinessesService {
     await manager.query("SELECT pg_advisory_xact_lock(hashtext('businesses_slug'))")
     const base = slugify(name) || 'business'
     const rows = await manager.query<{ slug: string }[]>('SELECT slug FROM businesses WHERE deleted_at IS NULL AND (slug = $1 OR starts_with(slug, $2))', [base, `${base}-`])
-    const taken = new Set(rows.map(({ slug }) => slug))
+    const taken = new Set<string>([...RESERVED_SLUGS, ...rows.map(({ slug }) => slug)])
     let slug = base
     for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
     return slug

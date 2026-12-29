@@ -14,6 +14,12 @@ export const BOOKING_CONFIRMATION_DELAY = 60 * 60
 
 /**
  * How long before a booking starts its customer can no longer move or cancel it, in seconds.
- * The business still can, until it starts.
+ * The business still can, until it starts. A booking nobody has taken goes then to whoever holds its time.
  */
 export const BOOKING_CHANGE_NOTICE = 2 * 60 * 60
+
+/**
+ * How long after booking its customer can still cancel it, however soon it starts, in seconds.
+ * For a mistake made in the last {@link BOOKING_CHANGE_NOTICE}. Only to cancel, not to move.
+ */
+export const BOOKING_CANCEL_GRACE = 10 * 60

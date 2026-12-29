@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import type { INestApplication } from '@nestjs/common'
+import { SchedulerRegistry } from '@nestjs/schedule'
 import { Test } from '@nestjs/testing'
 import { getStorageToken } from '@nestjs/throttler'
 import request from 'supertest'
@@ -57,6 +58,8 @@ describe('Bookings (e2e)', () => {
       .compile()
     app = moduleRef.createNestApplication({ logger: false })
     await app.init()
+    // The tests run the tasks themselves: one running on its own at the turn of a minute would act before them.
+    for (const job of app.get(SchedulerRegistry).getCronJobs().values()) void job.stop()
     db = app.get(DataSource)
   })
 
@@ -811,6 +814,8 @@ describe('Bookings (e2e)', () => {
       const client = await createUser('client', 'client@example.com')
       const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
       const startIn = (minutes: number) => db.query('update bookings set starts_at = now() + $1 * interval \'1 minute\', ends_at = now() + ($1 + 60) * interval \'1 minute\' where id = $2', [minutes, id])
+      const bookedAgo = (minutes: number) => db.query("update bookings set created_at = now() - $1 * interval '1 minute' where id = $2", [minutes, id])
+      await bookedAgo(11)
       await startIn(119)
       for (const answer of [await client('post', `/bookings/${id}/cancel`).expect(409), await client('patch', `/bookings/${id}`, { startsAt: at('11:00') }).expect(409)]) {
         expect(answer.body.error).toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('2 hours') })
@@ -820,6 +825,88 @@ describe('Bookings (e2e)', () => {
       await client('patch', `/bookings/${id}`, { startsAt: at('09:00') }).expect(200)
       await startIn(5)
       await send('post', `/bookings/${id}/cancel`).expect(200)
+    })
+
+    it('let the customer cancel what they just booked, but not move it', async () => {
+      const { serviceId } = await createBusiness()
+      const client = await createUser('client', 'client@example.com')
+      const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
+      const set = (startsIn: number, bookedAgo: number) => db.query("update bookings set starts_at = now() + $1 * interval '1 minute', ends_at = now() + ($1 + 60) * interval '1 minute', created_at = now() - $2 * interval '1 minute' where id = $3", [startsIn, bookedAgo, id])
+      await set(30, 9)
+      await client('patch', `/bookings/${id}`, { startsAt: at('11:00') }).expect(409)
+      await set(30, 10)
+      await client('post', `/bookings/${id}/cancel`).expect(409)
+      await set(-1, 1)
+      await client('post', `/bookings/${id}/cancel`).expect(409)
+      await set(30, 9)
+      expect((await client('post', `/bookings/${id}/cancel`).expect(200)).body.data.status).toBe('cancelled')
+    })
+  })
+
+  describe('nobody has taken', () => {
+    /**
+     * Creates a business where the owner and Grace both cut hair, with a booking nobody has taken, held by Grace.
+     *
+     * @returns The business, Grace's place, the booking's id, `startIn`, which changes when it starts, and
+     * `assign`, which runs the task and gives who has the booking.
+     */
+    const createWaiting = async () => {
+      const business = await createBusiness()
+      const { send, businessId, serviceId, ownerId, hire } = business
+      const grace = await hire('grace')
+      await send('patch', `/services/${serviceId}`, { staffIds: [ownerId, grace.id] }).expect(200)
+      const { id } = (await send('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data as Booking
+      await db.query('update bookings set staff_id = $1 where id = $2', [grace.id, id])
+      const startIn = (minutes: number) => db.query("update bookings set starts_at = now() + $1 * interval '1 minute', ends_at = now() + ($1 + 60) * interval '1 minute' where id = $2", [minutes, id])
+      const assign = async () => {
+        await app.get(BookingsTasks).assignUntaken()
+        return ((await send('get', `/bookings?businessId=${businessId}`).expect(200)).body.data as Booking[]).find((booking) => booking.id === id)!.staff?.id ?? null
+      }
+      return { ...business, grace, id, startIn, assign }
+    }
+
+    it('go to whoever holds them 2 hours before, and the business can still change that', async () => {
+      const { send, ownerId, grace, id, startIn, assign } = await createWaiting()
+      await startIn(121)
+      expect(await assign()).toBeNull()
+      await startIn(119)
+      expect(await assign()).toBe(grace.id)
+      await send('patch', `/bookings/${id}`, { staffId: ownerId, startsAt: at('11:00') }).expect(200)
+      await startIn(60)
+      expect(await assign()).toBe(ownerId)
+    })
+
+    it('go to someone else if who holds them can no longer come, and wait while nobody can', async () => {
+      const { ownerId, grace, businessId, startIn, assign } = await createWaiting()
+      await startIn(60)
+      const block = (staffId: number) => db.query("insert into availabilities (type, business_id, staff_id, starts_at, ends_at) values ('blocked', $1, $2, now(), now() + interval '1 day')", [businessId, staffId])
+      await block(grace.id)
+      await block(ownerId)
+      expect(await assign()).toBeNull()
+      await db.query('delete from availabilities where staff_id = $1', [ownerId])
+      expect(await assign()).toBe(ownerId)
+    })
+
+    it('are left alone once cancelled, or over', async () => {
+      const { send, id, startIn, assign } = await createWaiting()
+      await startIn(-61)
+      expect(await assign()).toBeNull()
+      await startIn(60)
+      await send('post', `/bookings/${id}/cancel`).expect(200)
+      expect(await assign()).toBeNull()
+    })
+
+    it('have someone at once when booked for the next 2 hours', async () => {
+      const { send, businessId, serviceId } = await createWaiting()
+      await send('put', '/availability/hours', { businessId, hours: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opensAt: '00:00', closesAt: '24:00' })) }).expect(200)
+      const quarter = 15 * 60_000
+      const next = Math.ceil((Date.now() + 60_000) / quarter) * quarter
+      // An hour-long service can't run past midnight: late in the day, the next free time is tomorrow's first.
+      const midnight = Math.ceil(next / 86_400_000) * 86_400_000
+      const startsAt = new Date(next + 60 * 60_000 > midnight ? midnight : next).toISOString()
+      expect((await send('post', '/bookings', { serviceId, startsAt }).expect(201)).body.data.staff).not.toBeNull()
+      const later = new Date(Date.parse(startsAt.slice(0, 10)) + 3 * 86_400_000).toISOString()
+      expect((await send('post', '/bookings', { serviceId, startsAt: later }).expect(201)).body.data.staff).toBeNull()
     })
   })
 
@@ -842,7 +929,7 @@ describe('Bookings (e2e)', () => {
       const { id } = (await client('post', '/bookings', { serviceId, startsAt: at('09:00') }).expect(201)).body.data
       expect(await emails()).toEqual(['client@example.com Booking received'])
 
-      await db.query("update bookings set confirms_at = now() where id = $1", [id])
+      await db.query("update bookings set confirms_at = now() - interval '1 second' where id = $1", [id])
       expect(await emails()).toEqual(['client@example.com Booking confirmed'])
       expect(await emails()).toEqual([])
 

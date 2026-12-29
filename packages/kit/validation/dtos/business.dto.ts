@@ -1,5 +1,17 @@
-import { createBusinessSchema, updateBusinessSchema } from '../../schemas/business.schema.ts'
+import { businessSlugParamsSchema, createBusinessSchema, findBusinessesSchema, updateBusinessSchema } from '../../schemas/business.schema.ts'
 import { createZodDto } from '../create-zod-dto.ts'
+
+/**
+ * Query of `GET /businesses`, for `@Query()`.
+ * Validated by {@link findBusinessesSchema}: `page` comes out as a positive integer, `1` unless given.
+ */
+export class FindBusinessesDto extends createZodDto(findBusinessesSchema) {}
+
+/**
+ * Route parameters of `GET /businesses/:slug`, for `@Param()`.
+ * Validated by {@link businessSlugParamsSchema}.
+ */
+export class BusinessSlugParamsDto extends createZodDto(businessSlugParamsSchema) {}
 
 /**
  * Body of `POST /businesses`.

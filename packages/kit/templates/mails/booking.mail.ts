@@ -1,4 +1,4 @@
-import { BOOKING_CHANGE_NOTICE } from '../../constants/booking.constant.ts'
+import { BOOKING_CANCEL_GRACE, BOOKING_CHANGE_NOTICE } from '../../constants/booking.constant.ts'
 import type { Booking } from '../../types/booking.type.ts'
 import type { BookingMailKind, LinkMailOptions, MailMessage } from '../../types/mail.type.ts'
 import type { User } from '../../types/user.type.ts'
@@ -8,7 +8,7 @@ import { actionMail } from '../layouts/mail.layout.ts'
 
 /**
  * The email that tells a customer what happened to their booking.
- * Times are in the business's time zone.
+ * Times are in the business's time zone. One received too late to be moved says how long it can be cancelled.
  *
  * @param user The customer.
  * @param kind What happened.
@@ -25,5 +25,7 @@ export function bookingMail(user: Pick<User, 'email' | 'firstName'>, kind: Booki
     moved: { subject: 'Booking changed', intro: `${business.name} changed your booking. It is now: ${details}` },
     cancelled: { subject: 'Booking cancelled', intro: `${business.name} cancelled your booking: ${details}` },
   }[kind]
-  return actionMail(user, { subject: `${subject}: ${business.name}`, intro, action: 'Open Bookie', ignore: kind === 'cancelled' ? 'You can book another time in Bookie.' : `You can move or cancel it in Bookie up to ${formatDuration(BOOKING_CHANGE_NOTICE)} before it starts.` }, options)
+  const isLate = kind === 'received' && Date.parse(booking.startsAt) - Date.parse(booking.createdAt) < BOOKING_CHANGE_NOTICE * 1000
+  const change = isLate ? `It starts soon: you can cancel it in Bookie for ${formatDuration(BOOKING_CANCEL_GRACE)} after booking it. Later, contact the business.` : `You can move or cancel it in Bookie up to ${formatDuration(BOOKING_CHANGE_NOTICE)} before it starts.`
+  return actionMail(user, { subject: `${subject}: ${business.name}`, intro, action: 'Open Bookie', ignore: kind === 'cancelled' ? 'You can book another time in Bookie.' : change }, options)
 }

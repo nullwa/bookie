@@ -122,11 +122,11 @@ export class BookingsController {
    * @returns The booking, cancelled.
    * @throws ApiException `NOT_FOUND` (404) if there is no such booking for the user.
    * @throws ApiException `CONFLICT` (409) if it is already cancelled or has started, or starts in less
-   * than 2 hours for its customer.
+   * than 2 hours for its customer, who booked it more than 10 minutes ago.
    */
   @ApiDoc({
     summary: 'Cancel a booking',
-    description: "Cancels a booking, pending or confirmed, by its customer or the business: its time is free again. It stays in the lists. Its customer can't cancel it in the last 2 hours before it starts, only the business can (CONFLICT). A booking that has started can't be cancelled (CONFLICT).",
+    description: "Cancels a booking, pending or confirmed, by its customer or the business: its time is free again. It stays in the lists. Its customer can't cancel it in the last 2 hours before it starts, only the business can (CONFLICT), except within 10 minutes of booking it, in case of a mistake. A booking that has started can't be cancelled (CONFLICT).",
     response: bookingSchema,
     errors: ['NOT_FOUND', 'CONFLICT'],
   })

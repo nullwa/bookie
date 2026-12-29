@@ -32,14 +32,14 @@ export class AvailabilityService {
   /**
    * The times a service can start on a date, and who is free to perform it then.
    *
-   * @param me The signed-in user, of any role.
+   * @param me The signed-in user, of any role, or `undefined` for a visitor.
    * @param dto The service, the date and maybe the person, already validated by `findAvailabilitySchema`.
    * @returns The times, every {@link SLOT_STEP} minutes from each opening; none on a closed day.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
    * @throws ApiException `VALIDATION_FAILED` (400) for `guests` without a resource.
    */
-  async find(me: AuthUser, { serviceId, date, staffId, guests }: FindAvailabilityDto): Promise<Availability> {
+  async find(me: AuthUser | undefined, { serviceId, date, staffId, guests }: FindAvailabilityDto): Promise<Availability> {
     const service = await this.findService(me, serviceId, staffId)
     if (guests !== undefined && service.resourceTypeId === null) throw new ApiException('VALIDATION_FAILED', 'This service is not booked for a number of guests.')
     const { manager } = this._availabilityRepository
@@ -49,16 +49,16 @@ export class AvailabilityService {
   /**
    * A service the user may book, for the bookings too.
    *
-   * @param me The signed-in user, of any role.
+   * @param me The signed-in user, of any role, or `undefined` for a visitor.
    * @param serviceId The service's id.
    * @param staffId Someone who must perform it, if given.
    * @returns The service, with its business, and the people who perform it with their accounts.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or `staffId` doesn't perform it.
    */
-  async findService(me: AuthUser, serviceId: number, staffId?: number): Promise<ServiceEntity> {
+  async findService(me: AuthUser | undefined, serviceId: number, staffId?: number): Promise<ServiceEntity> {
     const service = await this._availabilityRepository.manager.findOne(ServiceEntity, { where: { id: serviceId }, relations: { business: true, staff: { user: true } } })
-    if (!service || !(service.isActive || (await this._staffService.findBusinessOrNull(me, service.businessId)))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
+    if (!service || !(service.isActive || (me && (await this._staffService.findBusinessOrNull(me, service.businessId))))) throw new ApiException('NOT_FOUND', 'This service does not exist.')
     if (staffId !== undefined && !service.staff.some(({ id }) => id === staffId)) throw new ApiException('NOT_FOUND', 'This staff member does not perform this service.')
     return service
   }

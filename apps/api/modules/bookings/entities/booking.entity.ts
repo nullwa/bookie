@@ -14,7 +14,8 @@ import { UserEntity } from '@/modules/users/entities/user.entity'
  * A customer's booking of a service, with someone who performs it or with a resource.
  * - It takes that person's time until it's cancelled: `bookings_staff_no_overlap` refuses another one
  *   then. Checked at the end of a transaction, so two bookings can swap people.
- * - Until someone takes it (`is_assigned`), it only holds the time of someone who could.
+ * - Until someone takes it (`is_assigned`), it only holds the time of someone who could. 2 hours before it starts, it
+ *   is theirs.
  * - When its service books a type of resource, it takes one for some guests instead (`bookings_resource_no_overlap`):
  *   `bookings_place_check` makes sure it has one or the other.
  * - Its status isn't stored: it follows from `confirms_at`, `cancelled_at` and the time, so a pending

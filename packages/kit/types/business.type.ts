@@ -1,4 +1,6 @@
+import type { OpeningRange } from './availability.type.ts'
 import type { Currency } from './currency.type.ts'
+import type { Service } from './service.type.ts'
 import type { Staff } from './staff.type.ts'
 
 /**
@@ -41,4 +43,38 @@ export interface Business {
  */
 export interface BusinessWithStaff extends Business {
   staff: Staff[]
+}
+
+/**
+ * A business as anyone can see it, signed in or not.
+ * Nothing about its owner's account. `slug` is its address: `GET /businesses/:slug`.
+ */
+export type BusinessSummary = Pick<Business, 'id' | 'name' | 'slug' | 'description' | 'phone' | 'address' | 'timezone' | 'currency'>
+
+/**
+ * One page of the businesses found.
+ * `total` counts those of every page, `perPage` is how many a page has at most.
+ */
+export interface BusinessPage {
+  businesses: BusinessSummary[]
+  page: number
+  perPage: number
+  total: number
+}
+
+/**
+ * A service as anyone can see it, with the people a customer can choose (`id` in the staff list).
+ * `staff` is empty for one that books a resource, or while nobody can perform it.
+ */
+export interface PublicService extends Pick<Service, 'id' | 'name' | 'description' | 'duration' | 'price' | 'currency' | 'resourceType'> {
+  staff: Pick<Staff, 'id' | 'firstName' | 'lastName' | 'avatarUrl'>[]
+}
+
+/**
+ * The page of a business, all a customer needs before choosing a time.
+ * Its week, from Monday, in its `timezone`, and the services they can book, by name.
+ */
+export interface BusinessProfile extends BusinessSummary {
+  hours: OpeningRange[]
+  services: PublicService[]
 }

@@ -1,7 +1,7 @@
 import { Column, DeleteDateColumn, Entity, Index, JoinColumn, ManyToOne } from 'typeorm'
 
 import { CURRENCIES } from '@bookie/kit'
-import type { Business, Currency } from '@bookie/kit'
+import type { Business, BusinessSummary, Currency } from '@bookie/kit'
 
 import { BaseEntity } from '@/database/entities/base.entity'
 import { UserEntity } from '@/modules/users/entities/user.entity'
@@ -107,6 +107,16 @@ export class BusinessEntity extends BaseEntity {
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString(),
     }
+  }
+
+  /**
+   * The business as anyone can see it.
+   *
+   * @returns A {@link BusinessSummary}: nothing about its owner's account.
+   */
+  toSummary(): BusinessSummary {
+    const { id, name, slug, description, phone, address, timezone, currency } = this
+    return { id, name, slug, description, phone, address, timezone, currency }
   }
 
   //#endregion

@@ -7,11 +7,12 @@ import type { AuthUser, Availability, BlockedTime, OpeningHours } from '@bookie/
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { ApiDoc } from '@/common/decorators/api-doc.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
+import { OptionalAuth } from '@/common/decorators/optional-auth.decorator'
 import { AvailabilityService } from '@/modules/availability/availability.service'
 
 /**
  * Routes under `/availability`: when a service can be booked, and the calendar of the business that decides it.
- * - `/availability`: the free times, for anyone signed in, clients included.
+ * - `/availability`: the free times, for anyone, signed in or not.
  * - `/availability/hours` and `/availability/blocked`: for the people of a business. Reading needs the
  *   `staff:view` ability, changing `staff:mod`; anyone there can block their own time.
  *
@@ -29,7 +30,7 @@ export class AvailabilityController {
    * `GET /availability`: the times a service can start on a date.
    *
    * @param query The service, the date, and the person if any.
-   * @param me The signed-in user.
+   * @param me The signed-in user, or `undefined` for a visitor.
    * @returns The times, earliest first, and who is free then.
    * @throws ApiException `NOT_FOUND` (404) if there is no such service, it is hidden and the user isn't
    * part of its business, or the person doesn't perform it.
@@ -37,7 +38,7 @@ export class AvailabilityController {
   @ApiDoc({
     summary: 'Find free times',
     description:
-      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. For a service that books a resource, staffIds is empty and guests, 1 unless given, is how many seats are needed. Empty on a closed day. For anyone signed in; a hidden service answers NOT_FOUND to anyone outside its business.",
+      "The times a service can start on a date, every 15 minutes from each opening, with the people free to perform it then. Counts the opening hours and the times blocked in the calendar, for the whole business or for one person, and the bookings; times that have passed are left out. date is a day in the business's time zone (timezone in the answer); startsAt and endsAt are in UTC. For a service that books a resource, staffIds is empty and guests, 1 unless given, is how many seats are needed. Empty on a closed day. For anyone, without signing in; booking a time needs an account. A hidden service answers NOT_FOUND, but to the people of its business, signed in.",
     response: availabilitySchema,
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   })
@@ -45,8 +46,9 @@ export class AvailabilityController {
   @ApiQuery({ name: 'date', type: 'string', format: 'date', description: "The day, as YYYY-MM-DD, in the business's time zone." })
   @ApiQuery({ name: 'staffId', type: 'integer', required: false, description: "Someone's id in the staff list, for their free times only." })
   @ApiQuery({ name: 'guests', type: 'integer', required: false, description: 'How many people come, for a resource.' })
+  @OptionalAuth()
   @Get()
-  find(@Query() query: FindAvailabilityDto, @CurrentUser() me: AuthUser): Promise<Availability> {
+  find(@Query() query: FindAvailabilityDto, @CurrentUser() me: AuthUser | undefined): Promise<Availability> {
     return this._availabilityService.find(me, query)
   }
 

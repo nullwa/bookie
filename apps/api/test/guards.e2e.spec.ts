@@ -15,6 +15,7 @@ import type { Ability, ApiError, AuthUser, UserRole } from '@bookie/kit'
 import { AppModule } from '@/app.module'
 import { Abilities } from '@/common/decorators/abilities.decorator'
 import { CurrentUser } from '@/common/decorators/current-user.decorator'
+import { OptionalAuth } from '@/common/decorators/optional-auth.decorator'
 import { Public } from '@/common/decorators/public.decorator'
 import { Roles } from '@/common/decorators/roles.decorator'
 
@@ -27,6 +28,12 @@ class GuardedController {
   @Get('public')
   open() {
     return 'open'
+  }
+
+  @OptionalAuth()
+  @Get('optional')
+  optional(@CurrentUser() user?: AuthUser) {
+    return user?.role ?? 'visitor'
   }
 
   @Get('signed-in')
@@ -127,6 +134,12 @@ describe('Guards: @Public, @CurrentUser, @Roles, @Abilities (e2e)', () => {
   describe('AuthJwtGuard', () => {
     it('lets anyone through a @Public() route', async () => {
       return get('/guarded/public').expect(200)
+    })
+
+    it('takes a visitor on an @OptionalAuth() route, and checks the token of anyone else', async () => {
+      expect((await get('/guarded/optional').expect(200)).body.data).toBe('visitor')
+      expect((await get('/guarded/optional', await token('client')).expect(200)).body.data).toBe('client')
+      await get('/guarded/optional', await token('client', [], -1)).expect(401).expect(errorOf('TOKEN_EXPIRED'))
     })
 
     it('refuses a request without a token', async () => {
