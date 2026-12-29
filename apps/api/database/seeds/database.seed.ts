@@ -5,6 +5,7 @@ import type { SeedResponse } from '@bookie/kit'
 import { seedBusinesses } from '@/database/seeds/businesses.seed'
 import { seedAvailabilities } from '@/database/seeds/availability.seed'
 import { seedBookings } from '@/database/seeds/bookings.seed'
+import { seedResources } from '@/database/seeds/resources.seed'
 import { seedServices } from '@/database/seeds/services.seed'
 import { seedStaff } from '@/database/seeds/staff.seed'
 import { SEED_ACCOUNTS, SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_PASSWORD, seedUsers } from '@/database/seeds/users.seed'
@@ -39,7 +40,7 @@ export async function seedDatabase(dataSource: DataSource, sync: boolean): Promi
     const { owner, client } = await seedUsers(manager)
     const businesses = await seedBusinesses(manager, owner)
     const staff = await seedStaff(manager, businesses)
-    const services = await seedServices(manager, businesses, staff)
+    const services = await seedServices(manager, businesses, staff, await seedResources(manager, businesses))
     await seedAvailabilities(manager, businesses, staff)
     await seedBookings(manager, businesses, staff, services, client)
     const users = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)

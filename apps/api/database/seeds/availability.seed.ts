@@ -9,7 +9,8 @@ import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
 /**
  * Fills the calendar of every seeded business.
  * - Open Monday to Friday 09:00 to 18:00 with an hour's break, and Saturday morning.
- * - Blocked for everyone on one day, in 30 days.
+ * - Blocked for everyone on one day, in 30 days, and every week for the last hour of the same weekday as
+ *   the next one.
  * - Blocked for its first manager for a week from tomorrow, and for its last person on the afternoon of
  *   the next weekday.
  *
@@ -30,6 +31,7 @@ export async function seedAvailabilities(manager: EntityManager, businesses: Bus
       ...[1, 2, 3, 4, 5].flatMap((weekday) => [open(weekday, 9, 13), open(weekday, 14, 18)]),
       open(6, 9, 13),
       block(at(30, 0), at(31, 0), 'Closed for works'),
+      manager.create(AvailabilityEntity, { type: 'blocked', businessId, staffId: null, startsAt: at(nextWeekday, 17), endsAt: at(nextWeekday, 18), weekly: true, reason: 'Team meeting' }),
       block(at(1, 0), at(8, 0), 'Holidays', team[1]!.id),
       block(at(nextWeekday, 14), at(nextWeekday, 18), 'Training', team.at(-1)!.id),
     ])

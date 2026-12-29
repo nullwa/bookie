@@ -3,11 +3,12 @@ import type { EntityManager } from 'typeorm'
 import { CURRENCY_DECIMALS } from '@bookie/kit'
 
 import type { BusinessEntity } from '@/modules/businesses/entities/business.entity'
+import type { ResourceTypeEntity } from '@/modules/resources/entities/resource-type.entity'
 import { ServiceEntity } from '@/modules/services/entities/service.entity'
 import type { StaffEntity } from '@/modules/staff/entities/staff.entity'
 
 /**
- * The services of every seeded business.
+ * The services of every seeded business but the restaurant.
  * `price` is in whole units of its currency (25 TND, 25 EUR). `by` says who performs it: the owner alone,
  * everyone but the owner, or everyone.
  */
@@ -20,19 +21,25 @@ export const SEED_SERVICES = [
 ] as const satisfies { name: string; description: string | null; duration: number; price: number; by: 'owner' | 'team' | 'everyone'; isActive: boolean }[]
 
 /**
- * Gives each business the services of {@link SEED_SERVICES}, priced in its currency.
+ * Gives each business the services of {@link SEED_SERVICES}, priced in its currency. The last one, the
+ * restaurant, only has one to book its tables.
  *
  * @param manager The transaction to write through.
  * @param businesses The seeded businesses.
  * @param staff Everyone who works for them, owners included.
+ * @param tableType The type of the restaurant's tables.
  * @returns The services.
  */
-export function seedServices(manager: EntityManager, businesses: BusinessEntity[], staff: StaffEntity[]): Promise<ServiceEntity[]> {
-  return manager.save(
-    businesses.flatMap(({ id: businessId, ownerId, currency }) => {
+export function seedServices(manager: EntityManager, businesses: BusinessEntity[], staff: StaffEntity[], tableType: ResourceTypeEntity): Promise<ServiceEntity[]> {
+  const restaurant = businesses.at(-1)!
+  const dinner = manager.create(ServiceEntity, { businessId: restaurant.id, resourceTypeId: tableType.id, name: 'Table', description: 'For lunch or dinner.', duration: 90, price: 0, staff: [] })
+
+  return manager.save([
+    ...businesses.slice(0, -1).flatMap(({ id: businessId, ownerId, currency }) => {
       const everyone = staff.filter((member) => member.businessId === businessId)
       const performers = { everyone, owner: everyone.filter(({ userId }) => userId === ownerId), team: everyone.filter(({ userId }) => userId !== ownerId) }
       return SEED_SERVICES.map(({ by, price, ...service }) => manager.create(ServiceEntity, { ...service, businessId, price: price * 10 ** CURRENCY_DECIMALS[currency], staff: performers[by] }))
-    })
-  )
+    }),
+    dinner,
+  ])
 }

@@ -23,7 +23,7 @@ export const SEED_PASSWORD = 'password123'
  * The first of each has a known email, always verified so it can sign in: `<role>@bookie.test` (e.g.
  * `owner@bookie.test`).
  */
-export const SEED_COUNTS = { admin: 1, owner: 3, manager: 4, staff: 8, client: 20 } as const satisfies Record<UserRole, number>
+export const SEED_COUNTS = { admin: 1, owner: 3, manager: 5, staff: 10, client: 20 } as const satisfies Record<UserRole, number>
 
 /**
  * The second owner, on the enterprise plan, with several businesses.

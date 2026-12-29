@@ -7,14 +7,15 @@ import { BusinessEntity } from '@/modules/businesses/entities/business.entity'
 import type { UserEntity } from '@/modules/users/entities/user.entity'
 
 /**
- * The seeded businesses, one in each currency at least.
- * `owner` is the position of the owner in the seeded ones: the second is on the enterprise plan, so has two.
+ * The seeded businesses, one in each currency at least, the last one a restaurant.
+ * `owner` is the position of the owner in the seeded ones: the second is on the enterprise plan, so has several.
  */
 export const SEED_BUSINESSES = [
   { owner: 0, name: 'Salon Yasmine', description: 'Hair and beauty, by appointment.', timezone: 'Africa/Tunis', currency: 'TND' },
   { owner: 1, name: 'Barbier du Lac', description: 'Cuts and shaves for men.', timezone: 'Africa/Tunis', currency: 'TND' },
   { owner: 1, name: 'Spa Lumière', description: 'Massages and facials in the heart of Paris.', timezone: 'Europe/Paris', currency: 'EUR' },
   { owner: 2, name: 'Studio North', description: null, timezone: 'America/New_York', currency: 'USD' },
+  { owner: 1, name: 'Restaurant Le Phare', description: 'Fish and seafood by the harbour.', timezone: 'Africa/Tunis', currency: 'TND' },
 ] as const satisfies { owner: number; name: string; description: string | null; timezone: string; currency: Currency }[]
 
 /**
