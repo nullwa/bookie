@@ -91,7 +91,7 @@ describe('Seed (e2e)', () => {
     await seedDatabase(db, false)
     await db.query("insert into users (email, first_name, last_name) values ('mine@example.com', 'Real', 'User')")
     await db.query('alter table businesses drop column slug')
-    await db.query('drop table bookings, resources, services_staff, services')
+    await db.query('drop table bookings, resources, services_staff, services cascade')
 
     await seedDatabase(db, true)
     expect(await countByRole()).toEqual({ ...SEED_COUNTS, client: SEED_COUNTS.client + 1 })

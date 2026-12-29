@@ -271,7 +271,7 @@ describe('Staff (e2e)', () => {
     it('deactivates an account at once, and reactivates it', async () => {
       const owner = await createBusiness()
       const { send, staff } = await hire(owner, 'grace')
-      expect((await owner.send('post', `/staff/${staff.id}/deactivate`).expect(200)).body.data).toEqual({ ...staff, isActive: false })
+      expect((await owner.send('post', `/staff/${staff.id}/deactivate`).expect(200)).body.data).toEqual({ ...staff, isActive: false, bookings: [] })
       await send('get', owner.path).expect(403)
       expect((await post('/auth/login', { email: staff.email, password: PASSWORD }).expect(403)).body.error.code).toBe('ACCOUNT_DEACTIVATED')
       expect((await owner.send('get', owner.path).expect(200)).body.data.slice(1)).toEqual([{ ...staff, isActive: false }])

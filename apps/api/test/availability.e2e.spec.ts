@@ -104,7 +104,7 @@ describe('Availability (e2e)', () => {
     it('is closed at first, then replaces the whole week, in order', async () => {
       const { send, businessId, open } = await createBusiness()
       const read = async () => (await send('get', `/availability/hours?businessId=${businessId}`).expect(200)).body.data
-      expect(await read()).toEqual({ businessId, hours: [] })
+      expect(await read()).toEqual({ businessId, hours: [], bookings: [] })
 
       const set = (await open([range(2, '09:00', '24:00'), range(1, '14:00', '18:00'), range(1, '09:00', '13:00')])).body.data
       expect(openingHoursSchema.strict().safeParse(set).success).toBe(true)
@@ -254,8 +254,8 @@ describe('Availability (e2e)', () => {
       const [{ id }] = await db.query<{ id: number }[]>('select id from availabilities')
       await send('delete', `/availability/blocked/${id}`).expect(404)
       const failure = (sql: string, values: unknown[] = []) => db.query(sql, values).then(() => '', (error: Error) => error.message)
-      expect(await failure("insert into availabilities (type, business_id) select 'blocked', id from businesses")).toContain('availabilities_columns_check')
-      expect(await failure('update availabilities set staff_id = $1', [ownerId])).toContain('availabilities_columns_check')
+      expect(await failure("insert into availabilities (type, business_id) select 'blocked', id from businesses")).toContain('availabilities_type_check')
+      expect(await failure('update availabilities set staff_id = $1', [ownerId])).toContain('availabilities_type_check')
       expect(await failure("insert into availabilities (type, business_id, starts_at, ends_at) values ('blocked', 2000000000, now(), now() + interval '1 hour')")).toContain('foreign key')
     })
 

@@ -6,8 +6,8 @@ import request from 'supertest'
 import type { App } from 'supertest/types'
 import { DataSource } from 'typeorm'
 
-import { bookingSchema, resourceSchema, resourceTypeSchema } from '@bookie/kit'
-import type { Availability, Booking, MailMessage, Resource, Staff, StaffRole, UserRole } from '@bookie/kit'
+import { blockedTimeSchema, bookingSchema, openingHoursSchema, resourceSchema, resourceTypeSchema, serviceWithBookingsSchema, staffWithBookingsSchema } from '@bookie/kit'
+import type { Availability, BlockedTime, Booking, MailMessage, Resource, Staff, StaffRole, UserRole } from '@bookie/kit'
 
 import { AppModule } from '@/app.module'
 import { BookingsTasks } from '@/modules/bookings/bookings.task'
@@ -213,7 +213,7 @@ describe('Bookings (e2e)', () => {
     it('has the database refuse overlapping bookings of one person, unless cancelled', async () => {
       const { send, serviceId } = await createBusiness()
       const { id } = (await send('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)).body.data
-      const copy = () => db.query("insert into bookings (business_id, service_id, staff_id, customer_id, starts_at, ends_at, confirms_at) select business_id, service_id, staff_id, customer_id, starts_at + interval '30 minutes', ends_at + interval '30 minutes', confirms_at from bookings where id = $1", [id]).then(() => '', (error: Error) => error.message)
+      const copy = () => db.query("insert into bookings (business_id, service_id, staff_id, customer_id, price, currency, starts_at, ends_at, confirms_at) select business_id, service_id, staff_id, customer_id, price, currency, starts_at + interval '30 minutes', ends_at + interval '30 minutes', confirms_at from bookings where id = $1", [id]).then(() => '', (error: Error) => error.message)
       expect(await copy()).toContain('bookings_staff_no_overlap')
       await send('post', `/bookings/${id}/cancel`).expect(200)
       expect(await copy()).toBe('')
@@ -295,6 +295,215 @@ describe('Bookings (e2e)', () => {
       await send('post', `/bookings/${id}/cancel`).expect(200)
       await send('delete', `/staff/${staffId}`).expect(200)
       await send('delete', `/services/${serviceId}`).expect(200)
+    })
+  })
+
+  describe('past bookings', () => {
+    /**
+     * Makes every booking a year old.
+     */
+    const pass = () => db.query("update bookings set starts_at = now() - interval '1 year', ends_at = now() - interval '1 year' + interval '1 hour', confirms_at = now() - interval '1 year'")
+
+    /**
+     * Creates a business where Grace cuts hair, and a client who booked her.
+     *
+     * @returns The business, Grace's place, `client`, which sends as the client, and the booking.
+     */
+    const createBooked = async () => {
+      const business = await createBusiness()
+      const grace = await business.hire('grace')
+      await business.send('patch', `/services/${business.serviceId}`, { staffIds: [grace.id], price: 25_000 }).expect(200)
+      const client = await createUser('client', 'client@example.com')
+      const booking = (await client('post', '/bookings', { serviceId: business.serviceId, startsAt: at('10:00') }).expect(201)).body.data as Booking
+      return { ...business, grace, client, booking }
+    }
+
+    it('keep the price they were made at, even moved', async () => {
+      const { send, serviceId, client, booking } = await createBooked()
+      expect(booking).toMatchObject({ price: 25_000, currency: 'TND' })
+      await send('patch', `/services/${serviceId}`, { price: 40_000 }).expect(200)
+      expect((await client('patch', `/bookings/${booking.id}`, { startsAt: at('11:00') }).expect(200)).body.data).toMatchObject({ price: 25_000, startsAt: at('11:00') })
+      expect((await client('post', '/bookings', { serviceId, startsAt: at('09:00') }).expect(201)).body.data.price).toBe(40_000)
+    })
+
+    it('survive their staff member and service, which are gone everywhere else', async () => {
+      const { send, businessId, serviceId, grace, client, booking, hire, free } = await createBooked()
+      await pass()
+      await send('post', '/availability/blocked', { businessId, staffId: grace.id, startsAt: MONDAY, endsAt: MONDAY }).expect(201)
+      await send('delete', `/staff/${grace.id}`).expect(200)
+      expect((await send('get', `/staff?businessId=${businessId}`).expect(200)).body.data).toHaveLength(1)
+      expect((await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data).toEqual([])
+      expect((await send('get', `/services/${serviceId}`).expect(200)).body.data.staffIds).toEqual([])
+      expect(await free()).toEqual({})
+      await send('delete', `/staff/${grace.id}`).expect(404)
+      await request(app.getHttpServer()).post('/auth/login').send({ email: grace.email, password: PASSWORD }).expect(401)
+      const again = await hire('grace')
+      await send('patch', `/services/${serviceId}`, { staffIds: [again.id] }).expect(200)
+
+      await send('delete', `/services/${serviceId}`).expect(200)
+      await send('get', `/services/${serviceId}`).expect(404)
+      expect((await send('get', `/services?businessId=${businessId}`).expect(200)).body.data).toEqual([])
+      await client('get', `/availability?serviceId=${serviceId}&date=${MONDAY}`).expect(404)
+      await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(404)
+
+      const kept = { id: booking.id, price: 25_000, service: { id: serviceId, name: 'Haircut' }, staff: { id: grace.id, firstName: 'Grace', lastName: 'Hopper' } }
+      for (const list of [client('get', '/bookings'), send('get', `/bookings?businessId=${businessId}`)]) {
+        const { data } = (await list.expect(200)).body
+        expect(data).toMatchObject([kept])
+        expect(bookingSchema.strict().safeParse(data[0]).success).toBe(true)
+      }
+    })
+
+    it('survive their resource, whose name is free again', async () => {
+      const { send, businessId, client } = await createBooked()
+      const [{ id: typeId }] = await db.query<[{ id: number }]>("insert into resource_types (name) values ('Table') returning id")
+      const table = { businessId, typeId, name: 'Table 1', capacity: 2 }
+      const { id: tableId } = (await send('post', '/resources', table).expect(201)).body.data
+      const { id: serviceId } = (await send('post', '/services', { businessId, resourceTypeId: typeId, name: 'Dinner', duration: 60, price: 0 }).expect(201)).body.data
+      await client('post', '/bookings', { serviceId, startsAt: at('10:00') }).expect(201)
+      await pass()
+      await send('delete', `/resources/${tableId}`).expect(200)
+      await send('delete', `/services/${serviceId}`).expect(200)
+      await send('post', '/resources', table).expect(201)
+      await send('post', '/resources', table).expect(409)
+      const bookings = (await client('get', '/bookings').expect(200)).body.data as Booking[]
+      expect(bookings.map(({ resource }) => resource)).toContainEqual({ id: tableId, name: 'Table 1', type: 'Table' })
+      const admin = await createUser('admin', 'admin@example.com')
+      await admin('delete', `/resources/types/${typeId}`).expect(409)
+    })
+
+    it("survive their customer's account, without anything personal", async () => {
+      const { send, businessId, client, booking } = await createBooked()
+      const quit = (status: number) => client('post', '/auth/delete-account', { password: PASSWORD }).expect(status)
+      await quit(409)
+      await pass()
+      await quit(200)
+      await client('get', '/auth/me').expect(401)
+      expect((await send('get', `/bookings?businessId=${businessId}`).expect(200)).body.data).toMatchObject([{ id: booking.id, customer: { firstName: 'Deleted', lastName: 'account', phone: null } }])
+      expect(await db.query('select email, phone, password, google_id, avatar_url, is_active from users where id = $1', [booking.customer.id])).toEqual([{ email: null, phone: null, password: null, google_id: null, avatar_url: null, is_active: false }])
+      const back = await signUp('client@example.com', booking.customer.phone!)
+      expect((await back('get', '/bookings').expect(200)).body.data).toEqual([])
+    })
+
+    it("survive the business, which goes with its owner's account, unless bookings are to come", async () => {
+      const { send, businessId, serviceId, grace, client, booking } = await createBooked()
+      const staff = await signIn(grace.email)
+      const quit = (status: number) => send('post', '/auth/delete-account', { password: PASSWORD }).expect(status)
+      await quit(409)
+      await pass()
+      await quit(200)
+      await staff('get', '/auth/me').expect(401)
+      expect((await client('get', '/bookings').expect(200)).body.data).toMatchObject([{ id: booking.id, business: { id: businessId, name: 'Salon' }, staff: { firstName: 'Grace' } }])
+      await client('get', `/availability?serviceId=${serviceId}&date=${MONDAY}`).expect(404)
+      const again = await createUser('owner', 'owner@example.com')
+      expect((await again('get', '/businesses/mine').expect(200)).body.data).toEqual([])
+      expect((await again('post', '/businesses', { name: 'Salon', timezone: 'UTC' }).expect(201)).body.data.slug).toBe('salon')
+    })
+
+    it('cancel what a deleted staff member had booked for themselves', async () => {
+      const { hire, send, businessId, serviceId } = await createBooked()
+      const alan = await hire('alan')
+      const { id } = (await (await signIn(alan.email))('post', '/bookings', { serviceId, startsAt: at('11:00') }).expect(201)).body.data
+      await send('delete', `/staff/${alan.id}`).expect(200)
+      const bookings = (await send('get', `/bookings?businessId=${businessId}`).expect(200)).body.data as Booking[]
+      expect(bookings.find((booking) => booking.id === id)).toMatchObject({ status: 'cancelled', customer: { firstName: 'Grace' } })
+    })
+  })
+
+  describe('affected by a change', () => {
+    /**
+     * Creates a business where the owner and Grace both cut hair, each booked at 10:00.
+     *
+     * @returns The business, Grace's place, and the ids of both bookings: `mine` is the owner's.
+     */
+    const createBooked = async () => {
+      const business = await createBusiness()
+      const { send, serviceId, ownerId, hire } = business
+      const grace = await hire('grace')
+      await send('patch', `/services/${serviceId}`, { staffIds: [ownerId, grace.id] }).expect(200)
+      const book = async (data: object) => (await send('post', '/bookings', { serviceId, startsAt: at('10:00'), ...data }).expect(201)).body.data.id as number
+      return { ...business, grace, book, mine: await book({ staffId: ownerId }), hers: await book({ staffId: grace.id }) }
+    }
+
+    const ids = ({ bookings }: { bookings: Booking[] }) => bookings.map(({ id }) => id)
+
+    it('are shown when the opening hours change, until they are moved', async () => {
+      const { send, businessId, mine, hers } = await createBooked()
+      const set = async (...hours: [number, string, string][]) => (await send('put', '/availability/hours', { businessId, hours: hours.map(([weekday, opensAt, closesAt]) => ({ weekday, opensAt, closesAt })) }).expect(200)).body.data
+      expect(ids(await set([1, '09:00', '10:30'], [1, '10:30', '12:00']))).toEqual([])
+      expect(ids(await set([1, '09:00', '10:30']))).toEqual([mine, hers])
+      expect(ids(await set([2, '09:00', '12:00']))).toEqual([mine, hers])
+      const answer = await set([1, '10:30', '14:00'])
+      expect(openingHoursSchema.strict().safeParse(answer).success).toBe(true)
+      expect(ids(answer)).toEqual([mine, hers])
+      await send('patch', `/bookings/${mine}`, { startsAt: at('12:30') }).expect(200)
+      const read = async () => (await send('get', `/availability/hours?businessId=${businessId}`).expect(200)).body.data
+      expect(ids(await read())).toEqual([hers])
+      await send('post', `/bookings/${hers}/cancel`).expect(200)
+      expect(ids(await read())).toEqual([])
+    })
+
+    it('are shown when someone is deactivated', async () => {
+      const { send, ownerId, grace, hers } = await createBooked()
+      const deactivate = async () => (await send('post', `/staff/${grace.id}/deactivate`).expect(200)).body.data
+      const answer = await deactivate()
+      expect(staffWithBookingsSchema.strict().safeParse(answer).success).toBe(true)
+      expect(ids(answer)).toEqual([hers])
+      await send('patch', `/bookings/${hers}`, { staffId: ownerId, startsAt: at('11:00') }).expect(200)
+      expect(ids(await deactivate())).toEqual([])
+      expect((await send('post', `/staff/${grace.id}/reactivate`).expect(200)).body.data).toEqual(grace)
+    })
+
+    it('are shown when someone no longer performs the service, and those nobody has taken go to someone who does', async () => {
+      const { send, serviceId, ownerId, grace, hers, mine, book } = await createBooked()
+      const waiting = await book({ startsAt: at('11:00') })
+      const holder = async () => (await db.query<{ staff_id: number }[]>('select staff_id from bookings where id = $1', [waiting]))[0]!.staff_id
+      const give = async (...staffIds: number[]) => (await send('patch', `/services/${serviceId}`, { staffIds }).expect(200)).body.data
+      const answer = await give(ownerId)
+      expect(serviceWithBookingsSchema.strict().safeParse(answer).success).toBe(true)
+      expect(ids(answer)).toEqual([hers])
+      expect(await holder()).toBe(ownerId)
+      expect(ids(await give(grace.id))).toEqual([mine])
+      expect(await holder()).toBe(grace.id)
+
+      // Nobody else is free then: it's shown too, still waiting.
+      await send('patch', `/bookings/${mine}`, { staffId: grace.id, startsAt: at('09:00') }).expect(200)
+      await give(ownerId, grace.id)
+      await book({ staffId: ownerId, startsAt: at('11:00') })
+      expect(ids(await give(ownerId))).toEqual([mine, hers, waiting])
+    })
+
+    it('leave whoever an admin deactivates, if nobody has taken them', async () => {
+      const { ownerId, grace, book } = await createBooked()
+      const waiting = await book({ startsAt: at('11:00') })
+      await db.query('update bookings set staff_id = $1 where id = $2', [grace.id, waiting])
+      const admin = await createUser('admin', 'admin@example.com')
+      await admin('post', `/users/${grace.userId}/deactivate`).expect(200)
+      expect(await db.query('select staff_id from bookings where id = $1', [waiting])).toEqual([{ staff_id: ownerId }])
+    })
+
+    it("are shown in all of an owner's businesses, to the owner only, whose own time is blocked in each", async () => {
+      const { send, businessId, serviceId, ownerId, free, hire, mine } = await createBooked()
+      await db.query("update users set plan = 'enterprise'")
+      const second = (await send('post', '/businesses', { name: 'Second', timezone: 'Europe/Paris' }).expect(201)).body.data.id as number
+      const { id: massage, staffIds } = (await send('post', '/services', { businessId: second, name: 'Massage', duration: 60, price: 0 }).expect(201)).body.data
+      await send('put', '/availability/hours', { businessId: second, hours: [{ weekday: 1, opensAt: '10:00', closesAt: '13:00' }] }).expect(200)
+      const elsewhere = (await send('post', '/bookings', { serviceId: massage, startsAt: at('09:00') }).expect(201)).body.data.id
+
+      // Weekly from the week before: each week keeps its hour where it was blocked.
+      const block = (await send('post', '/availability/blocked', { businessId, staffId: ownerId, startsAt: '2029-12-31', endsAt: '2029-12-31', weekly: true }).expect(201)).body.data as BlockedTime
+      expect(ids(block)).toEqual([elsewhere, mine])
+      expect(await free(massage)).toEqual({})
+      const manager = await signIn((await hire('boss', 'manager')).email)
+      const [seen] = (await manager('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data as BlockedTime[]
+      expect(ids(seen!)).toEqual([mine])
+      await send('delete', `/availability/blocked/${block.id}`).expect(200)
+      expect(Object.keys(await free(massage))).toEqual(['11:00'])
+
+      // Closing one business, or a colleague's time, changes nothing in the other.
+      await send('post', '/availability/blocked', { businessId, startsAt: MONDAY, endsAt: MONDAY }).expect(201)
+      expect(await free(massage)).toEqual({ '11:00': staffIds })
+      expect(await free(serviceId)).toEqual({})
     })
   })
 
@@ -446,8 +655,38 @@ describe('Bookings (e2e)', () => {
       await send('post', '/availability/blocked', { businessId, staffId: ownerId, startsAt: MONDAY, endsAt: MONDAY }).expect(201)
       const answers = await Promise.all(Array.from({ length: 10 }, () => send('post', '/bookings', { serviceId: dinner, startsAt: at('10:00'), guests: 2 })))
       expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 201, ...Array(8).fill(409)])
-      const copy = await db.query('insert into bookings (business_id, service_id, resource_id, guests, customer_id, starts_at, ends_at, confirms_at) select business_id, service_id, resource_id, guests, customer_id, starts_at, ends_at, confirms_at from bookings where resource_id is not null limit 1').then(() => '', (error: Error) => error.message)
+      const copy = await db.query('insert into bookings (business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirms_at) select business_id, service_id, resource_id, guests, customer_id, price, currency, starts_at, ends_at, confirms_at from bookings where resource_id is not null limit 1').then(() => '', (error: Error) => error.message)
       expect(copy).toContain('bookings_resource_no_overlap')
+    })
+
+    it('can be blocked, one by one, with their bookings shown', async () => {
+      const { send, businessId, dinner, big, small, times, hire, ownerId, client } = await createRestaurant()
+      const taken = (await client('post', '/bookings', { serviceId: dinner, startsAt: at('10:00'), guests: 4 }).expect(201)).body.data as Booking
+      const other = (await client('post', '/bookings', { serviceId: dinner, startsAt: at('10:00'), guests: 2 }).expect(201)).body.data as Booking
+      expect([taken.resource!.id, other.resource!.id]).toEqual([big.id, small.id])
+      const time = { businessId, resourceId: big.id, startsAt: MONDAY, endsAt: MONDAY }
+      const block = (await send('post', '/availability/blocked', time).expect(201)).body.data as BlockedTime
+      expect(blockedTimeSchema.strict().safeParse(block).success).toBe(true)
+      expect(block).toMatchObject({ staffId: null, resourceId: big.id })
+      expect(block.bookings.map(({ id }) => id)).toEqual([taken.id])
+      expect(await times('&guests=4')).toEqual([])
+      expect(await times('&guests=2')).toEqual(['09:00', '11:00'])
+
+      // The people of the business are as free as before, and weeks later so is the table.
+      expect((await send('get', `/availability?serviceId=${dinner}&date=2030-01-14&guests=4`).expect(200)).body.data.slots).toHaveLength(9)
+      await send('post', '/availability/blocked', { ...time, staffId: ownerId }).expect(400)
+      const staff = await signIn((await hire('grace')).email)
+      await staff('post', '/availability/blocked', time).expect(403)
+      await staff('delete', `/availability/blocked/${block.id}`).expect(403)
+      const bob = await createBusiness('bob@example.com')
+      await bob.send('post', '/availability/blocked', { ...time, businessId: bob.businessId }).expect(404)
+
+      await send('delete', `/availability/blocked/${block.id}`).expect(200)
+      expect(await times('&guests=4')).toEqual(['09:00', '11:00'])
+      await send('post', '/availability/blocked', time).expect(201)
+      await send('post', `/bookings/${taken.id}/cancel`).expect(200)
+      await send('delete', `/resources/${big.id}`).expect(200)
+      expect((await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data).toEqual([])
     })
 
     it('close with the business', async () => {
