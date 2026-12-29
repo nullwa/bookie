@@ -42,7 +42,7 @@ describe('Services (e2e)', () => {
   })
 
   beforeEach(async () => {
-    await db.query('truncate table users, login_attempts cascade')
+    await db.query('truncate table users, login_attempts, resource_types cascade')
   })
 
   afterAll(async () => {
@@ -90,6 +90,25 @@ describe('Services (e2e)', () => {
 
     await send('post', '/services', { ...haircut, name: 'Beard' }).expect(201)
     expect((await send('get', path).expect(200)).body.data.map(({ name }: { name: string }) => name)).toEqual(['Beard', 'Haircut'])
+  })
+
+  it('is performed by everyone hired unless told otherwise, and by the owner only when alone', async () => {
+    const { send, haircut, hire } = await createBusiness()
+    const team = [await hire('boss', 'manager'), await hire('grace'), await hire('gone')]
+    await send('post', `/staff/${team.pop()!.id}/deactivate`).expect(200)
+    expect((await send('post', '/services', haircut).expect(201)).body.data.staffIds).toEqual(team.map(({ id }) => id))
+  })
+
+  it('is performed by nobody when it books a resource, for good', async () => {
+    const { send, owner, haircut } = await createBusiness()
+    const [type] = await db.query<{ id: number; name: string }[]>("insert into resource_types (name) values ('Table') returning id, name")
+    const resourceTypeId = type!.id
+    const { id, ...service } = (await send('post', '/services', { ...haircut, resourceTypeId }).expect(201)).body.data
+    expect(service).toMatchObject({ resourceType: type, staffIds: [] })
+    await send('post', '/services', { ...haircut, resourceTypeId, staffIds: [owner.id] }).expect(400)
+    await send('post', '/services', { ...haircut, resourceTypeId: 2_000_000_000 }).expect(404)
+    for (const change of [{ staffIds: [owner.id] }, { resourceTypeId: null }]) await send('patch', `/services/${id}`, change).expect(400)
+    expect((await send('patch', `/services/${id}`, { price: 5 }).expect(200)).body.data).toMatchObject({ resourceType: type, price: 5, staffIds: [] })
   })
 
   it('hands a service from the owner to a manager or staff, and back', async () => {

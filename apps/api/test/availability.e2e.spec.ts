@@ -143,6 +143,50 @@ describe('Availability (e2e)', () => {
       expect((await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data).toEqual([])
     })
 
+    it('comes back every week, at the same time where the business is', async () => {
+      const { send, businessId, ownerId, open, startsOf } = await createBusiness('owner@example.com', 'Europe/Paris')
+      await open([1, 2].map((weekday) => range(weekday, '09:00', '12:00')))
+      const create = async (body: object, status = 201) => (await send('post', '/availability/blocked', { businessId, weekly: true, ...body }).expect(status)).body.data as BlockedTime
+      const meeting = await create({ startsAt: `${MONDAY}T10:00:00+01:00`, endsAt: `${MONDAY}T12:00:00+01:00` })
+      expect(meeting).toMatchObject({ weekly: true, staffId: null, bookings: [] })
+      await create({ startsAt: '2030-01-08', endsAt: '2030-01-08', staffId: ownerId })
+
+      // The week before, that week, much later, and once the clocks have changed.
+      expect(await startsOf('2029-12-31')).toHaveLength(9)
+      expect(await Promise.all([MONDAY, '2030-01-14', '2031-01-06', '2030-04-01'].map((date) => startsOf(date)))).toEqual([['08:00'], ['08:00'], ['08:00'], ['07:00']])
+      expect(await startsOf('2030-01-01')).toHaveLength(9)
+      expect(await Promise.all(['2030-01-08', '2030-07-02'].map((date) => startsOf(date)))).toEqual([[], []])
+
+      await create({ startsAt: MONDAY, endsAt: '2030-01-14' }, 400)
+      await create({ startsAt: `${MONDAY}T10:00:00Z`, endsAt: '2030-01-14T10:00:01Z' }, 400)
+      await send('delete', `/availability/blocked/${meeting.id}`).expect(200)
+      expect(await startsOf('2030-01-14')).toHaveLength(9)
+      await create({ startsAt: MONDAY, endsAt: '2030-01-13' })
+      expect(await startsOf('2032-03-01')).toEqual([])
+    })
+
+    it('gives the bookings already made then, until they are moved or cancelled', async () => {
+      const { send, businessId, serviceId, ownerId, hire, open, block } = await createBusiness('owner@example.com', 'UTC')
+      const { id: staffId } = await hire('grace')
+      await send('patch', `/services/${serviceId}`, { staffIds: [ownerId, staffId] }).expect(200)
+      await open([range(1, '09:00', '17:00')])
+      const book = async (startsAt: string, who: number) => (await send('post', '/bookings', { serviceId, startsAt, staffId: who }).expect(201)).body.data.id as number
+      const [mine, hers, later] = [await book(`${MONDAY}T10:00:00Z`, ownerId), await book(`${MONDAY}T10:00:00Z`, staffId), await book('2030-01-21T10:00:00Z', staffId)]
+
+      const ids = ({ bookings }: BlockedTime) => bookings.map(({ id }) => id)
+      const day = await block(MONDAY, MONDAY)
+      expect(blockedTimeSchema.strict().safeParse(day).success).toBe(true)
+      expect(ids(day)).toEqual([mine, hers])
+      expect(ids(await block(`${MONDAY}T11:00:00Z`, `${MONDAY}T12:00:00Z`, staffId))).toEqual([])
+      const weekly = (await send('post', '/availability/blocked', { businessId, staffId, startsAt: `${MONDAY}T10:30:00Z`, endsAt: `${MONDAY}T11:00:00Z`, weekly: true }).expect(201)).body.data as BlockedTime
+      expect(ids(weekly)).toEqual([hers, later])
+
+      await send('post', `/bookings/${hers}/cancel`).expect(200)
+      const listed = (await send('get', `/availability/blocked?businessId=${businessId}`).expect(200)).body.data as BlockedTime[]
+      expect(ids(listed.find(({ id }) => id === day.id)!)).toEqual([mine])
+      expect(ids(listed.find(({ id }) => id === weekly.id)!)).toEqual([later])
+    })
+
     it('rejects impossible times', async () => {
       const { send, businessId } = await createBusiness()
       for (const [startsAt, endsAt] of [['2030-01-01T10:00:00Z', '2030-01-01T10:00:00Z'], ['2030-01-01T10:00:00Z', '2030-01-01T10:30:00+01:00'], ['2030-01-01T10:00:00', '2030-01-01T11:00:00'], ['2030-01-02', '2030-01-01'], ['2030-02-30', '2030-03-01'], ['2030-01-01', '2030-01-02T00:00:00Z'], ['2030-01-01T10:00:00Z', '2030-01-02'], ['0001-01-01T00:00:00Z', '2030-01-01T00:00:00Z'], ['2030-01-01T10:00:00Z', undefined]]) {

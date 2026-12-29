@@ -11,8 +11,14 @@ import { AppModule } from '@/app.module'
 import { createAdmin } from '@/database/seeds/admin.seed'
 import { SEED_BUSINESSES } from '@/database/seeds/businesses.seed'
 import { seedDatabase } from '@/database/seeds/database.seed'
+import { SEED_RESOURCE_TYPES, SEED_TABLES } from '@/database/seeds/resources.seed'
 import { SEED_SERVICES } from '@/database/seeds/services.seed'
 import { SEED_ACCOUNTS, SEED_COUNTS, SEED_EMAIL_DOMAIN, SEED_ENTERPRISE_EMAIL, SEED_PASSWORD } from '@/database/seeds/users.seed'
+
+/**
+ * How many services are seeded: the restaurant has a single one.
+ */
+const SERVICE_COUNT = (SEED_BUSINESSES.length - 1) * SEED_SERVICES.length + 1
 
 describe('Seed (e2e)', () => {
   let app: INestApplication<App>
@@ -49,7 +55,9 @@ describe('Seed (e2e)', () => {
   it('replaces the seeded accounts and keeps the others', async () => {
     await db.query("insert into users (email, first_name, last_name) values ('mine@example.com', 'Real', 'User')")
     await seedDatabase(db, false)
+    await db.query("insert into resource_types (name) values ('Kayak') on conflict do nothing")
     await seedDatabase(db, false)
+    expect((await db.query<{ name: string }[]>('select name from resource_types')).map(({ name }) => name).sort()).toEqual([...SEED_RESOURCE_TYPES, 'Kayak'].sort())
 
     expect(await db.query('select id from users where email is null')).toHaveLength(SEED_BUSINESSES.length)
     expect(await countByRole()).toEqual({ ...SEED_COUNTS, client: SEED_COUNTS.client + 1 })
@@ -61,7 +69,7 @@ describe('Seed (e2e)', () => {
     await seedDatabase(db, false)
     const businesses: { id: number; currency: string; email: string }[] = await db.query('select b.id, b.currency, o.email from businesses b join users o on o.id = b.owner_id')
     expect([...new Set(businesses.map(({ currency }) => currency))].sort()).toEqual([...CURRENCIES].sort())
-    expect(businesses.filter(({ email }) => email === SEED_ENTERPRISE_EMAIL)).toHaveLength(2)
+    expect(businesses.filter(({ email }) => email === SEED_ENTERPRISE_EMAIL)).toHaveLength(3)
 
     for (const { id } of businesses) {
       const roles: { role: string }[] = await db.query('select distinct u.role from staff s join users u on u.id = s.user_id where s.business_id = $1', [id])
@@ -69,7 +77,8 @@ describe('Seed (e2e)', () => {
     }
     expect(await db.query("select id from businesses where id not in (select business_id from availabilities where type = 'hours' and staff_id is null) or id not in (select business_id from availabilities where type = 'blocked')")).toEqual([])
     expect(await db.query('select id from businesses where id not in (select business_id from bookings join users u on u.id = customer_id where u.email is null)')).toEqual([])
-    expect(await db.query('select id from services where not exists (select 1 from services_staff where service_id = services.id)')).toEqual([])
+    expect(await db.query('select id from services where (resource_type_id is not null) = exists (select 1 from services_staff where service_id = services.id)')).toEqual([])
+    expect(await db.query('select distinct resource_id from bookings where resource_id is not null')).toHaveLength(SEED_TABLES.length)
     expect(await db.query("select id from users where role in ('manager', 'staff') and id not in (select user_id from staff)")).toEqual([])
   })
 
@@ -82,16 +91,16 @@ describe('Seed (e2e)', () => {
     await seedDatabase(db, false)
     await db.query("insert into users (email, first_name, last_name) values ('mine@example.com', 'Real', 'User')")
     await db.query('alter table businesses drop column slug')
-    await db.query('drop table bookings, services_staff, services')
+    await db.query('drop table bookings, resources, services_staff, services')
 
     await seedDatabase(db, true)
     expect(await countByRole()).toEqual({ ...SEED_COUNTS, client: SEED_COUNTS.client + 1 })
     expect(await db.query('select id from businesses where slug is null')).toEqual([])
-    expect(await db.query('select id from services')).toHaveLength(SEED_BUSINESSES.length * SEED_SERVICES.length)
+    expect(await db.query('select id from services')).toHaveLength(SERVICE_COUNT)
   })
 
   it('creates the tables of an empty database', async () => {
-    await db.query('drop table bookings, availabilities, services_staff, services, staff, businesses, user_sessions, user_tokens, users cascade')
+    await db.query('drop table bookings, resources, availabilities, services_staff, services, resource_types, staff, businesses, user_sessions, user_tokens, users cascade')
     await seedDatabase(db, true)
     expect(await countByRole()).toEqual(SEED_COUNTS)
   })
@@ -105,7 +114,7 @@ describe('Seed (e2e)', () => {
     const total = Object.values(SEED_COUNTS).reduce((sum, count) => sum + count, 0)
 
     expect(seedResponseSchema.strict().safeParse(res.body.data).success).toBe(true)
-    expect(res.body.data).toEqual({ users: total, businesses: SEED_BUSINESSES.length, services: SEED_BUSINESSES.length * SEED_SERVICES.length, password: SEED_PASSWORD, accounts: SEED_ACCOUNTS })
+    expect(res.body.data).toEqual({ users: total, businesses: SEED_BUSINESSES.length, services: SERVICE_COUNT, password: SEED_PASSWORD, accounts: SEED_ACCOUNTS })
     expect(await countByRole()).toEqual(SEED_COUNTS)
   })
 
