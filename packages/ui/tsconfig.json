@@ -1,0 +1,13 @@
+{
+  // Relative path, like the other workspaces.
+  "extends": "../config-ts/tsconfig.nextjs.json",
+  "compilerOptions": {
+    // The components come from @nullwa/ui, which is written without this check. Off, so the files stay
+    // as published and `bun run sync` can update them.
+    "noUncheckedIndexedAccess": false,
+    // `process.env.NODE_ENV`, read by the development warnings.
+    "types": ["node"]
+  },
+  "include": ["core/**/*.ts", "core/**/*.tsx"],
+  "exclude": ["node_modules"]
+}

@@ -36,7 +36,8 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 | --- | --- | --- | --- |
 | Next.js | 16.5 | Framework: routing, server rendering, bundling with Turbopack | |
 | React | 19.3 | User interface, with the React Compiler | Required by Next.js |
-| Tailwind CSS | 4.3 | Styles | |
+| Tailwind CSS | 4.3 | Styles | Required by `@nullwa/ui` |
+| `@nullwa/ui` | 0.2 | React components and theme, copied into `packages/ui` | |
 
 ## 3.4 Data
 

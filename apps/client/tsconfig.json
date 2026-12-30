@@ -4,6 +4,8 @@
   "compilerOptions": {
     // @bookie/kit is imported as TypeScript, and its imports end in .ts.
     "allowImportingTsExtensions": true,
+    // @bookie/ui is type-checked as part of this app, and its components are written without this check.
+    "noUncheckedIndexedAccess": false,
     // `@/` = the app's root folder, e.g. import { Button } from '@/components/button'.
     "paths": {
       "@/*": ["./*"]

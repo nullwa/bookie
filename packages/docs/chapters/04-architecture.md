@@ -45,14 +45,22 @@ bookie/
 │       └── public/           # static files
 ├── packages/
 │   ├── kit/                  # @bookie/kit
+│   ├── ui/                   # @bookie/ui: components and theme
 │   ├── config-ts/            # @bookie/config-ts: tsconfig presets
 │   └── docs/                 # this documentation
 └── patches/                  # a fix for passport-oauth2, applied by Bun
 ```
 
-## 4.3 The shared package
+## 4.3 The shared packages
 
 **`@bookie/kit`** is what the API and the web app share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
+
+**`@bookie/ui`** holds the React components and the theme of the web app, copied from [`@nullwa/ui`](https://www.npmjs.com/package/@nullwa/ui) by its command. It has no build step either.
+
+- Each component has its own path: `import { Button } from '@bookie/ui/button'`.
+- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The web app imports it in `app/globals.css`.
+- `bun run sync`, from `packages/ui`, brings the files to the newest version. A file changed by hand is left alone.
+- `noUncheckedIndexedAccess` is off in this package and in the web app, because the components are written without that check.
 
 ## 4.4 Modules of the API
 

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // `build` only type-checks (tsc --noEmit): there are no files to cache, only the result.
+    "build": {
+      "outputs": []
+    }
+  }
+}

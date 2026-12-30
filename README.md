@@ -27,6 +27,7 @@ The web app is at <http://localhost:3000>. Open <http://localhost:4000/docs> to 
 | `apps/api`           | The API: NestJS 12 on Bun, PostgreSQL through TypeORM                                  |
 | `apps/client`        | The web app: Next.js 16, React and Tailwind CSS                                        |
 | `packages/kit`       | `@bookie/kit`: types, Zod schemas, constants and email templates to share between apps |
+| `packages/ui`        | `@bookie/ui`: the React components and theme of the web app, copied from `@nullwa/ui`  |
 | `packages/config-ts` | `@bookie/config-ts`: tsconfig presets                                                  |
 | `packages/docs`      | The documentation                                                                      |
 

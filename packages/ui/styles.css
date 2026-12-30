@@ -1,0 +1,6 @@
+/* Tailwind CSS, then the theme that changes its values. An app imports this one file. */
+@import 'tailwindcss';
+@import './core/theme.css';
+
+/* An app's own scan stops at its folder: this one finds the classes the components use. */
+@source './core';

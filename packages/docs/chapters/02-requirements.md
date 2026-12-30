@@ -124,7 +124,7 @@ flowchart LR
 | Traceability | A past booking keeps its price and the names of the people involved | [Records with bookings are hidden](06-data-model.md#66-what-deletion-does), not removed |
 | Correct times | Opening hours follow the time zone of the business, including when the clocks change | Times of day are converted to instants when the times are computed |
 | Exact amounts | Prices never suffer from rounding | Integers in the smallest unit of the currency |
-| Single definition | A validation rule or an error code is written once | [`@bookie/kit`](04-architecture.md#43-the-shared-package) |
+| Single definition | A validation rule or an error code is written once | [`@bookie/kit`](04-architecture.md#43-the-shared-packages) |
 
 ---
 
