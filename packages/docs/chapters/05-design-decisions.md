@@ -8,7 +8,7 @@ Read the relevant entry before changing something it covers. When a decision cha
 
 ### D-01: One repository with a shared package
 
-The API, the future web application and what they share live in one repository. Shared code goes in `@bookie/kit`: types, constants, Zod schemas and email templates.
+The API, the web application and what they share live in one repository. Shared code goes in `@bookie/kit`: types, constants, Zod schemas and email templates.
 
 - **Reason.** The web application must reuse the types, validation rules and error codes of the API rather than copy them.
 - **Consequences.** Types are declared in the kit, not in the API; the environment type is the exception. The kit has no build step and is imported as TypeScript, so the web application will have to compile it.

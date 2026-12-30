@@ -2,7 +2,7 @@
 
 Bookie is a multi-tenant scheduling platform for service businesses. This documentation describes the product, its design and its API, as of 30 December 2026.
 
-The API is built and tested. The web application, payments and deployment are not; the [roadmap](chapters/12-status-and-roadmap.md) states what remains.
+The API is built and tested. The web application is set up but has no pages yet, and payments and deployment are not built; the [roadmap](chapters/12-status-and-roadmap.md) states what remains.
 
 ## Where to start
 

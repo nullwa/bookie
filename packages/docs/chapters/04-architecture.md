@@ -6,7 +6,7 @@ Bookie is one API over one PostgreSQL database. This chapter describes how it is
 
 ```mermaid
 flowchart LR
-    web[Web application<br/>planned]
+    web[Next.js web application<br/>pages planned]
     subgraph Server
         api[NestJS API on Bun]
         files[(Pictures)]
@@ -31,14 +31,18 @@ The API holds every rule. The web application will present them, and check forms
 ```
 bookie/
 ├── apps/
-│   └── api/
-│       ├── main.ts           # starts the server
-│       ├── app.module.ts     # puts the modules together
-│       ├── common/           # guards, decorators, pipes, filters, interceptors
-│       ├── config/           # environment, database, uploads, API docs
-│       ├── database/         # base entity, seeds, db:seed and db:admin
-│       ├── modules/          # one folder per feature
-│       └── test/
+│   ├── api/
+│   │   ├── main.ts           # starts the server
+│   │   ├── app.module.ts     # puts the modules together
+│   │   ├── common/           # guards, decorators, pipes, filters, interceptors
+│   │   ├── config/           # environment, database, uploads, API docs
+│   │   ├── database/         # base entity, seeds, db:seed and db:admin
+│   │   ├── modules/          # one folder per feature
+│   │   └── test/
+│   └── client/
+│       ├── next.config.ts    # settings of Next.js
+│       ├── app/              # pages and layouts
+│       └── public/           # static files
 ├── packages/
 │   ├── kit/                  # @bookie/kit
 │   ├── config-ts/            # @bookie/config-ts: tsconfig presets
@@ -48,7 +52,7 @@ bookie/
 
 ## 4.3 The shared package
 
-**`@bookie/kit`** is what the API and the future web app share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
+**`@bookie/kit`** is what the API and the web app share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
 
 ## 4.4 Modules of the API
 

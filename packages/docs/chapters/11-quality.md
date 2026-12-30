@@ -7,7 +7,7 @@ This chapter describes how the API is verified, the latest results and the known
 | Check | Command | What it covers |
 | --- | --- | --- |
 | Types | `bun run build` | Every application and package, in strict mode |
-| Lint | `bun run lint` | The API, with type information |
+| Lint | `bun run lint` | The API and the web application, with type information |
 | Tests | `bun run test`, from `apps/api` | The behaviour of the API |
 
 They are run by hand: the repository has no continuous integration.

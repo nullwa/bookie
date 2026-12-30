@@ -30,7 +30,15 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 | Helmet | 9 | Security headers | |
 | Nodemailer | 10 | Sends emails over SMTP | SMTP works with any provider. A sandbox such as Mailtrap is enough for development |
 
-## 3.3 Data
+## 3.3 Web application
+
+| Technology | Version | Role | Basis for the choice |
+| --- | --- | --- | --- |
+| Next.js | 16.5 | Framework: routing, server rendering, bundling with Turbopack | |
+| React | 19.3 | User interface, with the React Compiler | Required by Next.js |
+| Tailwind CSS | 4.3 | Styles | |
+
+## 3.4 Data
 
 | Technology | Version | Role | Basis for the choice |
 | --- | --- | --- | --- |
@@ -38,7 +46,7 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 | TypeORM | 1.1 | Entities, queries, transactions, creation of the tables | Carried over from the previous version, after a first setup with Drizzle |
 | `pg` | 8.23 | PostgreSQL driver | Required by TypeORM |
 
-## 3.4 Documentation and tests
+## 3.5 Documentation and tests
 
 | Technology | Version | Role | Basis for the choice |
 | --- | --- | --- | --- |
@@ -50,7 +58,7 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 
 An empty basis means that no alternative was discussed.
 
-## 3.5 Choices that were reversed
+## 3.6 Choices that were reversed
 
 | Subject | First | Now | Reason |
 | --- | --- | --- | --- |
@@ -64,7 +72,7 @@ An empty basis means that no alternative was discussed.
 | Tokens | httpOnly cookies | `Authorization: Bearer` | See [D-09](05-design-decisions.md#d-09-passport-with-bearer-tokens) |
 | Google sign-in | `google-auth-library` | `passport-google-oauth20` | Both kinds of sign-in go through Passport |
 
-## 3.6 Considered and not used
+## 3.7 Considered and not used
 
 | Subject | Reason |
 | --- | --- |
@@ -73,16 +81,15 @@ An empty basis means that no alternative was discussed.
 | API versioning | Only Bookie's own web application calls the API |
 | NestJS Observe | Hosted monitoring proposed by the NestJS starter; not needed |
 
-## 3.7 Planned
+## 3.8 Planned
 
 | Technology | Role | State |
 | --- | --- | --- |
-| Next.js | Web application | Decided. A compiler preset exists in `packages/config-ts` |
 | ClicToPay | Payments in Tunisia | Decided, or another Tunisian provider |
 | Stripe | International payments | Decided |
 | SMS provider | Messages to customers | To be chosen; it must offer a free sandbox for tests |
 
-## 3.8 Patched dependency
+## 3.9 Patched dependency
 
 `passport-oauth2` 1.8.0 generates its PKCE verifier with a deprecated function, `crypto.pseudoRandomBytes`. The file in `patches/` replaces it with `crypto.randomBytes`, and Bun applies it at installation. The patch can be removed once a corrected version is published.
 
