@@ -1,14 +1,16 @@
-# Annex F: Businesses
+# Chapter 8: Businesses
 
-## Creating one
+This chapter describes how a business is created and configured, who works there, what it offers, and how it is paused or closed.
+
+## 8.1 Creating one
 
 An owner creates a business with `POST /businesses`. Only the name is required; the time zone is `Africa/Tunis` and the currency `TND` unless given.
 
 Its public address, the slug, is made from the name: "Salon Yasmine" becomes `salon-yasmine`, or `salon-yasmine-2` if that is taken. It never changes, even if the business is renamed, because the staff sign in with it.
 
-A new business is closed and has no services. To be found and booked, it needs [services](#services) and [opening hours](annex-g-bookings.md#opening-hours).
+A new business is closed and has no services. To be found and booked, it needs [services](#84-services) and [opening hours](09-availability-and-bookings.md#91-opening-hours).
 
-The currency (`TND`, `EUR` or `USD`) can't change once there are services, since their prices are in it (`CURRENCY_LOCKED`).
+The currency (`TND`, `EUR` or `USD`) cannot change once there are services, since their prices are in it (`CURRENCY_LOCKED`).
 
 ### Plans
 
@@ -19,9 +21,9 @@ An owner's plan limits how many businesses they have:
 | `standard`, for every new account | 1 |
 | `enterprise` | No limit |
 
-One too many answers `BUSINESS_LIMIT_REACHED`. An admin changes the plan with `PATCH /users/:id/plan`. An owner moved to a lower plan keeps the businesses they have. Nothing charges for a plan yet.
+One too many answers `BUSINESS_LIMIT_REACHED`. The account of the owner is locked while its businesses are counted, so two requests sent together cannot exceed the limit. An admin changes the plan with `PATCH /users/:id/plan`. An owner moved to a lower plan keeps the businesses they have. Nothing charges for a plan yet.
 
-## Public pages
+## 8.2 Public pages
 
 Visitors browse without an account:
 
@@ -30,7 +32,7 @@ Visitors browse without an account:
 
 Hidden services, deactivated people and paused businesses are left out, and so are email addresses.
 
-## Staff
+## 8.3 Staff
 
 The owner and managers create accounts with `POST /staff`: a username, a name, a password and a role. The person signs in at once with `<username>@<slug>.bookie`, e.g. `grace@salon-yasmine.bookie`. Such an account belongs to one business.
 
@@ -41,19 +43,19 @@ The owner and managers create accounts with `POST /staff`: a username, a name, a
 | Create a manager, reset their password | ✓ | | |
 | Change a role, deactivate, reactivate, delete | ✓ | | |
 
-The owner is on the staff of each of their businesses, first in the list, and can perform services like anyone else. Their own account isn't managed from there.
+The owner is on the staff of each of their businesses, first in the list, and can perform services like anyone else. Their own account is not managed from there.
 
-Deactivating someone keeps their bookings, and lists them in the answer so they can be [given to someone else](annex-g-bookings.md#when-something-changes). Deleting is refused while they have bookings to come.
+Deactivating someone keeps their bookings, and lists them in the answer so they can be [given to someone else](09-availability-and-bookings.md#97-when-something-changes). Deleting is refused while they have bookings to come.
 
 Managers and staff find their business at `GET /staff/me`.
 
-## Services
+## 8.4 Services
 
 A service has a name, a duration (5 minutes to 24 hours), a price, and optionally a break after it (up to 4 hours) during which its person and resource stay busy.
 
 Prices are integers in the smallest unit of the currency: `25000` is 25 TND, `2500` is 25 EUR.
 
-What a booking takes is decided when the service is created, and can't change afterwards:
+What a booking takes is decided when the service is created, and cannot change afterwards:
 
 | Send | A booking takes | Example |
 | --- | --- | --- |
@@ -65,21 +67,21 @@ Without `staffIds`, a service that needs someone is performed by everyone but th
 
 `isActive: false` hides a service from clients; the business can still book it. The owner and managers create and change services; only the owner deletes them, and not while there are bookings to come.
 
-## Resources
+## 8.5 Resources
 
 A resource is something other than a person that gets booked: a table, a room, a court. It has a type, a name unique in the business, and a capacity.
 
-The types are one list for the whole platform. Admins manage it. An owner suggests a type with `POST /resources/types`, and nobody can use it until an admin approves it. Refusing a suggestion is deleting it. A type in use can't be deleted.
+The types are one list for the whole platform. Admins manage it. An owner suggests a type with `POST /resources/types`, and nobody can use it until an admin approves it. Refusing a suggestion is deleting it. A type in use cannot be deleted.
 
-When someone books, they give a number of guests, and get the smallest free resource that is big enough. The business can choose another one later. A capacity can't go below the guests of a booking to come.
+When someone books, they give a number of guests, and get the smallest free resource that is big enough. The business can choose another one later. A capacity cannot go below the guests of a booking to come.
 
-## Customers
+## 8.6 Customers
 
 Anyone who booked at a business is its customer. `GET /businesses/mine/:id/customers` lists them for everyone who works there, with their number of bookings and no-shows, and their last visit.
 
 The owner and managers can block a customer. They can then no longer book or move a booking there themselves (`CUSTOMER_BLOCKED`), but keep the bookings they have, and the business can still book for them.
 
-## Pictures
+## 8.7 Pictures
 
 Pictures are sent as a form (`multipart/form-data`) with one `picture` field:
 
@@ -95,7 +97,7 @@ Files are stored in `API_UPLOADS_DIR` under random names, and served to anyone a
 
 > Pictures are kept exactly as they were sent. A photo can contain the place where it was taken, so the web app should resize it before uploading, which removes that.
 
-## Pausing and closing
+## 8.8 Pausing and closing
 
 `POST /businesses/mine/:id/pause` hides a business from clients and stops new bookings. Its bookings to come stay, and are listed in the answer. `…/resume` opens it again.
 
@@ -105,4 +107,4 @@ There is no route to delete a business directly. It is also deleted with its own
 
 ---
 
-[← Annex E](annex-e-accounts-and-access.md) · [Contents](../README.md) · [Annex G →](annex-g-bookings.md)
+[← Chapter 7](07-accounts-and-access.md) · [Contents](../README.md) · [Chapter 9 →](09-availability-and-bookings.md)

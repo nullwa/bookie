@@ -1,20 +1,32 @@
-# Annex C: Architecture
+# Chapter 4: Architecture
 
-## Stack
+Bookie is one API over one PostgreSQL database. This chapter describes how it is organized, what happens to a request, and the conventions the code follows. The reasons are in the [design decisions](05-design-decisions.md).
 
-| Concern | Choice |
-| --- | --- |
-| Runtime, package manager, test runner | Bun 1.4 |
-| Tasks across packages | Turborepo 2 |
-| Language | TypeScript 7 |
-| API | NestJS 12, on Express |
-| Database | PostgreSQL, through TypeORM 1.1 |
-| Validation | Zod 4 |
-| Sign-in | Passport (JWT and Google), argon2id passwords |
-| Email | Nodemailer |
-| API docs | OpenAPI, shown with Scalar |
+## 4.1 System context
 
-## Repository
+```mermaid
+flowchart LR
+    web[Web application<br/>planned]
+    subgraph Server
+        api[NestJS API on Bun]
+        files[(Pictures)]
+        db[(PostgreSQL)]
+    end
+    google[Google OAuth]
+    smtp[SMTP server]
+
+    web -. HTTPS .-> api
+    api -- SQL --> db
+    api --> files
+    api -- identity --> google
+    api -- emails --> smtp
+```
+
+*Figure 4.1. System context.*
+
+The API holds every rule. The web application will present them, and check forms with the same schemas, but the API never relies on that check. Scheduled tasks run inside the API process: there is no worker, queue or cache.
+
+## 4.2 Repository
 
 ```
 bookie/
@@ -34,11 +46,13 @@ bookie/
 └── patches/                  # a fix for passport-oauth2, applied by Bun
 ```
 
+## 4.3 The shared package
+
 **`@bookie/kit`** is what the API and the future web app share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
 
-## Modules of the API
+## 4.4 Modules of the API
 
-Each module has one controller and one service, for one kind of thing:
+Each feature has one module, with one controller and one service. `mail` and `pictures` have no routes: other modules use them.
 
 | Module | Responsibility |
 | --- | --- |
@@ -54,9 +68,29 @@ Each module has one controller and one service, for one kind of thing:
 | `mail` | Sends emails |
 | `dev` | `POST /dev/seed`; not loaded in production |
 
+```mermaid
+flowchart TD
+    auth --> users
+    auth --> mail
+    businesses --> users
+    businesses --> pictures
+    businesses --> mail
+    users --> pictures
+    staff --> users
+    services --> staff
+    resources --> staff
+    availability --> staff
+    bookings --> availability
+    bookings --> staff
+    bookings --> users
+    bookings --> mail
+```
+
+*Figure 4.2. Main dependencies between modules.*
+
 Routes sit under the thing they act on, not under its parent: `/staff/:id`, with the business given as `businessId`, rather than `/businesses/:id/staff/:id`.
 
-## What happens to a request
+## 4.5 Processing of a request
 
 ```mermaid
 flowchart TD
@@ -74,6 +108,8 @@ flowchart TD
     G --> H[Success answer]
 ```
 
+*Figure 4.3. Processing of a request.*
+
 A route is private unless it says otherwise. Four decorators change that:
 
 | Decorator | Effect |
@@ -83,9 +119,9 @@ A route is private unless it says otherwise. Four decorators change that:
 | `@Roles(...)` | One of these roles is needed |
 | `@Abilities(...)` | All of these abilities are needed |
 
-Services check what depends on the data, such as whether the business belongs to the user. Something that belongs to another business answers `NOT_FOUND`, exactly like something that doesn't exist, so ids give nothing away.
+Services check what depends on the data, such as whether the business belongs to the user. Something that belongs to another business answers `NOT_FOUND`, exactly like something that does not exist, so ids give nothing away.
 
-### Answers
+## 4.6 Answers
 
 Every JSON answer has one of two shapes:
 
@@ -105,23 +141,34 @@ Every JSON answer has one of two shapes:
 }
 ```
 
-Rely on `code`, which is stable; `message` is written for people. `issues` only comes with `VALIDATION_FAILED`. Unknown fields are refused, not ignored. The codes are in the [API reference](annex-i-api-reference.md#error-codes).
+Rely on `code`, which is stable; `message` is written for people. `issues` only comes with `VALIDATION_FAILED`. Unknown fields are refused, not ignored. The codes are in the [API reference](../annexes/c-api-reference.md#c11-error-codes).
 
 Errors from PostgreSQL are translated too. A unique email becomes `EMAIL_ALREADY_USED`, an overlapping booking `SLOT_TAKEN`. An unexpected error is logged and answered as `INTERNAL_ERROR`, without details.
 
-### Rate limits
+## 4.7 Rate limits
 
 Each IP address may send 100 requests a minute to a route, and 5 to a sensitive one, such as sign-in, registration and passwords. Counters are kept in memory: they restart with the API, and each instance has its own.
 
-## Decisions worth knowing
+## 4.8 Separation of businesses
 
-- **The database has the last word on double bookings.** The service looks for a free time first, but an exclusion constraint is what guarantees that two bookings never overlap. See [Bookings](annex-g-bookings.md#no-double-bookings).
-- **Free times are computed, never stored.** They come from the opening hours, the blocked times and the bookings, so there is nothing to keep in sync.
-- **The status of a booking is computed.** It follows from a few dates, so a booking is `completed` the moment it ends, without a task to update it.
-- **The account is read on every request.** Tokens could be trusted until they expire, but then a sign-out or a deactivation would take up to 15 minutes to apply. One query makes it immediate.
-- **Nothing with a history disappears.** A service, a person or a business that has bookings is hidden rather than deleted, so past bookings can still name it.
-- **Times are stored as instants.** Each business has a time zone, and its opening hours are times of day there, so they stay right when the clocks change.
+All businesses share the same tables, and their records carry a `business_id`. This suits many small businesses, and lets a customer see their bookings in all of them.
+
+A query that forgets the business would expose its data. The modules that handle its staff, services, resources, calendar and bookings therefore find it through one shared check that the user belongs to it.
+
+## 4.9 Code conventions
+
+| Subject | Convention |
+| --- | --- |
+| Folders | No `src` folder. The API imports from its root with `@/` |
+| Modules | One controller and one service per module, and the fewest modules possible: features that share the same logic share a module |
+| Shared code of the API | `common/`, with one folder per kind: guards, decorators, pipes, filters, interceptors |
+| File names | They end with their kind: `bookings.service.ts`, `user.entity.ts` |
+| Request shapes | Named `…Dto`, and defined in the kit |
+| Types | Declared in the kit, not in the API, except the type of the environment |
+| Injected services | Private members, with an underscore: `_usersService` |
+| Environment | One `.env` at the root, read through `ConfigService`. The environment is named by `APP_ENV` only |
+| Documentation in the code | Every declaration has a doc comment, and files are divided with `//#region` markers |
 
 ---
 
-[← Annex B](annex-b-configuration.md) · [Contents](../README.md) · [Annex D →](annex-d-data-model.md)
+[← Chapter 3](03-technology-stack.md) · [Contents](../README.md) · [Chapter 5 →](05-design-decisions.md)

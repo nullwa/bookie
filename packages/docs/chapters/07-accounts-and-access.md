@@ -1,19 +1,21 @@
-# Annex E: Accounts and access
+# Chapter 7: Accounts and access
 
-## Kinds of accounts
+This chapter describes the kinds of accounts, their rights, and how people sign in, stay signed in and recover their access.
+
+## 7.1 Kinds of accounts
 
 | Role | How the account is created | Signs in with |
 | --- | --- | --- |
 | `client` | Registers, or signs in with Google | Their email, verified or not |
 | `owner` | Registers with `role: "owner"`, or signs in with Google from the business sign-up page | Their email, once verified |
-| `manager`, `staff` | Created by [their business](annex-f-businesses.md#staff) | `<username>@<business slug>.bookie` |
-| `admin` | From the terminal, with [`db:admin`](annex-a-getting-started.md#create-an-admin) | Their email |
+| `manager`, `staff` | Created by [their business](08-businesses.md#83-staff) | `<username>@<business slug>.bookie` |
+| `admin` | From the terminal, with [`db:admin`](../annexes/a-getting-started.md#a4-create-an-admin) | Their email |
 
 A client must give a phone number to register, in international format (`+21671123456`), so businesses can reach them. A client who came through Google adds it to their profile before booking.
 
 Managers' and staff's addresses have no inbox. Nothing is emailed to them, nobody can register with one, and a forgotten password is replaced by the business.
 
-## Roles and abilities
+## 7.2 Roles and abilities
 
 A role comes with abilities, written `<thing>:<action>`. They are copied to the account (`users.abilities`), and routes check them.
 
@@ -27,11 +29,11 @@ A role comes with abilities, written `<thing>:<action>`. They are copied to the 
 | `service:mod` | ✓ | ✓ | ✓ | | |
 | `service:delete` | ✓ | ✓ | | | |
 
-An ability is not enough on its own: the user must also belong to the business concerned. An admin manages accounts, plans and resource types, but doesn't get into a business's data.
+An ability is not enough on its own: the user must also belong to the business concerned. An admin manages accounts, plans and resource types, but does not get into a business's data.
 
 No route uses `user:delete` or `staff:delete` yet. Only an owner can delete a staff account, which is checked by role.
 
-## Signing in
+## 7.3 Signing in
 
 `POST /auth/login` takes an email and a password, and answers with the user and two tokens:
 
@@ -44,14 +46,16 @@ No route uses `user:delete` or `staff:delete` yet. Only an owner can delete a st
 
 Both are in the body of the answer. The API sets no sign-in cookie, so the client decides where to keep them.
 
-An unknown email and a wrong password get the same answer, after the same amount of work. Someone is only told that an account is deactivated or unverified once the password is right.
+An unknown email and a wrong password get the same answer, after the same amount of work. The exception is an active account that only uses Google: it is told so with `PASSWORD_NOT_SET`, and emailed a link to choose a password. Someone is only told that an account is deactivated or unverified once the password is right.
+
+Every token carries its purpose, so a link sent by email cannot be used to sign in, nor the reverse.
 
 ### Limits
 
 - 5 attempts a minute from one IP address.
 - 10 attempts in 15 minutes on one email address, wherever they come from and whether or not it has an account. Past that, even the right password is refused. A successful sign-in or a password reset starts the count again.
 
-## Sessions
+## 7.4 Sessions
 
 Each sign-in starts a session, one per device. `GET /auth/sessions` lists them with their browser, IP address and last use; `DELETE /auth/sessions/:id` ends one.
 
@@ -79,11 +83,13 @@ sequenceDiagram
     App->>API: The request again, with the new access token
 ```
 
-A refresh token works once. If it comes back after that, someone may have stolen it, so its session ends. The 30 seconds are for two tabs that refresh at the same moment. Other devices aren't affected.
+*Figure 7.1. Refreshing a session.*
+
+A refresh token works once. If it comes back after that, someone may have stolen it, so its session ends. The 30 seconds are for two tabs that refresh at the same moment. Other devices are not affected.
 
 An app should refresh on `TOKEN_EXPIRED`, and show the sign-in page on `UNAUTHORIZED`.
 
-## Verifying an email address
+## 7.5 Verifying an email address
 
 Registering sends a link to `GET /auth/verify-email`, which answers with a web page. It works for 24 hours, and opening it twice is fine. `POST /auth/resend-verification` sends another.
 
@@ -92,7 +98,7 @@ Registering sends a link to `GET /auth/verify-email`, which answers with a web p
 
 An account still unverified after 7 days is deleted, which frees its address, unless it has a booking or a session. Clients get a reminder two days before.
 
-## Passwords
+## 7.6 Passwords
 
 A password has 8 to 128 characters and is stored as an argon2id hash.
 
@@ -102,11 +108,11 @@ A password has 8 to 128 characters and is stored as an argon2id hash.
 | Ask for a reset | `POST /auth/forgot-password` | A link to the web app's `/reset-password?token=…` is emailed. It works once, for an hour |
 | Reset it | `POST /auth/reset-password`, with the token | Every device is signed out, the address is marked verified, the user is emailed |
 
-Asking for a reset or a verification link always gets the same answer, so it doesn't reveal who has an account. An address gets at most one email of each kind per minute.
+Asking for a reset or a verification link always gets the same answer, so it does not reveal who has an account. An address gets at most one email of each kind per minute.
 
-## Google sign-in
+## 7.7 Google sign-in
 
-It is on when `GOOGLE_CLIENT` is [set](annex-b-configuration.md#setting-up-google-sign-in).
+It is on when `GOOGLE_CLIENT` is [set](../annexes/b-configuration.md#setting-up-google-sign-in).
 
 ```mermaid
 sequenceDiagram
@@ -122,13 +128,15 @@ sequenceDiagram
     API-->>App: The user and a normal pair of tokens
 ```
 
+*Figure 7.2. Signing in with Google.*
+
 The web app needs a page at `<MAIL_FRONTEND_URL>/auth/google/callback` that reads what comes after `#`:
 
 | After `#` | Meaning |
 | --- | --- |
 | `refreshToken=…` | Signed in. The token lives 2 minutes and works strictly once: swap it at once |
 | `linked=1` | The Google account was linked |
-| `error=<code>` | It failed; the code is one of the [error codes](annex-i-api-reference.md#error-codes) |
+| `error=<code>` | It failed; the code is one of the [error codes](../annexes/c-api-reference.md#c11-error-codes) |
 
 A new account is a client. For an owner, open `GET /auth/google?role=owner`. An existing account keeps its role.
 
@@ -138,20 +146,20 @@ A new account is a client. For an owner, open `GET /auth/google?role=owner`. An 
 
 **No password.** An account that only uses Google gets `PASSWORD_NOT_SET` when a password is needed. The usual reset link lets it choose a first one, which it needs before unlinking Google or deleting itself.
 
-## Profile
+## 7.8 Profile
 
-Anyone signed in reads their account at `GET /auth/me`, and changes their name, phone number or picture address with `PATCH /users/me`. `PUT /users/me/avatar` [uploads a picture](annex-f-businesses.md#pictures). The email address can't be changed yet.
+Anyone signed in reads their account at `GET /auth/me`, and changes their name, phone number or picture address with `PATCH /users/me`. `PUT /users/me/avatar` [uploads a picture](08-businesses.md#87-pictures). The email address cannot be changed yet.
 
-## Deleting an account
+## 7.9 Deleting an account
 
-`POST /auth/delete-account` needs the password. Clients and owners can delete theirs; an owner's businesses and their staff accounts go with it. Admins can't, so the platform always has one. Managers' and staff's accounts are deleted by their owner.
+`POST /auth/delete-account` needs the password. Clients and owners can delete theirs; an owner's businesses and their staff accounts go with it. Admins cannot, so the platform always has one. Managers' and staff's accounts are deleted by their owner.
 
-It is refused with `CONFLICT` while there are bookings to come. Past bookings are kept, under the name "Deleted account". See [What deletion does](annex-d-data-model.md#what-deletion-does).
+It is refused with `CONFLICT` while there are bookings to come. Past bookings are kept, under the name "Deleted account". See [What deletion does](06-data-model.md#66-what-deletion-does).
 
-## Administration
+## 7.10 Administration
 
-Admins list the accounts, with search and a role filter (`GET /users`), deactivate and reactivate them, and change an owner's [plan](annex-f-businesses.md#plans). Deactivating signs the person out everywhere at once. An admin can't deactivate their own account.
+Admins list the accounts, with search and a role filter (`GET /users`), deactivate and reactivate them, and change an owner's [plan](08-businesses.md#plans). Deactivating signs the person out everywhere at once. An admin cannot deactivate their own account.
 
 ---
 
-[← Annex D](annex-d-data-model.md) · [Contents](../README.md) · [Annex F →](annex-f-businesses.md)
+[← Chapter 6](06-data-model.md) · [Contents](../README.md) · [Chapter 8 →](08-businesses.md)

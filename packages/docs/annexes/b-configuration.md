@@ -1,17 +1,21 @@
 # Annex B: Configuration
 
+This annex lists the settings of the API and what to check before going to production.
+
+## B.1 Principle
+
 Every app reads its settings from one `.env` file at the repository root. It is git-ignored; [`.env.example`](../../../.env.example) is its template. The API checks the values at startup (`apps/api/config/env.config.ts`) and refuses to start if one is wrong.
 
 A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `30d`.
 
-## General
+## B.2 General
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
 | `APP_NAME` | | The name of the project. The API does not read it |
 | `APP_ENV` | `development` | `development`, `staging` or `production`. The `dev`, `stage` and `start` scripts set it. There is no `NODE_ENV` |
 
-## API
+## B.3 API
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -21,14 +25,14 @@ A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `3
 | `API_TRUST_PROXY` | `0` | The number of reverse proxies in front of it. Without it, rate limits count the proxy's address instead of each visitor's |
 | `API_UPLOADS_DIR` | `uploads` | The folder of the uploaded pictures, absolute or relative to `apps/api` |
 
-## Database
+## B.4 Database
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
 | `DATABASE_URL` | Required | The PostgreSQL connection string |
 | `DATABASE_SYNC` | `false` | `true` updates the tables from the entities at startup. The template sets it to `true`; production refuses it |
 
-## Sign-in
+## B.5 Sign-in
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -48,9 +52,9 @@ A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `3
 2. Add `<API_URL>/auth/google/callback` to its authorised redirect URIs.
 3. Copy its id and secret to `GOOGLE_CLIENT` and `GOOGLE_SECRET`.
 
-[Accounts and access](annex-e-accounts-and-access.md#google-sign-in) explains what the web app has to do.
+[Accounts and access](../chapters/07-accounts-and-access.md#77-google-sign-in) explains what the web app has to do.
 
-## Email
+## B.6 Email
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -65,16 +69,16 @@ A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `3
 
 To see how emails look without sending any, use an SMTP sandbox such as [Mailtrap](https://mailtrap.io).
 
-## Before going to production
+## B.7 Before going to production
 
 - Set `APP_ENV=production` (`bun run start` does), `DATABASE_SYNC=false` and a real `MAIL_HOST`. `/docs` and `/dev/seed` are then gone.
-- Have a way to create the tables: there are no [migrations](annex-a-getting-started.md#database-schema) yet.
+- Have a way to create the tables: there are no [migrations](a-getting-started.md#a8-database-schema) yet.
 - Set `API_URL`, `API_CORS` and `MAIL_FRONTEND_URL` to the public addresses. Pictures are stored with their full address, so changing `API_URL` later means updating them in the database.
 - Set `API_TRUST_PROXY` if there is a load balancer or reverse proxy.
 - Put `API_UPLOADS_DIR` on storage that survives a deployment, and back it up together with the database.
-- Run a single instance, or accept that each one counts requests for its own [rate limits](annex-c-architecture.md#rate-limits).
-- Create the first admin with [`db:admin`](annex-a-getting-started.md#create-an-admin).
+- Run a single instance, or accept that each one counts requests for its own [rate limits](../chapters/04-architecture.md#47-rate-limits).
+- Create the first admin with [`db:admin`](a-getting-started.md#a4-create-an-admin).
 
 ---
 
-[← Annex A](annex-a-getting-started.md) · [Contents](../README.md) · [Annex C →](annex-c-architecture.md)
+[← Annex A](a-getting-started.md) · [Contents](../README.md) · [Annex C →](c-api-reference.md)

@@ -1,96 +1,44 @@
-# Bookie
+# Bookie documentation
 
-Design and development of a multi-tenant platform for appointment booking.
+Bookie is a multi-tenant scheduling platform for service businesses. This documentation describes the product, its design and its API, as of 30 December 2026.
 
-## Table of contents
+The API is built and tested. The web application, payments and deployment are not; the [roadmap](chapters/12-status-and-roadmap.md) states what remains.
 
-**Front matter**
+## Where to start
 
-- [Abstract](front-matter/abstract.md)
-- [List of figures](front-matter/list-of-figures.md)
-- [List of acronyms](front-matter/list-of-acronyms.md)
+| To | Read |
+| --- | --- |
+| Understand the product | [Overview](chapters/01-overview.md), then [Requirements](chapters/02-requirements.md) |
+| Run the project | [Getting started](annexes/a-getting-started.md) |
+| Work on the code | [Architecture](chapters/04-architecture.md), then [Design decisions](chapters/05-design-decisions.md) |
+| Build the web application | [Accounts and access](chapters/07-accounts-and-access.md), [Availability and bookings](chapters/09-availability-and-bookings.md) and the [API reference](annexes/c-api-reference.md) |
 
-**[General introduction](general-introduction.md)**
+## Chapters
 
-**[Chapter 1: Project context](chapters/chapter-1-project-context.md)**
+| | Chapter | Content |
+| --: | --- | --- |
+| 1 | [Product overview](chapters/01-overview.md) | The product, its positioning and its state |
+| 2 | [Requirements](chapters/02-requirements.md) | Actors, functional and quality requirements, each with its state |
+| 3 | [Technology stack](chapters/03-technology-stack.md) | Every technology, its version, its role and why it is used |
+| 4 | [Architecture](chapters/04-architecture.md) | Repository, modules, processing of a request, conventions |
+| 5 | [Design decisions](chapters/05-design-decisions.md) | The 28 decisions behind the design, and what they replaced |
+| 6 | [Data model](chapters/06-data-model.md) | Tables, columns, constraints and deletion |
+| 7 | [Accounts and access](chapters/07-accounts-and-access.md) | Roles, sign-in, sessions, passwords, Google |
+| 8 | [Businesses](chapters/08-businesses.md) | Plans, staff, services, resources, customers, pictures |
+| 9 | [Availability and bookings](chapters/09-availability-and-bookings.md) | Opening hours, free times, bookings and their rules |
+| 10 | [Emails and scheduled tasks](chapters/10-emails-and-tasks.md) | What is sent and what runs on its own, and when |
+| 11 | [Quality](chapters/11-quality.md) | Tests, results and known limits |
+| 12 | [Status and roadmap](chapters/12-status-and-roadmap.md) | What remains before launch and after |
 
-- [1.1 Problem statement](chapters/chapter-1-project-context.md#11-problem-statement)
-- [1.2 Existing solutions](chapters/chapter-1-project-context.md#12-existing-solutions)
-- [1.3 Proposed solution](chapters/chapter-1-project-context.md#13-proposed-solution)
-- [1.4 Working methodology](chapters/chapter-1-project-context.md#14-working-methodology)
+## Annexes
 
-**[Chapter 2: Requirements](chapters/chapter-2-requirements.md)**
+| | Annex | Content |
+| --: | --- | --- |
+| A | [Getting started](annexes/a-getting-started.md) | Installation, seeded accounts, scripts, tests, debugging |
+| B | [Configuration](annexes/b-configuration.md) | Environment variables and production checklist |
+| C | [API reference](annexes/c-api-reference.md) | Every route, who may call it, and the error codes |
+| D | [Glossary](annexes/d-glossary.md) | The terms used in this documentation |
 
-- [2.1 Actors](chapters/chapter-2-requirements.md#21-actors)
-- [2.2 Functional requirements](chapters/chapter-2-requirements.md#22-functional-requirements)
-- [2.3 Non-functional requirements](chapters/chapter-2-requirements.md#23-non-functional-requirements)
-- [2.4 Use cases](chapters/chapter-2-requirements.md#24-use-cases)
-- [2.5 Product backlog](chapters/chapter-2-requirements.md#25-product-backlog)
-- [2.6 Sprints](chapters/chapter-2-requirements.md#26-sprints)
+## Keeping it up to date
 
-**[Chapter 3: Architecture and design](chapters/chapter-3-architecture-and-design.md)**
-
-- [3.1 Technology choices](chapters/chapter-3-architecture-and-design.md#31-technology-choices)
-- [3.2 Physical architecture](chapters/chapter-3-architecture-and-design.md#32-physical-architecture)
-- [3.3 Logical architecture](chapters/chapter-3-architecture-and-design.md#33-logical-architecture)
-- [3.4 Domain model](chapters/chapter-3-architecture-and-design.md#34-domain-model)
-- [3.5 Database](chapters/chapter-3-architecture-and-design.md#35-database)
-
-**[Chapter 4: Sprint 1, Foundations and authentication](chapters/chapter-4-sprint-1-authentication.md)**
-
-- [4.1 Sprint backlog](chapters/chapter-4-sprint-1-authentication.md#41-sprint-backlog)
-- [4.2 Analysis](chapters/chapter-4-sprint-1-authentication.md#42-analysis)
-- [4.3 Design](chapters/chapter-4-sprint-1-authentication.md#43-design)
-- [4.4 Implementation](chapters/chapter-4-sprint-1-authentication.md#44-implementation)
-- [4.5 Tests](chapters/chapter-4-sprint-1-authentication.md#45-tests)
-
-**[Chapter 5: Sprint 2, Businesses and staff](chapters/chapter-5-sprint-2-businesses-and-staff.md)**
-
-- [5.1 Sprint backlog](chapters/chapter-5-sprint-2-businesses-and-staff.md#51-sprint-backlog)
-- [5.2 Analysis](chapters/chapter-5-sprint-2-businesses-and-staff.md#52-analysis)
-- [5.3 Design](chapters/chapter-5-sprint-2-businesses-and-staff.md#53-design)
-- [5.4 Tests](chapters/chapter-5-sprint-2-businesses-and-staff.md#54-tests)
-
-**[Chapter 6: Sprint 3, Services, resources and availability](chapters/chapter-6-sprint-3-services-and-availability.md)**
-
-- [6.1 Sprint backlog](chapters/chapter-6-sprint-3-services-and-availability.md#61-sprint-backlog)
-- [6.2 Analysis](chapters/chapter-6-sprint-3-services-and-availability.md#62-analysis)
-- [6.3 Design](chapters/chapter-6-sprint-3-services-and-availability.md#63-design)
-- [6.4 Tests](chapters/chapter-6-sprint-3-services-and-availability.md#64-tests)
-
-**[Chapter 7: Sprint 4, Booking engine](chapters/chapter-7-sprint-4-booking-engine.md)**
-
-- [7.1 Sprint backlog](chapters/chapter-7-sprint-4-booking-engine.md#71-sprint-backlog)
-- [7.2 Analysis](chapters/chapter-7-sprint-4-booking-engine.md#72-analysis)
-- [7.3 Design](chapters/chapter-7-sprint-4-booking-engine.md#73-design)
-- [7.4 Tests](chapters/chapter-7-sprint-4-booking-engine.md#74-tests)
-
-**[Chapter 8: Sprint 5, Notifications, public pages and administration](chapters/chapter-8-sprint-5-notifications-and-administration.md)**
-
-- [8.1 Sprint backlog](chapters/chapter-8-sprint-5-notifications-and-administration.md#81-sprint-backlog)
-- [8.2 Analysis](chapters/chapter-8-sprint-5-notifications-and-administration.md#82-analysis)
-- [8.3 Design](chapters/chapter-8-sprint-5-notifications-and-administration.md#83-design)
-- [8.4 Tests](chapters/chapter-8-sprint-5-notifications-and-administration.md#84-tests)
-
-**[Chapter 9: Validation and remaining work](chapters/chapter-9-validation-and-remaining-work.md)**
-
-- [9.1 Testing approach](chapters/chapter-9-validation-and-remaining-work.md#91-testing-approach)
-- [9.2 Results](chapters/chapter-9-validation-and-remaining-work.md#92-results)
-- [9.3 Known limits](chapters/chapter-9-validation-and-remaining-work.md#93-known-limits)
-- [9.4 Remaining work](chapters/chapter-9-validation-and-remaining-work.md#94-remaining-work)
-
-**[General conclusion](general-conclusion.md)**
-
-**[Bibliography](bibliography.md)**
-
-**Annexes**
-
-- [Annex A: Getting started](annexes/annex-a-getting-started.md)
-- [Annex B: Configuration](annexes/annex-b-configuration.md)
-- [Annex C: Architecture](annexes/annex-c-architecture.md)
-- [Annex D: Data model](annexes/annex-d-data-model.md)
-- [Annex E: Accounts and access](annexes/annex-e-accounts-and-access.md)
-- [Annex F: Businesses](annexes/annex-f-businesses.md)
-- [Annex G: Bookings](annexes/annex-g-bookings.md)
-- [Annex H: Emails and scheduled tasks](annexes/annex-h-emails-and-tasks.md)
-- [Annex I: API reference](annexes/annex-i-api-reference.md)
+A change to the code comes with a change to the chapter that describes it. A change of direction also updates the [design decisions](chapters/05-design-decisions.md), and records what it replaces.

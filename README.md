@@ -18,7 +18,7 @@ bun run dev:api
 
 Open <http://localhost:4000/docs> to browse and try the API. Sign in as `owner@bookie.test` with the password `password123`.
 
-[Getting started](packages/docs/annexes/annex-a-getting-started.md) has the details, the other accounts, and how to run the tests.
+[Getting started](packages/docs/annexes/a-getting-started.md) has the details, the other accounts, and how to run the tests.
 
 ## Repository
 
@@ -44,16 +44,12 @@ Run the tests from `apps/api`, with `bun run test`.
 
 ## Documentation
 
-[`packages/docs`](packages/docs/README.md) documents the project: context, requirements, design, sprints and results. Its annexes are the technical reference:
+The documentation is in [`packages/docs`](packages/docs/README.md): requirements, technology stack, architecture, design decisions, data model and the rules of each part of the product. The pages most useful to work on the code:
 
-- [Getting started](packages/docs/annexes/annex-a-getting-started.md)
-- [Configuration](packages/docs/annexes/annex-b-configuration.md)
-- [Architecture](packages/docs/annexes/annex-c-architecture.md)
-- [Data model](packages/docs/annexes/annex-d-data-model.md)
-- [Accounts and access](packages/docs/annexes/annex-e-accounts-and-access.md)
-- [Businesses](packages/docs/annexes/annex-f-businesses.md)
-- [Bookings](packages/docs/annexes/annex-g-bookings.md)
-- [Emails and scheduled tasks](packages/docs/annexes/annex-h-emails-and-tasks.md)
-- [API reference](packages/docs/annexes/annex-i-api-reference.md)
+- [Getting started](packages/docs/annexes/a-getting-started.md)
+- [Configuration](packages/docs/annexes/b-configuration.md)
+- [Architecture](packages/docs/chapters/04-architecture.md)
+- [Design decisions](packages/docs/chapters/05-design-decisions.md)
+- [API reference](packages/docs/annexes/c-api-reference.md)
 
-When the code changes, update the annex that describes it.
+When the code changes, update the chapter that describes it.

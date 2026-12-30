@@ -1,28 +1,15 @@
 # Annex A: Getting started
 
-## Tools
+This annex explains how to install Bookie on a development machine, run it, and test it.
 
-| Tool | Version | Use |
-| --- | --- | --- |
-| Bun | 1.4.5 | Runtime, package manager, tests |
-| TypeScript | 7 | Language |
-| NestJS | 12 | API framework |
-| PostgreSQL | 19 | Database |
-| TypeORM | 1.1 | Data access |
-| Zod | 4 | Validation |
-| Turborepo | 2 | Tasks of the repository |
-| oxlint | 1 | Linter |
-| Visual Studio Code | | Editor |
-| Git and GitHub | | Versions |
-
-## Requirements
+## A.1 Requirements
 
 - [Bun](https://bun.sh) 1.4.5 or later
 - PostgreSQL, running locally, with a user that may create databases and extensions. Bookie is developed on version 19.
 
 There is no Docker setup, and nothing to build: Bun runs the TypeScript files directly.
 
-## Install and run
+## A.2 Install and run
 
 1. Install the dependencies from the repository root:
 
@@ -42,7 +29,7 @@ There is no Docker setup, and nothing to build: Bun runs the TypeScript files di
    cp .env.example .env
    ```
 
-   Then set these three in `.env`. [Configuration](annex-b-configuration.md) covers the rest, which can wait:
+   Then set these three in `.env`. [Configuration](b-configuration.md) covers the rest, which can wait:
 
    | Variable | Value |
    | --- | --- |
@@ -66,7 +53,7 @@ There is no Docker setup, and nothing to build: Bun runs the TypeScript files di
 
 If a variable is missing or invalid, the API stops at startup and lists every problem at once.
 
-## Seeded accounts
+## A.3 Seeded accounts
 
 All of them have the password `password123`.
 
@@ -83,7 +70,7 @@ The seed creates 39 accounts and 5 businesses, with their staff, services, resou
 
 Run it again for fresh data, from the terminal or with `POST /dev/seed` in the docs page. It replaces what it created and keeps every other account. It refuses to run in production.
 
-## Create an admin
+## A.4 Create an admin
 
 Nobody can register as an admin. Create one from the terminal, in any environment, once the tables exist:
 
@@ -93,7 +80,7 @@ bun run db:admin <email> <first name> <last name>
 
 It asks for the password twice, or reads it from a pipe. It never promotes an existing account.
 
-## Scripts
+## A.5 Scripts
 
 From the repository root:
 
@@ -104,7 +91,7 @@ From the repository root:
 | `bun run build` | Type-checks every app and package; there is no output |
 | `bun run lint` | Lints with oxlint, using the types |
 | `bun run db:seed` | Updates the tables and fills them with fake data |
-| `bun run db:admin` | Creates an admin, see [above](#create-an-admin) |
+| `bun run db:admin` | Creates an admin, see [above](#a4-create-an-admin) |
 
 From `apps/api`:
 
@@ -116,7 +103,7 @@ From `apps/api`:
 | `bun run test:cov` | Runs the tests with their coverage |
 | `bun run test:e2e` | Runs only the end-to-end tests |
 
-## Tests
+## A.6 Tests
 
 The tests are in `apps/api/test`. Most are end-to-end: they start the application, send HTTP requests and read a real PostgreSQL database.
 
@@ -135,11 +122,11 @@ bun run test ./test/bookings.e2e.spec.ts
 
 Two runs at the same time need two databases, since each run rebuilds the tables. Give each its own `DATABASE_URL`.
 
-## Debugging
+## A.7 Debugging
 
-In Visual Studio Code, run the `bun run dev` launch configuration. It starts the API directly, because breakpoints don't work through Turborepo.
+In Visual Studio Code, run the `bun run dev` launch configuration. It starts the API directly, because breakpoints do not work through Turborepo.
 
-## Database schema
+## A.8 Database schema
 
 There are no migrations. With `DATABASE_SYNC=true`, TypeORM changes the tables to match the entities (`apps/api/modules/**/*.entity.ts`) each time the API starts.
 
@@ -151,4 +138,4 @@ The API refuses to start with `DATABASE_SYNC=true` in production. Migrations are
 
 ---
 
-[← Bibliography](../bibliography.md) · [Contents](../README.md) · [Annex B →](annex-b-configuration.md)
+[← Chapter 12](../chapters/12-status-and-roadmap.md) · [Contents](../README.md) · [Annex B →](b-configuration.md)

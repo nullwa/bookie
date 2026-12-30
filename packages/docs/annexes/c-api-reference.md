@@ -1,8 +1,10 @@
-# Annex I: API reference
+# Annex C: API reference
 
 This page lists the routes and who may call them. For the fields of each request and answer, with examples, open `/docs` on a running API, or load `/docs/openapi.json` in another tool.
 
-- Answers are [wrapped](annex-c-architecture.md#answers) in `{ "success": true, "data": … }`.
+## C.1 Conventions
+
+- Answers are [wrapped](../chapters/04-architecture.md#46-answers) in `{ "success": true, "data": … }`.
 - Send the access token as `Authorization: Bearer <token>`.
 - Instants are ISO 8601 with an offset (`2026-03-14T09:00:00Z`), dates are `YYYY-MM-DD`, and times of day `HH:MM`.
 - Lists by page take `page`, from 1, and answer with `page`, `perPage` and `total`.
@@ -10,7 +12,7 @@ This page lists the routes and who may call them. For the fields of each request
 
 "Business" below means its owner, managers and staff, and only for the business they belong to.
 
-## Authentication
+## C.2 Authentication
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ This page lists the routes and who may call them. For the fields of each request
 | `POST /auth/google/link` ⏱ | Signed in | Prepares linking a Google account |
 | `DELETE /auth/google` | Signed in | Unlinks it |
 
-## Users
+## C.3 Users
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -44,7 +46,7 @@ This page lists the routes and who may call them. For the fields of each request
 | `POST /users/:id/reactivate` | Admin | Lets it sign in again |
 | `PATCH /users/:id/plan` | Admin | Changes an owner's plan |
 
-## Businesses
+## C.4 Businesses
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -65,7 +67,7 @@ This page lists the routes and who may call them. For the fields of each request
 | `POST /businesses/mine/:id/customers/:customerId/block` | Owner, manager | Stops a customer from booking |
 | `POST /businesses/mine/:id/customers/:customerId/unblock` | Owner, manager | Lets them book again |
 
-## Staff
+## C.5 Staff
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -80,7 +82,7 @@ This page lists the routes and who may call them. For the fields of each request
 
 A manager only creates staff members, and only resets their passwords.
 
-## Services
+## C.6 Services
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -90,7 +92,7 @@ A manager only creates staff members, and only resets their passwords.
 | `PATCH /services/:id` | Owner, manager | Changes it |
 | `DELETE /services/:id` | Owner | Deletes it |
 
-## Resources
+## C.7 Resources
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -104,7 +106,7 @@ A manager only creates staff members, and only resets their passwords.
 | `PATCH /resources/:id` | Owner, manager | Changes its name or capacity |
 | `DELETE /resources/:id` | Owner | Deletes it |
 
-## Availability
+## C.8 Availability
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -115,24 +117,24 @@ A manager only creates staff members, and only resets their passwords.
 | `POST /availability/blocked` | Business | Blocks a time; staff only their own |
 | `DELETE /availability/blocked/:id` | Business | Unblocks it; staff only their own |
 
-## Bookings
+## C.9 Bookings
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /bookings` | Signed in | Their bookings, or those of a business; see [Lists](annex-g-bookings.md#lists) |
+| `GET /bookings` | Signed in | Their bookings, or those of a business; see [Lists](../chapters/09-availability-and-bookings.md#99-lists) |
 | `POST /bookings` | Signed in | Books |
 | `PATCH /bookings/:id` | Customer, business | Moves or changes it |
 | `POST /bookings/:id/confirm` | Business | Confirms it |
 | `POST /bookings/:id/cancel` | Customer, business | Cancels it |
 | `POST /bookings/:id/attendance` | Business | Says whether the customer came |
 
-## Development
+## C.10 Development
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `POST /dev/seed` | Anyone | Replaces the fake data. Doesn't exist in production |
+| `POST /dev/seed` | Anyone | Replaces the fake data. Does not exist in production |
 
-## Error codes
+## C.11 Error codes
 
 They are defined in `packages/kit/constants/api-error.constant.ts`, with these default messages. Some routes answer with a more precise message.
 
@@ -168,4 +170,4 @@ They are defined in `packages/kit/constants/api-error.constant.ts`, with these d
 
 ---
 
-[← Annex H](annex-h-emails-and-tasks.md) · [Contents](../README.md)
+[← Annex B](b-configuration.md) · [Contents](../README.md) · [Annex D →](d-glossary.md)
