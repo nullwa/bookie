@@ -109,9 +109,15 @@ export function Customiser() {
             </Option>
           ))}
         </Group>
-        <Group label={text.colour} className='ms-[-7px] -mt-1 flex'>
+        <Group label={text.colour} className='-ms-1.75 -mt-1 flex'>
           {keys(COLOURS).map((item) => (
-            <button key={item} type='button' aria-label={text.colours[item]} aria-pressed={colour === item} onClick={() => setLook({ ...look, colour: item })} className='group grid size-11 cursor-pointer place-items-center transition-[scale] duration-150 ease-soft motion-safe:active:scale-97'>
+            <button
+              key={item}
+              type='button'
+              aria-label={text.colours[item]}
+              aria-pressed={colour === item}
+              onClick={() => setLook({ ...look, colour: item })}
+              className='group grid size-11 cursor-pointer place-items-center transition-[scale] duration-150 ease-soft motion-safe:active:scale-97'>
               <span style={{ background: COLOURS[item] }} className='block size-7 rounded-full shadow-[0_0_0_3px_#fff,0_0_0_5px_transparent] group-aria-pressed:shadow-[0_0_0_3px_#fff,0_0_0_5px_#18181b]' />
             </button>
           ))}
@@ -123,8 +129,7 @@ export function Customiser() {
               type='button'
               aria-pressed={nameStyle === item}
               onClick={() => setLook({ ...look, nameStyle: item })}
-              className={`min-h-11 cursor-pointer rounded-lg border border-[#dddee0] text-lg transition-[scale,background-color,border-color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse not-aria-pressed:hover:bg-[#f5f5f5] ${FONTS[item]}`}
-            >
+              className={`min-h-11 cursor-pointer rounded-lg border border-[#dddee0] text-lg transition-[scale,background-color,border-color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse not-aria-pressed:hover:bg-[#f5f5f5] ${FONTS[item]}`}>
               {text.fonts[item]}
             </button>
           ))}
@@ -234,7 +239,7 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
           <h3 className='mb-2.5 text-lg leading-normal tracking-normal'>{business.title}</h3>
           <div className={cards ? 'grid grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))] gap-2' : ''}>
             {business.services.map(({ name, duration, price }) => (
-              <div key={name} style={{ borderRadius: cards ? corners.card : 0 }} className={`flex justify-between border-separator py-[13px] ${cards ? 'flex-col items-start gap-2 border px-[13px]' : 'items-center gap-4 border-t'}`}>
+              <div key={name} style={{ borderRadius: cards ? corners.card : 0 }} className={`flex justify-between border-separator py-3.25 ${cards ? 'flex-col items-start gap-2 border px-3.25' : 'items-center gap-4 border-t'}`}>
                 <span>
                   <strong className='block font-medium'>{name}</strong>
                   {page.shown.durations && <span className='text-foreground-muted'>{duration}</span>}
@@ -250,7 +255,7 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
         </div>
         <div className={`grid content-start gap-3 text-center font-medium ${page.layout === 'reversed' ? '-order-1' : ''}`}>
           <h3 className='text-start text-lg leading-normal tracking-normal'>{thursday}</h3>
-          <div className='grid grid-cols-3 gap-[7px]'>
+          <div className='grid grid-cols-3 gap-1.75'>
             {times.map((time) => (
               <span key={time} style={{ borderRadius: corners.button }} className='border border-[#dddee0] py-2.5'>
                 {time}
@@ -289,8 +294,7 @@ function Option({ chosen, onChoose, radius = 8, className = 'min-h-11 px-1', chi
       aria-pressed={chosen}
       onClick={onChoose}
       style={{ borderRadius: radius }}
-      className={`cursor-pointer border border-edge bg-white font-medium transition-[scale,background-color,border-color,color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse aria-pressed:bg-eclipse aria-pressed:text-snow not-aria-pressed:hover:bg-[#f5f5f5] ${className}`}
-    >
+      className={`cursor-pointer border border-edge bg-white font-medium transition-[scale,background-color,border-color,color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse aria-pressed:bg-eclipse aria-pressed:text-snow not-aria-pressed:hover:bg-[#f5f5f5] ${className}`}>
       {children}
     </button>
   )

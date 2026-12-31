@@ -1,7 +1,11 @@
+import { Avatar } from '@bookie/ui/avatar'
+import { Button } from '@bookie/ui/button'
+import { Card } from '@bookie/ui/card'
+import { Switch } from '@bookie/ui/switch'
 import type { ReactNode } from 'react'
 import { useT } from '@/providers/store/i18n'
+import { BookingDays, BookingTimes } from '../booking'
 import { Icon, type IconName } from '../icon'
-import { MockAvatar, MockButton, MockCard, MockDays, MockSwitch, MockTimes } from '../mock'
 import { SectionTitle } from '../section'
 import { StepsPlayer } from './steps-player'
 
@@ -37,12 +41,7 @@ function Services() {
   return (
     <Screen
       title={t.words.services}
-      action={
-        <MockButton size='sm'>
-          <Icon name='plus' size={12} stroke={2.2} />
-          {t.steps.add}
-        </MockButton>
-      }
+      action={<Button label={t.steps.add} state='neutral' variant='outline' prefix={<Icon name='plus' stroke={2.2} />} />}
     >
       <div className='grid gap-2'>
         {[t.haircut, t.blowDry, t.colour].map(({ name, duration, price }, index) => (
@@ -71,8 +70,8 @@ function Times() {
   return (
     <Screen title={t.steps.pick}>
       <div className='rounded-lg bg-white p-2.5 ring ring-eclipse/6'>
-        <MockDays names={[days.tue, days.wed, days.thu, days.fri, days.sat]} first={16} chosen={18} className='mb-2.5 gap-0.5 border-b border-hairline pb-2.5' />
-        <MockTimes times={['10:15', '11:00', '13:30', '14:00', '15:30', '16:45', '17:15', '18:00', '18:30']} />
+        <BookingDays names={[days.tue, days.wed, days.thu, days.fri, days.sat]} first={16} chosen={18} className='mb-2.5 gap-0.5 border-b border-hairline pb-2.5' />
+        <BookingTimes times={['10:15', '11:00', '13:30', '14:00', '15:30', '16:45', '17:15', '18:00', '18:30']} chosen='14:00' />
       </div>
     </Screen>
   )
@@ -87,27 +86,27 @@ function Answer() {
   const t = useT()
   return (
     <Screen title={t.words.newRequest}>
-      <MockCard rounded='rounded-lg'>
-        <div className='flex items-center gap-2.5 px-3.5 pt-3.5 pb-[9px]'>
-          <MockAvatar name={t.people.hana} size='size-[34px]' />
+      <Card>
+        <div className='flex items-center gap-2.5 pb-2.25'>
+          <Avatar alt='' fallback={t.people.hana[0]} />
           <span>
             <strong className='block font-semibold'>{t.people.hana}</strong>
             <span className='text-foreground-muted'>{t.steps.when}</span>
           </span>
         </div>
-        <div className='mx-3.5 flex justify-between border-t border-hairline py-[9px]'>
+        <div className='flex justify-between border-t border-hairline py-2.25'>
           <span className='text-foreground-muted'>{t.steps.withDora}</span>
           <strong className='font-semibold'>{t.haircut.price}</strong>
         </div>
-        <div className='grid grid-cols-2 gap-2 px-3.5 pt-0.5 pb-3.5'>
-          <MockButton>{t.words.decline}</MockButton>
-          <MockButton tone='dark'>{t.words.approve}</MockButton>
+        <div className='grid grid-cols-2 gap-2 border-b border-hairline pb-3'>
+          <Button label={t.words.decline} state='neutral' variant='outline' />
+          <Button label={t.words.approve} />
         </div>
-        <div className='flex items-center justify-between border-t border-hairline bg-snow px-3.5 py-[9px]'>
+        <div className='flex items-center justify-between pt-3'>
           {t.steps.auto}
-          <MockSwitch />
+          <Switch aria-label={t.steps.auto} state='brand' defaultChecked />
         </div>
-      </MockCard>
+      </Card>
     </Screen>
   )
 }

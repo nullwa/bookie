@@ -8,6 +8,7 @@ const SKIES = ['bg-[#8cc6fe] bg-[url(/images/sky-step-1.png)]', 'bg-[#2a8bec] bg
 
 /**
  * A list of steps, one of them open, next to the picture of that step.
+ * The pictures are made of the real components, and `inert`: nothing in them can be used, and screen readers skip them.
  *
  * @param props - The player's props
  * @param props.pictures - The picture of each step, in order
@@ -45,7 +46,7 @@ export function StepsPlayer({ pictures }: { pictures: ReactNode[] }) {
           )
         })}
       </ol>
-      <div aria-hidden='true' className='relative h-79 min-w-0 overflow-hidden rounded-lg bg-[#0061b8] max-desk:-order-1 desk:h-auto'>
+      <div inert className='relative h-79 min-w-0 overflow-hidden rounded-lg bg-[#0061b8] max-desk:-order-1 desk:h-auto'>
         {pictures.map((picture, index) => (
           // The steps never change their order.
           // oxlint-disable-next-line react/no-array-index-key

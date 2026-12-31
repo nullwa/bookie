@@ -18,18 +18,18 @@ export function Hero() {
   const { first, second } = t.hero.title
 
   return (
-    <section id='top' className='clouds relative h-[916px] overflow-hidden text-white'>
+    <section id='top' className='clouds relative h-229 overflow-hidden text-white'>
       <Header />
 
-      <div className='relative column flex flex-col items-center gap-[22px] pt-12 pb-21 text-center'>
+      <div className='relative column flex flex-col items-center gap-5.5 pt-12 pb-21 text-center'>
         <h1 style={from(16)} className='enter text-4xl leading-[1.14] tracking-[-0.035em] desk:text-6xl desk:leading-[1.14] rtl:tracking-normal'>
           {first[0]} <Clock />
           {first[1]}
           <br />
-          {second[0]} <span aria-hidden='true' className={`${PILL} bg-[url(/images/photo-hair.jpg)] bg-cover bg-[50%_32%]`} />
+          {second[0]} <span aria-hidden='true' className={`${PILL} bg-[url(/images/photo-hair.jpg)] bg-cover bg-position-[50%_32%]`} />
           {second[1]}
         </h1>
-        <p style={from(10, 80)} className='enter max-w-[540px] text-xl leading-normal text-pretty'>
+        <p style={from(10, 80)} className='enter max-w-135 text-xl leading-normal text-pretty'>
           {t.hero.text}
         </p>
         <div style={from(8, 140)} className='enter mt-1.5 flex flex-wrap justify-center gap-2.5'>

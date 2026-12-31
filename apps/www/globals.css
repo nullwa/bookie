@@ -100,6 +100,10 @@
     -webkit-tap-highlight-color: transparent;
     interpolate-size: allow-keywords;
   }
+  /* The footer's height isn't a whole number of pixels: without this, the white of the page shows as a line under it. */
+  body:has(> footer) {
+    background: none;
+  }
   a,
   button,
   summary {

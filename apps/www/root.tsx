@@ -1,10 +1,8 @@
-import { ThemeProvider } from '@bookie/ui/theme'
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
 import type { ReactNode } from 'react'
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, useParams } from 'react-router'
 import { Problem } from '@/components/problem'
-import { FORMATS, isLocale, toLocale } from '@/i18n'
-import { I18nProvider } from '@/providers/i18n-provider'
+import { toLocale } from '@/i18n'
 import type { Route } from './+types/root'
 import './globals.css'
 
@@ -52,25 +50,12 @@ export function Layout({ children }: { children: ReactNode }) {
 //#region Page
 
 /**
- * The page of the address, inside the providers every page needs.
+ * The page of the address.
  *
- * @param props - What React Router knows of the page
- * @param props.params - The `lang` part of the address. An unknown language is a page not found
  * @returns The page
  */
-export default function App({ params }: Route.ComponentProps) {
-  // React Router types the parameters of this route alone, and `lang` belongs to the ones inside it.
-  const { lang } = params as { lang?: string }
-  if (lang && !isLocale(lang)) return <Problem missing />
-  const locale = toLocale(lang)
-
-  return (
-    <ThemeProvider locale={FORMATS[locale]}>
-      <I18nProvider lang={locale}>
-        <Outlet />
-      </I18nProvider>
-    </ThemeProvider>
-  )
+export default function App() {
+  return <Outlet />
 }
 
 /**

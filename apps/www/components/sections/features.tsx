@@ -1,7 +1,12 @@
+import { Avatar } from '@bookie/ui/avatar'
+import { Button } from '@bookie/ui/button'
+import { Card } from '@bookie/ui/card'
+import { Switch } from '@bookie/ui/switch'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@bookie/ui/table'
 import type { ReactNode } from 'react'
 import { useT } from '@/providers/store/i18n'
+import { BookingStatus } from '../booking'
 import { Icon, type IconName } from '../icon'
-import { MockAvatar, MockButton, MockCard, MockHead, MockMark, MockStatus, MockSwitch } from '../mock'
 import { Caption, Grid, SectionTitle, Tile } from '../section'
 
 //#region Section
@@ -20,31 +25,31 @@ export function Features() {
         <SectionTitle icon='agenda' badge={text.badge} title={text.title} />
         <Grid>
           <Tile span={8}>
-            <Scene className='h-66 bg-[#0061b8] bg-[url(/images/sky-feature-1.png)] bg-size-[max(100%,768px)]'>
+            <Scene className='h-73 bg-[#0061b8] bg-[url(/images/sky-feature-1.png)] bg-size-[max(100%,768px)]'>
               <Bookings />
             </Scene>
             <Caption {...text.bookings} />
           </Tile>
           <Tile span={4}>
-            <Scene className='h-72 bg-[#050f22] bg-[url(/images/sky-feature-2-night.png)] bg-size-[max(100%,426px)] desk:h-66'>
+            <Scene className='h-80 bg-[#050f22] bg-[url(/images/sky-feature-2-night.png)] bg-size-[max(100%,426px)] desk:h-73'>
               <Night />
             </Scene>
             <Caption {...text.night} />
           </Tile>
           <Tile span={4}>
-            <Scene className='h-66 bg-[#2a8bec] bg-[url(/images/sky-feature-3.png)] bg-size-[max(100%,426px)] desk:h-59'>
+            <Scene className='h-72 bg-[#2a8bec] bg-[url(/images/sky-feature-3.png)] bg-size-[max(100%,426px)]'>
               <Team />
             </Scene>
             <Caption {...text.access} />
           </Tile>
           <Tile span={4}>
-            <Scene className='h-66 bg-[#8cc6fe] bg-[url(/images/sky-feature-4.png)] bg-size-[max(100%,426px)] desk:h-59'>
+            <Scene className='h-72 bg-[#8cc6fe] bg-[url(/images/sky-feature-4.png)] bg-size-[max(100%,426px)]'>
               <Reminder />
             </Scene>
             <Caption {...text.reminders} />
           </Tile>
           <Tile span={4}>
-            <Scene className='h-66 bg-[#0a2a52] bg-[url(/images/sky-feature-5.png)] bg-size-[max(100%,426px)] desk:h-59'>
+            <Scene className='h-72 bg-[#0a2a52] bg-[url(/images/sky-feature-5.png)] bg-size-[max(100%,426px)]'>
               <Closure />
             </Scene>
             <Caption {...text.plans} />
@@ -69,7 +74,7 @@ export function Features() {
 
 /**
  * The bookings of a day, whatever way they came.
- * On phones the service and the status leave the table.
+ * On phones the service, the status and the icons leave the table.
  *
  * @returns The screen
  */
@@ -77,7 +82,6 @@ function Bookings() {
   const t = useT()
   const { table, sources } = t.features
   const { people, words } = t
-  const row = 'grid grid-cols-[44px_1fr_auto] items-center gap-2.5 px-4 desk:grid-cols-[52px_1.2fr_1fr_1.1fr_1fr]'
   const bookings: { time: string; customer: string; service: string; icon: IconName; source: string }[] = [
     { time: '11:15', customer: people.maya, service: t.haircut.name, icon: 'door', source: sources.door },
     { time: '12:00', customer: people.farah, service: t.services.manicure, icon: 'link', source: sources.page },
@@ -85,32 +89,42 @@ function Bookings() {
     { time: '14:00', customer: people.hana, service: t.haircut.name, icon: 'link', source: sources.page },
   ]
   return (
-    <MockCard rounded='rounded-t-xl'>
-      <div className={`h-[34px] bg-surface-tertiary text-foreground-muted ${row}`}>
-        <span>{table.time}</span>
-        <span>{table.customer}</span>
-        <span className='max-desk:hidden'>{table.service}</span>
-        <span>{table.source}</span>
-        <span className='max-desk:hidden'>{table.status}</span>
-      </div>
-      {bookings.map(({ time, customer, service, icon, source }) => (
-        <div key={time} className={`h-[41px] border-t border-hairline first:border-0 ${row}`}>
-          <span className='text-foreground-muted'>{time}</span>
-          <span className='flex items-center gap-2 font-medium'>
-            <MockAvatar name={customer} />
-            {customer}
-          </span>
-          <span className='max-desk:hidden'>{service}</span>
-          <span className='flex items-center gap-[7px]'>
-            <Icon name={icon} size={14} stroke={1.7} className='text-sky' />
-            {source}
-          </span>
-          <span className='max-desk:hidden'>
-            <MockStatus label={time === '14:00' ? words.waiting : words.confirmed} waiting={time === '14:00'} />
-          </span>
-        </div>
-      ))}
-    </MockCard>
+    <Table variant='card'>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{table.time}</TableHead>
+          <TableHead>{table.customer}</TableHead>
+          <TableHead className='max-desk:hidden'>{table.service}</TableHead>
+          <TableHead>{table.source}</TableHead>
+          <TableHead className='max-desk:hidden'>{table.status}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {bookings.map(({ time, customer, service, icon, source }) => (
+          <TableRow key={time}>
+            <TableCell>
+              <span className='text-foreground-muted'>{time}</span>
+            </TableCell>
+            <TableCell>
+              <span className='flex items-center gap-1.5 font-medium'>
+                <Avatar alt='' fallback={customer[0]} />
+                {customer}
+              </span>
+            </TableCell>
+            <TableCell className='max-desk:hidden'>{service}</TableCell>
+            <TableCell>
+              <span className='flex items-center gap-1.5 whitespace-nowrap'>
+                <Icon name={icon} size={14} stroke={1.7} className='text-sky max-desk:hidden' />
+                {source}
+              </span>
+            </TableCell>
+            <TableCell className='max-desk:hidden'>
+              <BookingStatus label={time === '14:00' ? words.waiting : words.confirmed} waiting={time === '14:00'} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
@@ -123,25 +137,27 @@ function Night() {
   const t = useT()
   const { features: text } = t
   return (
-    <div className='relative px-3 pb-4 before:absolute before:inset-x-0 before:-top-4.5 before:bottom-0 before:rounded-t-xl before:bg-eclipse before:ring before:ring-white/9 desk:px-4'>
+    <div className='relative h-full px-3 pb-4 before:absolute before:inset-x-0 before:-top-4.5 before:bottom-0 before:rounded-t-xl before:bg-eclipse before:ring before:ring-white/9 desk:px-4'>
       <div className='relative mb-4 text-center'>
         <div className='text-5xl leading-none font-semibold tracking-[-0.03em]'>00:16</div>
         <div className='mt-1.5 text-foreground-muted'>{text.nightDate}</div>
       </div>
       <div className='relative grid gap-2'>
         {text.nightRequests.map((request, index) => (
-          <MockCard key={request} className='flex items-center gap-2.5 px-3 py-2.5'>
-            <span className='grid size-8 flex-none place-items-center rounded-lg bg-brand'>
-              <Icon name='calendar' />
-            </span>
-            <span className='min-w-0 flex-1'>
-              <span className='flex justify-between gap-2'>
-                <strong className='font-semibold'>{t.words.newRequest}</strong>
-                <span className='text-foreground-muted'>{index === 0 ? text.now : '23:48'}</span>
+          <Card key={request}>
+            <div className='flex items-center gap-2.5 text-sm'>
+              <span className='grid size-8 flex-none place-items-center rounded-lg bg-brand'>
+                <Icon name='calendar' />
               </span>
-              <span className='text-foreground-muted'>{request}</span>
-            </span>
-          </MockCard>
+              <span className='min-w-0 flex-1'>
+                <span className='flex justify-between gap-2'>
+                  <strong className='font-semibold'>{t.words.newRequest}</strong>
+                  <span className='text-foreground-muted'>{index === 0 ? text.now : '23:48'}</span>
+                </span>
+                <span className='text-foreground-muted'>{request}</span>
+              </span>
+            </div>
+          </Card>
         ))}
       </div>
     </div>
@@ -158,30 +174,20 @@ function Team() {
   const { people } = t
   const { invite, roles } = t.features
   return (
-    <MockCard rounded='rounded-t-xl'>
-      <MockHead>
-        <strong className='font-semibold'>{t.words.team}</strong>
-        <MockButton size='sm'>
-          <Icon name='plus' size={12} stroke={2.2} />
-          {invite}
-        </MockButton>
-      </MockHead>
+    <Card titleAs='p' title={t.words.team} action={<Button label={invite} state='neutral' variant='outline' prefix={<Icon name='plus' stroke={2.2} />} />}>
       {[
         [people.yasmine, roles.owner],
         [people.dora, roles.manager],
         [people.sami, roles.staff],
         [people.amel, roles.staff],
       ].map(([name, role]) => (
-        <div key={name} className='flex items-center gap-2.5 border-t border-hairline px-3.5 py-[7px] nth-2:border-0'>
-          <MockAvatar name={name} size='size-[26px]' />
+        <div key={name} className='flex items-center gap-2.5 border-t border-hairline py-1.5'>
+          <Avatar alt='' fallback={name[0]} />
           <span className='flex-1 font-medium'>{name}</span>
-          <MockButton size='sm'>
-            {role}
-            <Icon name='down' size={12} stroke={1.7} className='text-foreground-muted' />
-          </MockButton>
+          <Button label={role} state='neutral' variant='outline' suffix={<Icon name='down' stroke={1.7} className='text-foreground-muted' />} />
         </div>
       ))}
-    </MockCard>
+    </Card>
   )
 }
 
@@ -194,18 +200,16 @@ function Reminder() {
   const t = useT()
   const { features: text } = t
   return (
-    <MockCard rounded='rounded-t-xl'>
-      <MockHead>
-        <span className='flex items-center gap-[9px]'>
-          <MockMark name={t.salon} />
-          <span className='leading-[1.35]'>
-            <strong className='block font-semibold'>{t.salon}</strong>
-            <span className='text-foreground-muted'>{text.toHana}</span>
-          </span>
+    <Card>
+      <div className='flex items-center gap-2.25 pb-2.5 text-sm leading-[1.35]'>
+        <Avatar alt='' fallback={t.salon[0]} />
+        <span className='flex-1'>
+          <strong className='block font-semibold'>{t.salon}</strong>
+          <span className='text-foreground-muted'>{text.toHana}</span>
         </span>
         <span className='text-foreground-muted'>{text.sentAt}</span>
-      </MockHead>
-      <div className='px-3.5 pt-3 pb-3.5'>
+      </div>
+      <div className='border-t border-hairline pt-2.5 text-sm'>
         <strong className='text-lg leading-[1.4] font-semibold'>{text.seeYou}</strong>
         <div className='my-2.5 flex items-center gap-3 rounded-lg bg-surface-tertiary p-[9px]'>
           <span className='w-10 overflow-hidden rounded-md bg-white text-center leading-[1.2] text-eclipse'>
@@ -217,9 +221,11 @@ function Reminder() {
             <span className='text-foreground-muted'>{text.visitTime}</span>
           </span>
         </div>
-        <MockButton className='w-full'>{text.change}</MockButton>
+        <div className='grid'>
+          <Button label={text.change} state='neutral' variant='outline' />
+        </div>
       </div>
-    </MockCard>
+    </Card>
   )
 }
 
@@ -231,14 +237,14 @@ function Reminder() {
 function Closure() {
   const { features: text } = useT()
   return (
-    <MockCard rounded='rounded-t-xl'>
-      <MockHead>
+    <Card>
+      <div className='flex items-center justify-between pb-2.5 text-sm'>
         <span>
           <strong className='font-semibold'>{text.afternoon}</strong> <span className='text-foreground-muted'>{text.closed}</span>
         </span>
-        <MockSwitch />
-      </MockHead>
-      <div className='grid grid-cols-4 text-center'>
+        <Switch aria-label={text.closed} state='brand' defaultChecked />
+      </div>
+      <div className='-mx-4 grid grid-cols-4 border-t border-hairline text-center text-sm'>
         {text.closedDays.map((day, index) => (
           <div key={day} className='border-s border-hairline first:border-0'>
             <div className={`leading-[26px] whitespace-nowrap ${index === 2 ? 'font-semibold' : 'text-foreground-muted'}`}>{day}</div>
@@ -251,12 +257,12 @@ function Closure() {
           </div>
         ))}
       </div>
-      <div className='flex items-center gap-2.5 border-t border-hairline bg-[#40331f] px-3.5 py-2 font-medium text-[#f9c35f]'>
+      <div className='-mx-4 -mb-4 flex items-center gap-2.5 bg-warning-alt px-4 py-2 text-sm font-medium text-warning-alt-foreground'>
         <Icon name='clock' size={15} stroke={1.7} />
         <span className='flex-1'>{text.review}</span>
         {text.view}
       </div>
-    </MockCard>
+    </Card>
   )
 }
 
@@ -303,7 +309,8 @@ const BLOCKS = [
 ]
 
 /**
- * A sky with a screen that rises from its lower edge.
+ * A sky with a screen on it. The lower edge of the sky cuts what doesn't fit.
+ * The screens are made of the real components, and `inert`: nothing in them can be used, and screen readers skip them.
  *
  * @param props - The scene's props
  * @param props.className - The classes of its height and its sky
@@ -312,7 +319,7 @@ const BLOCKS = [
  */
 function Scene({ className, children }: { className: string; children: ReactNode }) {
   return (
-    <div aria-hidden='true' className={`pixels flex flex-none flex-col justify-end overflow-hidden bg-top px-6 text-sm leading-[1.4] tabular-nums ${className}`}>
+    <div inert className={`pixels flex-none overflow-hidden bg-top px-6 pt-6 text-sm leading-[1.4] tabular-nums ${className}`}>
       {children}
     </div>
   )

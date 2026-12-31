@@ -7,12 +7,14 @@ import { defineConfig, type Plugin } from 'vite'
 
 /**
  * The settings of Vite, which serves the website in development and builds it.
+ * - `cacheDir`: outside this folder. React Router watches all of it, and would reload its settings for each file of the cache.
  * - `envDir`: the `.env` file is at the repository root. Only `VITE_*` variables reach the browser.
  * - `tsconfigPaths`: `@/` is read from `tsconfig.json`.
  * - `server`: the API only accepts the website from port `3000`, so another one is an error.
  */
 export default defineConfig({
   plugins: [tailwindcss(), reactRouter(), previewPages()],
+  cacheDir: '../../node_modules/.vite/www',
   envDir: '../..',
   resolve: { tsconfigPaths: true },
   server: { port: 3000, strictPort: true },

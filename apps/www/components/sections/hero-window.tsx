@@ -1,14 +1,21 @@
+import { Avatar } from '@bookie/ui/avatar'
+import { Badge } from '@bookie/ui/badge'
+import { Button } from '@bookie/ui/button'
+import { Calendar } from '@bookie/ui/calendar'
+import { Input } from '@bookie/ui/input'
+import { Tab, Tabs } from '@bookie/ui/tabs'
 import type { CSSProperties } from 'react'
 import type { Dictionary } from '@/i18n'
 import { useT } from '@/providers/store/i18n'
+import { BookingDetail, BookingStatus } from '../booking'
 import { Icon } from '../icon'
-import { MockAvatar, MockButton, MockMark, MockPair, MockSegments, MockStatus } from '../mock'
 
 //#region Window
 
 /**
  * A picture of the calendar of an example salon: its menu, the day of four people, and a request.
  * On phones only the calendar stays, with two people.
+ * It's made of the real components, and `inert`: nothing in it can be used, and screen readers skip it.
  *
  * @param props - The window's props
  * @param props.style - How the window arrives
@@ -16,7 +23,7 @@ import { MockAvatar, MockButton, MockMark, MockPair, MockSegments, MockStatus } 
  */
 export function HeroWindow({ style }: { style: CSSProperties }) {
   return (
-    <div aria-hidden='true' style={style} className='enter rounded-[15px] bg-white/38 p-1.75 shadow-[0_40px_90px_rgb(7_28_52/0.32),0_0_0_1px_rgb(255_255_255/0.3)]'>
+    <div inert style={style} className='enter rounded-[15px] bg-white/38 p-1.75 shadow-[0_40px_90px_rgb(7_28_52/0.32),0_0_0_1px_rgb(255_255_255/0.3)]'>
       <div className='flex overflow-hidden rounded-lg bg-white text-sm leading-[1.4] tabular-nums'>
         <Sidebar />
         <Day />
@@ -39,15 +46,14 @@ function Sidebar() {
   const t = useT()
   const { menu } = t.hero
   return (
-    <div className='hidden w-52 flex-none flex-col gap-0.5 border-e border-separator bg-[#f5f5f5] px-2.5 py-3 desk:flex'>
+    <div className='hidden w-60 flex-none flex-col gap-0.5 border-e border-separator bg-[#f5f5f5] px-2.5 py-3 desk:flex'>
       <div className='flex items-center gap-2.25 px-1.5 pt-1 pb-2.5'>
-        <MockMark name={t.salon} className='size-7 rounded-lg text-base' />
+        <Avatar alt='' fallback={t.salon[0]} />
         <strong className='flex-1 text-base font-semibold'>{t.salon}</strong>
         <Icon name='updown' size={14} stroke={1.7} className='text-foreground-muted' />
       </div>
-      <div className='mb-2 flex h-8 items-center gap-2 rounded-lg bg-white px-2.5 text-foreground-muted ring ring-separator'>
-        <Icon name='search' size={14} stroke={1.7} />
-        {t.hero.search}
+      <div className='mb-2'>
+        <Input aria-label={t.hero.search} placeholder={t.hero.search} prefix={<Icon name='search' stroke={1.7} />} />
       </div>
       <div className='flex h-8 items-center gap-2.25 rounded-lg bg-white px-2.5 text-base font-medium shadow-[0_0_0_1px_rgb(24_24_27/0.05),0_1px_2px_rgb(24_24_27/0.08)]'>
         <Icon name='calendar' stroke={1.7} className='text-brand' />
@@ -65,25 +71,15 @@ function Sidebar() {
         <div key={icon} className='flex h-8 items-center gap-2.25 px-2.5 text-base text-foreground-muted'>
           <Icon name={icon} stroke={1.7} />
           {label}
-          {icon === 'inbox' && <b className='ms-auto rounded-full bg-[#dbeeff] px-1.75 text-sm font-semibold text-[#0061b8]'>3</b>}
+          {icon === 'inbox' && (
+            <span className='ms-auto'>
+              <Badge count={3} state='brand' variant='filled' />
+            </span>
+          )}
         </div>
       ))}
-      <div className='mt-3.5 border-t border-separator px-1.5 pt-3'>
-        <strong className='font-semibold'>{t.hero.month}</strong>
-        <div className='mt-2 grid grid-cols-7 text-center leading-6'>
-          {t.hero.weekdays.map((day, index) => (
-            // Two days can share a letter, and their order never changes.
-            // oxlint-disable-next-line react/no-array-index-key
-            <span key={index} className='text-foreground-muted'>
-              {day}
-            </span>
-          ))}
-          {Array.from({ length: 31 }, (_, index) => (
-            <span key={index + 1} className={index === 17 ? 'rounded-full bg-brand font-semibold text-white' : ''}>
-              {index + 1}
-            </span>
-          ))}
-        </div>
+      <div className='-mx-2 mt-3 border-t border-separator pt-3'>
+        <Calendar variant='plain' state='brand' defaultValue='2027-03-18' />
       </div>
     </div>
   )
@@ -108,17 +104,20 @@ function Day() {
   return (
     <div className='min-w-0 flex-1'>
       <div className='flex h-14 items-center gap-2.5 border-b border-separator px-4'>
-        <MockButton className='max-desk:hidden'>{t.hero.today}</MockButton>
-        <span className='flex gap-1.5 text-foreground-muted max-desk:hidden'>
-          <Icon name='previous' stroke={1.7} className='rtl:-scale-x-100' />
-          <Icon name='next' stroke={1.7} className='rtl:-scale-x-100' />
+        <span className='flex items-center gap-1 max-desk:hidden'>
+          <Button label={t.hero.today} state='neutral' variant='outline' />
+          <Button aria-label='' state='neutral' variant='ghost' prefix={<Icon name='previous' stroke={1.7} className='rtl:-scale-x-100' />} />
+          <Button aria-label='' state='neutral' variant='ghost' prefix={<Icon name='next' stroke={1.7} className='rtl:-scale-x-100' />} />
         </span>
         <strong className='flex-1 text-lg font-semibold whitespace-nowrap'>{t.thursday}</strong>
-        <MockSegments items={[t.words.day, t.words.week, t.words.month]} className='hidden desk:inline-flex' />
-        <MockButton tone='brand'>
-          <Icon name='plus' size={14} stroke={2.2} />
-          {t.hero.book}
-        </MockButton>
+        <div className='max-desk:hidden'>
+          <Tabs variant='segment'>
+            <Tab value='day' label={t.words.day} />
+            <Tab value='week' label={t.words.week} />
+            <Tab value='month' label={t.words.month} />
+          </Tabs>
+        </div>
+        <Button label={t.hero.book} state='brand' prefix={<Icon name='plus' stroke={2.2} />} />
       </div>
       <div className='relative grid grid-cols-[46px_1fr_1fr] desk:grid-cols-[52px_1fr_1fr_1fr_1fr]'>
         <div className='pt-12 text-center text-foreground-muted'>
@@ -131,7 +130,7 @@ function Day() {
         {team(t).map((member, index) => (
           <div key={member.name} className={`min-w-0 border-s border-hairline ${index > 1 ? 'max-desk:hidden' : ''}`}>
             <div className='flex h-14 items-center gap-2 overflow-hidden border-b border-separator px-2.5 whitespace-nowrap'>
-              <MockAvatar name={member.name} tone={member.tone} size='size-7' />
+              <Avatar alt='' fallback={member.name[0]} />
               <span className='leading-[1.3]'>
                 <strong className='block font-semibold'>{member.name}</strong>
                 <span className='text-foreground-muted'>{member.role}</span>
@@ -139,7 +138,7 @@ function Day() {
             </div>
             <div className='relative bg-[repeating-linear-gradient(#fff_0_55px,#efeff0_55px_56px)]' style={{ height: HOUR * 8 }}>
               <div className='absolute inset-x-0 hatch px-2.5 py-1.5 text-foreground-muted' style={{ top: member.pause[0] * HOUR, height: member.pause[1] * HOUR - 1 }}>
-                <span className='rounded-sm bg-snow px-[5px]'>{t.words.break}</span>
+                <span className='rounded-sm bg-snow px-1.25'>{t.words.break}</span>
               </div>
               {member.bookings.map((booking) => (
                 <Event key={booking.start} {...booking} tone={member.tone} />
@@ -147,7 +146,7 @@ function Day() {
             </div>
           </div>
         ))}
-        <div className='absolute inset-x-0 top-[178px] flex items-center'>
+        <div className='absolute inset-x-0 top-44.5 flex items-center'>
           <span className='ms-1.5 rounded-md bg-[#e50d25] px-1.5 py-px font-semibold text-white'>11:21</span>
           <span className='h-[1.5px] flex-1 bg-[#e50d25]' />
         </div>
@@ -192,9 +191,9 @@ function Event({ start, length, customer, service, waiting, tone }: Booking & { 
   const colours = waiting ? 'bg-[#fff4df] text-[#946004] inset-ring-[1.5px] inset-ring-[#f5a524] *:first:bg-[#f5a524]' : EVENTS[tone]
   const minutes = String((start % 1) * 60).padStart(2, '0')
   return (
-    <div className={`absolute inset-x-[3px] flex gap-[7px] overflow-hidden rounded-md pe-2 leading-[1.35] ${colours} ${start + length <= 2.35 ? 'opacity-55' : ''}`} style={{ top: start * HOUR + 1, height: length * HOUR - 3 }}>
-      <span className='w-[3px] flex-none' />
-      <span className='min-w-0 flex-1 pt-[3px]'>
+    <div className={`absolute inset-x-0.75 flex gap-1.75 overflow-hidden rounded-md pe-2 leading-[1.35] ${colours} ${start + length <= 2.35 ? 'opacity-55' : ''}`} style={{ top: start * HOUR + 1, height: length * HOUR - 3 }}>
+      <span className='w-0.75 flex-none' />
+      <span className='min-w-0 flex-1 pt-0.75'>
         <span className='flex justify-between gap-1.5'>
           <strong className='font-semibold text-eclipse'>{customer}</strong>
           {Math.floor(9 + start)}:{minutes}
@@ -294,44 +293,39 @@ function Request() {
     <div className='hidden w-63 flex-none border-s border-separator px-4 pb-4 desk:block'>
       <div className='flex h-14 items-center justify-between'>
         <strong className='text-base font-semibold'>{hero.request}</strong>
-        <MockStatus label={words.waiting} waiting />
+        <BookingStatus label={words.waiting} waiting />
       </div>
       <div className='flex items-center gap-2.5 pt-1 pb-3.5'>
-        <MockAvatar name={t.people.hana} size='size-10 text-base' />
+        <Avatar alt='' fallback={t.people.hana[0]} />
         <span className='flex-1'>
           <strong className='block text-base font-semibold'>{t.people.hana}</strong>
           <span className='text-foreground-muted'>{hero.visit}</span>
         </span>
-        <MockButton size='icon'>
-          <Icon name='phone' size={14} stroke={1.7} />
-        </MockButton>
+        <Button aria-label={t.features.sources.phone} state='neutral' variant='outline' prefix={<Icon name='phone' stroke={1.7} />} />
       </div>
-      <div className='rounded-lg px-3 pt-2.5 pb-[5px] inset-ring inset-ring-separator'>
+      <div className='rounded-lg px-3 pt-2.5 pb-1.25 inset-ring inset-ring-separator'>
         <div className='flex gap-2.5 border-b border-hairline pb-2'>
-          <span className='w-[3px] flex-none rounded-xs bg-[#f5a524]' />
+          <span className='w-0.75 flex-none rounded-xs bg-[#f5a524]' />
           <span>
             <strong className='block text-base font-semibold'>{t.haircut.name}</strong>
             <span className='text-foreground-muted'>{hero.when}</span>
           </span>
         </div>
-        <MockPair name={words.with}>
-          <MockAvatar name={t.people.dora} size='size-5' />
-          {t.people.dora}
-        </MockPair>
-        <MockPair name={words.price}>{t.haircut.price}</MockPair>
+        <BookingDetail name={words.with}>{t.people.dora}</BookingDetail>
+        <BookingDetail name={words.price}>{t.haircut.price}</BookingDetail>
       </div>
-      <div className='mt-2.5 rounded-lg bg-[#f5f5f5] px-3 py-[9px]'>
+      <div className='mt-2.5 rounded-lg bg-[#f5f5f5] px-3 py-2.25'>
         <span className='block text-foreground-muted'>{hero.messageLabel}</span>
         {hero.message}
       </div>
       <div className='my-3.5 grid grid-cols-2 gap-2'>
-        <MockButton>{words.decline}</MockButton>
-        <MockButton tone='dark'>{words.approve}</MockButton>
+        <Button label={words.decline} state='neutral' variant='outline' />
+        <Button label={words.approve} />
       </div>
       <div className='border-t border-hairline pt-2.5'>
-        <strong className='mb-[3px] block font-semibold'>{hero.before}</strong>
+        <strong className='mb-0.75 block font-semibold'>{hero.before}</strong>
         {[t.haircut, t.blowDry].map(({ name, price }, index) => (
-          <div key={name} className='flex gap-2 py-[3px] text-foreground-muted'>
+          <div key={name} className='flex gap-2 py-0.75 text-foreground-muted'>
             <span className='flex-1'>{hero.history[index]}</span>
             <span className='text-eclipse'>{name}</span>
             {price}

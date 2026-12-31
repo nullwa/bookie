@@ -93,8 +93,6 @@ export const en: Dictionary = {
     text: 'Booking software for salons, clinics, restaurants and courts. Customers take your free hours. You just say yes.',
     search: 'Search',
     menu: { calendar: 'Calendar', requests: 'Requests', customers: 'Customers', services: 'Services', team: 'Staff', hours: 'Hours' },
-    month: 'March 2027',
-    weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
     today: 'Today',
     book: 'Booking',
     roles: { hair: 'Hair', barber: 'Barber', massage: 'Massage', nails: 'Nails' },

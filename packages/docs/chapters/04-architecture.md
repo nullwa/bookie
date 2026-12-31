@@ -41,7 +41,9 @@ bookie/
 │   │   └── test/
 │   └── www/                  # the public website
 │       ├── vite.config.ts    # settings of Vite, next to react-router.config.ts
-│       ├── app/              # the document (root.tsx), the addresses (routes.ts) and the pages
+│       ├── root.tsx          # the document around every page
+│       ├── routes.ts         # the addresses
+│       ├── routes/           # the pages
 │       ├── components/       # shared pieces, and the sections of the home page
 │       ├── i18n/             # the languages, and every text in languages/
 │       ├── providers/        # React providers, and in store/ the state they share
@@ -61,7 +63,7 @@ bookie/
 **`@bookie/ui`** holds the React components and the theme of the website, copied from [`@nullwa/ui`](https://www.npmjs.com/package/@nullwa/ui) by its command. It has no build step either.
 
 - Each component has its own path: `import { Button } from '@bookie/ui/button'`.
-- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The website imports it in `app/globals.css`.
+- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The website imports it in `globals.css`.
 - `bun run sync`, from `packages/ui`, brings the files to the newest version. A file changed by hand is left alone.
 - `noUncheckedIndexedAccess` is off in this package and in the website, because the components are written without that check.
 

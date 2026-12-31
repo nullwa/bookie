@@ -93,8 +93,6 @@ export const ar: Dictionary = {
     text: 'برنامج الحجز للصالونات والعيادات والمطاعم والملاعب. يختار حرفاؤك ساعة شاغرة، وما عليك إلا أن تقول نعم.',
     search: 'بحث',
     menu: { calendar: 'الأجندة', requests: 'الطلبات', customers: 'الحرفاء', services: 'الخدمات', team: 'الفريق', hours: 'الأوقات' },
-    month: 'مارس 2027',
-    weekdays: ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'],
     today: 'اليوم',
     book: 'حجز',
     roles: { hair: 'شعر', barber: 'حلاقة', massage: 'تدليك', nails: 'أظافر' },

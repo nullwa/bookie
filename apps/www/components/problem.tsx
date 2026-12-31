@@ -18,7 +18,7 @@ export function Problem({ missing = false }: { missing?: boolean }) {
   return (
     <main lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className='grid flex-1 place-content-center justify-items-center gap-4 bg-white p-6 text-center font-sans'>
       <title>{`${message} · Bookie`}</title>
-      <h1 className='text-3xl leading-[1.2] tracking-[-0.025em] rtl:tracking-normal'>{message}</h1>
+      <h1 className='text-3xl leading-[1.2] tracking-tight rtl:tracking-normal'>{message}</h1>
       <a href={`/${lang}`} className='py-2.5 font-medium underline underline-offset-4'>
         {problem.home}
       </a>

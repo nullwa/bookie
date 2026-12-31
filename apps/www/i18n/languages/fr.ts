@@ -116,8 +116,6 @@ export const fr = {
     text: 'Le logiciel de réservation des salons, cabinets, restaurants et terrains. Vos clients choisissent une heure libre. Vous n’avez plus qu’à dire oui.',
     search: 'Rechercher',
     menu: { calendar: 'Agenda', requests: 'Demandes', customers: 'Clients', services: 'Services', team: 'Équipe', hours: 'Horaires' },
-    month: 'Mars 2027',
-    weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
     today: 'Aujourd’hui',
     book: 'Réservation',
     roles: { hair: 'Coiffure', barber: 'Barbier', massage: 'Massage', nails: 'Ongles' },

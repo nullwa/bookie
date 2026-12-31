@@ -24,9 +24,9 @@ export function Footer() {
         <div className='flex flex-wrap gap-x-18 gap-y-12'>
           <div className='flex flex-[1_1_280px] flex-col items-start gap-5'>
             <a href='#top' aria-label={text.top}>
-              <Logo className='h-[30px] w-[86px]' />
+              <Logo className='h-7.5 w-21.5' />
             </a>
-            <p className='max-w-[300px] text-lg leading-normal text-pretty text-[#9f9fa9]'>{text.text}</p>
+            <p className='max-w-75 text-lg leading-normal text-pretty text-[#9f9fa9]'>{text.text}</p>
             <LinkButton tone='light' href='#pricing'>
               {t.actions.signUp}
             </LinkButton>
@@ -53,7 +53,7 @@ export function Footer() {
           </nav>
         </div>
 
-        <div className='mt-8 flex flex-col items-start gap-2.5 desk:absolute desk:end-[max(24px,calc(50%-576px))] desk:bottom-7 desk:mt-0 desk:items-end'>
+        <div className='mt-8 flex flex-col items-start gap-2.5 desk:absolute desk:inset-e-[max(24px,calc(50%-576px))] desk:bottom-7 desk:mt-0 desk:items-end'>
           <div className='flex flex-wrap items-center gap-x-6 text-[#9f9fa9]'>
             <span dir='ltr'>{text.rights}</span>
             <a href={LINKS.privacy} className={LINK}>
@@ -66,7 +66,14 @@ export function Footer() {
           <nav aria-label={text.language} className='flex gap-1.5'>
             {LOCALES.map((locale) => (
               // A plain link: the document changes its language, direction and fonts, so it loads again.
-              <a key={locale} href={`/${locale}`} lang={locale} hrefLang={locale} aria-label={LANGUAGES[locale].name} aria-current={locale === current ? 'page' : undefined} className='grid size-11 place-items-center rounded-lg aria-[current]:inset-ring-2 aria-[current]:inset-ring-snow'>
+              <a
+                key={locale}
+                href={`/${locale}`}
+                lang={locale}
+                hrefLang={locale}
+                aria-label={LANGUAGES[locale].name}
+                aria-current={locale === current ? 'page' : undefined}
+                className='grid size-11 place-items-center rounded-lg aria-[current]:inset-ring-2 aria-[current]:inset-ring-snow'>
                 <svg width='32' height='32' viewBox='0 0 30 30' aria-hidden='true' className='rounded-sm'>
                   {LANGUAGES[locale].flag}
                 </svg>
@@ -75,7 +82,7 @@ export function Footer() {
           </nav>
         </div>
       </div>
-      <div aria-hidden='true' className='bleed mt-auto pt-[51px]'>
+      <div aria-hidden='true' className='bleed mt-auto pt-12.75'>
         <Logo viewBox='0 0 69 18.2' className='h-auto w-full text-[#3a3a3d] desk:w-[62%]' />
       </div>
     </footer>
@@ -103,7 +110,7 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <h2 className='mb-2 text-base leading-normal tracking-normal'>{title}</h2>
-      <div className='flex flex-col items-start *:inline-block *:py-[9px] *:text-[#9f9fa9] *:transition-colors *:hover:text-white'>{children}</div>
+      <div className='flex flex-col items-start *:inline-block *:py-2.25 *:text-[#9f9fa9] *:transition-colors *:hover:text-white'>{children}</div>
     </div>
   )
 }

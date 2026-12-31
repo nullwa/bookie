@@ -37,7 +37,7 @@ export function Menu({ children }: { children: ReactNode }) {
       <summary aria-label={t.nav.menu} className='grid size-11 place-items-center select-none'>
         <Icon name='menu' size={24} />
       </summary>
-      <div className='absolute end-0 top-12.5 grid w-50 origin-top-right animate-open rounded-xl border border-[#353538] bg-eclipse px-5 py-2 rtl:origin-top-left'>{children}</div>
+      <div className='absolute inset-e-0 top-12.5 grid w-50 origin-top-right animate-open rounded-xl border border-[#353538] bg-eclipse px-5 py-2 rtl:origin-top-left'>{children}</div>
     </details>
   )
 }
