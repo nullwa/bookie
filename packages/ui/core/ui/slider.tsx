@@ -3,7 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from 'react'
 import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
-import { useRadius, useSize } from '../utils/theme'
+import { useLocale, useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -31,7 +31,7 @@ const Slider: FC<Props> = (props) => {
     error,
     showValue,
     format,
-    locale = 'en-US',
+    locale: localeProp,
     min = 0,
     max = 100,
     step = 1,
@@ -51,6 +51,7 @@ const Slider: FC<Props> = (props) => {
     ...rest
   } = props as AllProps
   const size = useSize(sizeProp)
+  const locale = useLocale(localeProp)
   const radius = useRadius(radiusProp)
 
   const id = useId()
@@ -104,8 +105,10 @@ const Slider: FC<Props> = (props) => {
   const valueAt = (clientX: number) => {
     const rect = trackRef.current!.getBoundingClientRect()
     const thumb = thumbRefs.current[0]?.offsetWidth ?? 0
+    // measured from where the track starts: its right end in right-to-left text
+    const x = isRtl(trackRef.current!) ? rect.right - clientX : clientX - rect.left
     // handles stay inside the track, so the usable width is one handle narrower
-    const p = clamp((clientX - rect.left - thumb / 2) / (rect.width - thumb), 0, 1)
+    const p = clamp((x - thumb / 2) / (rect.width - thumb), 0, 1)
     return min + p * (max - min)
   }
 
@@ -145,10 +148,12 @@ const Slider: FC<Props> = (props) => {
     if (disabled) return
     const big = Math.max(step, (max - min) / 10)
     const now = latest.current[index]
+    // ← and → follow the track, which starts at the right in right-to-left text
+    const right = (e.shiftKey ? big : step) * (isRtl(e.currentTarget) ? -1 : 1)
     const target: Record<string, number> = {
-      ArrowRight: now + (e.shiftKey ? big : step),
+      ArrowRight: now + right,
       ArrowUp: now + (e.shiftKey ? big : step),
-      ArrowLeft: now - (e.shiftKey ? big : step),
+      ArrowLeft: now - right,
       ArrowDown: now - (e.shiftKey ? big : step),
       PageUp: now + big,
       PageDown: now - big,
@@ -167,7 +172,8 @@ const Slider: FC<Props> = (props) => {
   useEffect(() => {
     const el = fillRef.current
     if (!indeterminate || !el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const anim = el.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], { duration: 1400, iterations: Infinity, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' })
+    const way = isRtl(el) ? -1 : 1
+    const anim = el.animate([{ transform: `translateX(${-100 * way}%)` }, { transform: `translateX(${250 * way}%)` }], { duration: 1400, iterations: Infinity, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' })
     return () => anim.cancel()
   }, [indeterminate])
 
@@ -177,7 +183,7 @@ const Slider: FC<Props> = (props) => {
     isProgress ?
       progressValue === null ? null
       : format ? show(progressValue)
-      : `${Math.round(ratio(progressValue) * 100)}%`
+      : new Intl.NumberFormat(locale, { style: 'percent' }).format(ratio(progressValue))
     : values.map(show).join(' – ')
 
   const header = (label || showValue) && (
@@ -220,7 +226,7 @@ const Slider: FC<Props> = (props) => {
   }
 
   // ─── slider and range ────────────────────────────────────────────────────────
-  // a handle's left edge, and the track position under its centre
+  // a handle's starting edge, and the track position under its centre
   const at = (v: number) => `calc((100% - var(--thumb)) * ${ratio(v)})`
   const centre = (v: number) => `calc((100% - var(--thumb)) * ${ratio(v)} + var(--thumb) / 2)`
   const from = isRange ? values[0] : min
@@ -235,13 +241,13 @@ const Slider: FC<Props> = (props) => {
         <div className={track({ size, radius })}>
           {/* one handle fills from the track's edge, a range from handle to handle; it glides on a click, but sticks to the pointer while dragging */}
           <div
-            className={tm(fill({ state }), 'inset-y-0 motion-safe:transition-[left,width] motion-safe:duration-150 motion-safe:ease-out in-data-dragging:transition-none')}
-            style={isRange ? { left: centre(from), width: `calc(${centre(to)} - ${centre(from)})` } : { left: 0, width: centre(to) }}
+            className={tm(fill({ state }), 'inset-y-0 motion-safe:transition-[inset-inline-start,width] motion-safe:duration-150 motion-safe:ease-out in-data-dragging:transition-none')}
+            style={isRange ? { insetInlineStart: centre(from), width: `calc(${centre(to)} - ${centre(from)})` } : { insetInlineStart: 0, width: centre(to) }}
           />
         </div>
 
         {markList.map((m) => (
-          <span key={m.value} aria-hidden='true' className={tm(MARK, m.value >= from && m.value <= to ? 'bg-white/60 dark:bg-eclipse/40' : 'bg-foreground-muted/50')} style={{ left: centre(m.value) }} />
+          <span key={m.value} aria-hidden='true' className={tm(MARK, m.value >= from && m.value <= to ? 'bg-white/60 dark:bg-eclipse/40' : 'bg-foreground-muted/50')} style={{ insetInlineStart: centre(m.value) }} />
         ))}
 
         {values.map((v, i) => (
@@ -275,7 +281,7 @@ const Slider: FC<Props> = (props) => {
             aria-disabled={disabled || undefined}
             onKeyDown={onKeyDown(i)}
             className={thumb({ state, radius })}
-            style={{ left: at(v) }}>
+            style={{ insetInlineStart: at(v) }}>
             {/* names each handle of a range for screen readers: "Price, minimum" */}
             {isRange && label && (
               <span id={`${id}-thumb-${i}`} className='sr-only'>
@@ -294,12 +300,12 @@ const Slider: FC<Props> = (props) => {
                 // the end captions line up with the track's ends instead of hanging past them
                 <span
                   key={m.value}
-                  className={tm('absolute whitespace-nowrap', m.value > min && m.value < max && '-translate-x-1/2')}
+                  className={tm('absolute whitespace-nowrap', m.value > min && m.value < max && '-translate-x-1/2 rtl:translate-x-1/2')}
                   style={
-                    m.value <= min ? { left: 0 }
+                    m.value <= min ? { insetInlineStart: 0 }
                     : m.value >= max ?
-                      { right: 0 }
-                    : { left: centre(m.value) }
+                      { insetInlineEnd: 0 }
+                    : { insetInlineStart: centre(m.value) }
                   }>
                   {m.label}
                 </span>
@@ -349,6 +355,7 @@ type Base = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 'children'
     format?: Intl.NumberFormatOptions
     /**
      * The locale numbers are written in; fixed, so the server and the browser agree.
+     * The theme's by default, which is `en-US` without one.
      */
     locale?: string
     /**
@@ -499,7 +506,7 @@ const SIZE_VAR = { sm: '[--thumb:--spacing(3.5)]', md: '[--thumb:--spacing(4)]',
 /**
  * A small notch on the track.
  */
-const MARK = 'pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full'
+const MARK = 'pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full rtl:translate-x-1/2'
 
 //#endregion
 
@@ -575,6 +582,14 @@ const thumb = cva(
 //#endregion
 
 //#region Helpers
+
+/**
+ * Tells which way an element's text runs.
+ *
+ * @param el The element.
+ * @returns `true` for right-to-left text, `false` for left-to-right.
+ */
+const isRtl = (el: Element) => getComputedStyle(el).direction === 'rtl'
 
 /**
  * Keeps a number between two limits.

@@ -44,8 +44,12 @@ const Tabs: FC<Props> = ({ value, defaultValue, onValueChange, activation = 'aut
   // ─── keyboard: roving focus along the row ─────────────────────────────────
   const list = useRef<HTMLDivElement>(null)
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const prev = vertical ? 'ArrowUp' : 'ArrowLeft'
-    const next = vertical ? 'ArrowDown' : 'ArrowRight'
+    // in right-to-left text the next tab is on the left
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+    const [prev, next] =
+      vertical ? ['ArrowUp', 'ArrowDown']
+      : rtl ? ['ArrowRight', 'ArrowLeft']
+      : ['ArrowLeft', 'ArrowRight']
     if (![prev, next, 'Home', 'End', 'Enter', ' '].includes(e.key)) return
     const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('[role=tab]:not(:disabled)') ?? [])]
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
@@ -93,11 +97,14 @@ const Tabs: FC<Props> = ({ value, defaultValue, onValueChange, activation = 'aut
     if (!tab || !row || vertical) return
     const left = tab.offsetLeft - 8
     const right = tab.offsetLeft + tab.offsetWidth + 8
+    // in right-to-left text `scrollLeft` is 0 at the right end and runs negative
+    const base = getComputedStyle(row).direction === 'rtl' ? row.scrollWidth - row.clientWidth : 0
+    const shown = row.scrollLeft + base
     const to =
-      left < row.scrollLeft ? left
-      : right > row.scrollLeft + row.clientWidth ? right - row.clientWidth
+      left < shown ? left
+      : right > shown + row.clientWidth ? right - row.clientWidth
       : null
-    if (to !== null) row.scrollTo({ left: to, behavior: ready && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+    if (to !== null) row.scrollTo({ left: to - base, behavior: ready && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, measure, vertical])
 
@@ -233,7 +240,7 @@ const scrollerStyle = cva('relative min-w-0', {
   compoundVariants: [
     // the underline's base line runs the full width, under the scroller
     { variant: 'underline', orientation: 'horizontal', class: 'shadow-[inset_0_-1px_0_var(--color-separator)]' },
-    { variant: 'underline', orientation: 'vertical', class: 'shadow-[inset_-1px_0_0_var(--color-separator)]' },
+    { variant: 'underline', orientation: 'vertical', class: 'shadow-[inset_-1px_0_0_var(--color-separator)] rtl:shadow-[inset_1px_0_0_var(--color-separator)]' },
   ],
   defaultVariants: { variant: 'underline', orientation: 'horizontal', fullWidth: false },
 })
@@ -281,7 +288,7 @@ const indicatorStyle = cva(
     compoundVariants: [
       // the underline is a 2px bar along the tab's bottom (or its end, standing up)
       { variant: 'underline', orientation: 'horizontal', class: 'top-auto bottom-0 h-0.5 w-(--w) translate-x-(--x) rounded-none' },
-      { variant: 'underline', orientation: 'vertical', class: 'right-0 left-auto h-(--h) w-0.5 translate-y-(--y) rounded-none' },
+      { variant: 'underline', orientation: 'vertical', class: 'right-0 left-auto rtl:right-auto rtl:left-0 h-(--h) w-0.5 translate-y-(--y) rounded-none' },
 
       // ─── colour: the underline and the pill take the state colour ────────────
       { variant: ['underline', 'pill'], state: 'default', class: 'bg-eclipse dark:bg-snow' },

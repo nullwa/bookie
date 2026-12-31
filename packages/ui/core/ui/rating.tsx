@@ -4,7 +4,7 @@ import { type ComponentProps, type FC, type ReactNode, useEffect, useId, useRef,
 import { INPUT } from './checkbox'
 import { type FieldTexts } from './field-message'
 import { RadioGroup } from './radio'
-import { useSize } from '../utils/theme'
+import { useLocale, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -52,6 +52,7 @@ type Base = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 'children'
     showValue?: boolean
     /**
      * The locale the number is written in; fixed, so the server and the browser agree.
+     * The theme's by default, which is `en-US` without one.
      */
     locale?: string
     /**
@@ -347,11 +348,15 @@ type StarProps = Pick<Base, 'icon' | 'state' | 'size' | 'className'> & {
  * @param props The score, the locale and the size.
  * @returns The number, with one decimal at most.
  */
-const Value = ({ value, locale = 'en-US', size }: Pick<Base, 'locale' | 'size'> & { value: number }) => (
-  <span aria-hidden='true' data-slot='rating-value' className={tm('ms-1.5 font-medium text-foreground-primary tabular-nums', size === 'sm' ? 'text-sm' : 'text-base')}>
-    {round(value).toLocaleString(locale)}
-  </span>
-)
+const Value = ({ value, locale: localeProp, size }: Pick<Base, 'locale' | 'size'> & { value: number }) => {
+  const locale = useLocale(localeProp)
+
+  return (
+    <span aria-hidden='true' data-slot='rating-value' className={tm('ms-1.5 font-medium text-foreground-primary tabular-nums', size === 'sm' ? 'text-sm' : 'text-base')}>
+      {round(value).toLocaleString(locale)}
+    </span>
+  )
+}
 
 /**
  * The star.

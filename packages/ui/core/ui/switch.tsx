@@ -164,13 +164,14 @@ const track = cva(
 
 /**
  * The knob slides by `--travel` (180ms). While pressed it stretches toward the side it will move to,
- * by transform only: from the left edge when off, from the right edge when on.
+ * by transform only: from the left edge when off, from the right edge when on, and the other way round in right-to-left text.
  * With reduced motion it jumps, and does not stretch.
  */
 const knob = cva(
   [
     'pointer-events-none aspect-square h-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2)]',
     'origin-left group-has-checked/track:origin-right group-has-checked/track:translate-x-(--travel) group-has-checked/track:bg-current',
+    'rtl:origin-right rtl:group-has-checked/track:origin-left rtl:group-has-checked/track:-translate-x-(--travel)',
     'motion-safe:transition-[translate,scale,background-color] motion-safe:duration-180 motion-safe:ease-[cubic-bezier(0.3,0.7,0.4,1)]',
     'motion-safe:group-active/switch:scale-x-125 motion-safe:group-active/switch:duration-90',
     'group-has-disabled/track:scale-x-100',

@@ -21,7 +21,7 @@ export type Placement = {
   side?: Side
   /**
    * How the panel lines up with the anchor along that side; `start` by default.
-   * `start` is the left or the top edge, also in right-to-left text.
+   * Above or below it, `start` is where text starts: the left edge, or the right one in right-to-left text. Beside it, `start` is the top.
    */
   align?: 'start' | 'center' | 'end'
   /**
@@ -86,11 +86,15 @@ export function placeBeside(panel: HTMLElement, anchor: Box, { side: wanted = 'b
   const side = flip && room[wanted] < size && room[OPPOSITE[wanted]] > room[wanted] ? OPPOSITE[wanted] : wanted
   const vertical = side === 'top' || side === 'bottom'
 
+  // text that runs from the right starts at the right edge
+  const mirrored = vertical && align !== 'center' && getComputedStyle(panel).direction === 'rtl'
+  const atStart = (align === 'start') !== mirrored
+
   // where the panel starts along the anchor's edge
   const along = (start: number, end: number, length: number) =>
-    align === 'start' ? start
-    : align === 'end' ? end - length
-    : (start + end - length) / 2
+    align === 'center' ? (start + end - length) / 2
+    : atStart ? start
+    : end - length
 
   let x: number
   let y: number

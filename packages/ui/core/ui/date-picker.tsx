@@ -5,7 +5,8 @@ import { Calendar, CELL, clamp, clampISO, corner, type DateRange, FILL, GHOST, p
 import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
 import { followAnchor, placeBeside } from '../utils/position'
-import { useRadius, useSize } from '../utils/theme'
+import { latinDigits } from '../utils/digits'
+import { useLocale, useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -55,7 +56,7 @@ const DatePicker: FC<Props> = (props) => {
     min,
     max,
     timeStep = 30,
-    locale = 'en-US',
+    locale: localeProp,
     labels: labelsProp,
     weekStartsOn,
     required,
@@ -64,6 +65,7 @@ const DatePicker: FC<Props> = (props) => {
     ...aria
   } = props as AllProps
   const size = useSize(sizeProp)
+  const locale = useLocale(localeProp)
   const radius = useRadius(radiusProp)
   const isRange = mode === 'range'
   // a range is always of dates
@@ -728,7 +730,7 @@ type Common = VariantProps<typeof styles> & {
    */
   'max'?: string
   /**
-   * The field's format and the picker's words, `en-US` by default.
+   * The field's format and the picker's words; the theme's by default, which is `en-US` without one.
    * `en-GB` reads 31/12/2026 and 14:30.
    */
   'locale'?: string
@@ -1177,6 +1179,15 @@ const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 
 const nearest = (slots: string[], t: string) => slots.reduce((best, s) => (Math.abs(minutesOf(s) - minutesOf(t)) < Math.abs(minutesOf(best) - minutesOf(t)) ? s : best), slots[0])
 
 /**
+ * Drops the invisible direction marks that Arabic, Persian and Hebrew dates carry.
+ * In a field they would turn a typed `18/12/2026` around, to be shown as `2026/12/18`.
+ *
+ * @param s The formatted date.
+ * @returns The same date, laid out as when it is typed.
+ */
+const unmarked = (s: string) => s.replace(/[\u200e\u200f\u061c]/g, '')
+
+/**
  * Prepares the locale's formats for the fields, their typed patterns, and readers for them.
  *
  * @param locale A BCP 47 locale.
@@ -1195,13 +1206,13 @@ function formats(locale: string) {
       p.type === 'year' ? 'YYYY'
       : p.type === 'month' ? 'MM'
       : p.type === 'day' ? 'DD'
-      : p.value
+      : unmarked(p.value)
     )
     .join('')
 
   // three numbers in the locale's order (any separators), or an ISO date; a two-digit year is 20xx
   const parse = (text: string) => {
-    const t = text.trim()
+    const t = latinDigits(text).trim()
     const iso = /^\d{4}-\d{1,2}-\d{1,2}$/.test(t)
     const nums = t.match(/\d+/g)
     if (!nums || nums.length !== 3) return undefined
@@ -1237,7 +1248,7 @@ function formats(locale: string) {
 
   // 14:30, 14.30, 14h30, 1430, 2:30 pm, 2pm: any clock, whatever the locale's
   const parseTime = (text: string) => {
-    const m = /^(\d{1,2})(?:[:.h]?(\d{2}))?\s*(.*)$/.exec(text.trim().toLowerCase())
+    const m = /^(\d{1,2})(?:[:.h]?(\d{2}))?\s*(.*)$/.exec(latinDigits(text).trim().toLowerCase())
     if (!m) return undefined
     let h = Number(m[1])
     const minutes = m[2] ? Number(m[2]) : 0
@@ -1258,7 +1269,7 @@ function formats(locale: string) {
     parse,
     timePattern,
     parseTime,
-    short: (iso: string) => plain(numeric.format(toDate(iso))),
+    short: (iso: string) => unmarked(plain(numeric.format(toDate(iso)))),
     time: (t: string) => plain(clock.format(moment(Number(t.slice(0, 2)), Number(t.slice(3, 5))))),
     long: at({ dateStyle: 'long' }),
   }

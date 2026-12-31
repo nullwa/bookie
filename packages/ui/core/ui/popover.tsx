@@ -286,6 +286,7 @@ type Props = Omit<ComponentProps<'div'>, 'content' | 'children' | 'title'> &
     side?: Side
     /**
      * How the panel lines up with the trigger along that side.
+     * Above or below it, `start` is the right edge in right-to-left text.
      */
     align?: 'start' | 'center' | 'end'
     /**

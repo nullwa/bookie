@@ -6,7 +6,7 @@ Bookie is one API over one PostgreSQL database. This chapter describes how it is
 
 ```mermaid
 flowchart LR
-    web[Next.js web application<br/>home page only]
+    web[React website<br/>home page only]
     subgraph Server
         api[NestJS API on Bun]
         files[(Pictures)]
@@ -24,7 +24,7 @@ flowchart LR
 
 *Figure 4.1. System context.*
 
-The API holds every rule. The web application will present them, and check forms with the same schemas, but the API never relies on that check. Scheduled tasks run inside the API process: there is no worker, queue or cache.
+The API holds every rule. The dashboard will present them, and check forms with the same schemas, but the API never relies on that check. Scheduled tasks run inside the API process: there is no worker, queue or cache.
 
 ## 4.2 Repository
 
@@ -39,11 +39,13 @@ bookie/
 │   │   ├── database/         # base entity, seeds, db:seed and db:admin
 │   │   ├── modules/          # one folder per feature
 │   │   └── test/
-│   └── client/
-│       ├── next.config.ts    # settings of Next.js
-│       ├── app/              # pages and layouts
-│       ├── components/       # shared pieces, and one folder per page
-│       └── public/           # static files
+│   └── www/                  # the public website
+│       ├── vite.config.ts    # settings of Vite, next to react-router.config.ts
+│       ├── app/              # the document (root.tsx), the addresses (routes.ts) and the pages
+│       ├── components/       # shared pieces, and the sections of the home page
+│       ├── i18n/             # the languages, and every text in languages/
+│       ├── providers/        # React providers, and in store/ the state they share
+│       └── public/images/    # photos and skies
 ├── packages/
 │   ├── kit/                  # @bookie/kit
 │   ├── ui/                   # @bookie/ui: components and theme
@@ -54,14 +56,14 @@ bookie/
 
 ## 4.3 The shared packages
 
-**`@bookie/kit`** is what the API and the web app share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
+**`@bookie/kit`** is what the API and the web applications share: types, Zod schemas, constants (error codes, roles, limits), email templates and date helpers. A form in the web app can check its fields with the schema the API uses. It has no build step: it is imported as TypeScript.
 
-**`@bookie/ui`** holds the React components and the theme of the web app, copied from [`@nullwa/ui`](https://www.npmjs.com/package/@nullwa/ui) by its command. It has no build step either.
+**`@bookie/ui`** holds the React components and the theme of the website, copied from [`@nullwa/ui`](https://www.npmjs.com/package/@nullwa/ui) by its command. It has no build step either.
 
 - Each component has its own path: `import { Button } from '@bookie/ui/button'`.
-- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The web app imports it in `app/globals.css`.
+- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The website imports it in `app/globals.css`.
 - `bun run sync`, from `packages/ui`, brings the files to the newest version. A file changed by hand is left alone.
-- `noUncheckedIndexedAccess` is off in this package and in the web app, because the components are written without that check.
+- `noUncheckedIndexedAccess` is off in this package and in the website, because the components are written without that check.
 
 ## 4.4 Modules of the API
 

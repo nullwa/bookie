@@ -35,7 +35,8 @@ A service can also require a person and a resource together, such as a massage t
 | --- | --- |
 | API: accounts, businesses, staff, services, resources, availability, bookings, emails, administration | Built and tested |
 | Package shared between the API and the web application | Built; used by the API |
-| Web application | Not started |
+| Public website | Home page built, in French, Arabic and English |
+| Dashboard | Not started |
 | Online payment | Not started |
 | Production deployment | Not prepared: there are no database migrations and no hosting |
 

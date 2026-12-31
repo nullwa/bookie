@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bookie: React, bundled by Vite",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Vite bundles and compiles; tsc only type-checks.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "noEmit": true,
+    "incremental": true
+  }
+  // In the app itself, set: "include", "types" and "paths".
+}

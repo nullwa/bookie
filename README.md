@@ -2,7 +2,7 @@
 
 Bookie is a booking platform for service businesses: salons, barbers, spas, studios, restaurants. Businesses manage their staff, services, opening hours and bookings; their customers see which times are really free, and book one.
 
-This repository has the API, the web app, and the package they share. The web app has its home page; the others aren't built yet.
+This repository has the API, the public website, and the packages they share. The website has its home page, in French, Arabic and English. The dashboard for customers and businesses isn't built yet.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ bun run db:seed         # creates the tables and fake data
 bun run dev
 ```
 
-The web app is at <http://localhost:3000>. Open <http://localhost:4000/docs> to browse and try the API. Sign in as `owner@bookie.test` with the password `password123`.
+The website is at <http://localhost:3000>. Open <http://localhost:4000/docs> to browse and try the API. Sign in as `owner@bookie.test` with the password `password123`.
 
 [Getting started](packages/docs/annexes/a-getting-started.md) has the details, the other accounts, and how to run the tests.
 
@@ -25,9 +25,9 @@ The web app is at <http://localhost:3000>. Open <http://localhost:4000/docs> to 
 | Folder               | Contents                                                                               |
 | -------------------- | -------------------------------------------------------------------------------------- |
 | `apps/api`           | The API: NestJS 12 on Bun, PostgreSQL through TypeORM                                  |
-| `apps/client`        | The web app: Next.js 16, React and Tailwind CSS                                        |
+| `apps/www`           | The public website: React, React Router and Tailwind CSS                              |
 | `packages/kit`       | `@bookie/kit`: types, Zod schemas, constants and email templates to share between apps |
-| `packages/ui`        | `@bookie/ui`: the React components and theme of the web app, copied from `@nullwa/ui`  |
+| `packages/ui`        | `@bookie/ui`: the React components and theme of the website, copied from `@nullwa/ui`  |
 | `packages/config-ts` | `@bookie/config-ts`: tsconfig presets                                                  |
 | `packages/docs`      | The documentation                                                                      |
 
@@ -37,8 +37,8 @@ The web app is at <http://localhost:3000>. Open <http://localhost:4000/docs> to 
 | --------------------------------------------------- | ------------------------------------------------ |
 | `bun run dev`                                       | Starts every app in watch mode                   |
 | `bun run dev:api`                                   | Starts only the API                              |
-| `bun run dev:client`                                | Starts only the web app                          |
-| `bun run build`                                     | Type-checks everything and builds the web app    |
+| `bun run dev:www`                                   | Starts only the website                          |
+| `bun run build`                                     | Type-checks everything and builds the website    |
 | `bun run lint`                                      | Lints everything                                 |
 | `bun run db:seed`                                   | Updates the tables and fills them with fake data |
 | `bun run db:admin <email> <first name> <last name>` | Creates an admin                                 |

@@ -281,7 +281,8 @@ const Select: FC<Props> = (props) => {
     el.style.maxHeight = `${Math.max(120, Math.min(maxHeight, up ? free.top : free.bottom))}px`
     el.style.minWidth = `${Math.max(a.width, isMenu ? 180 : 0)}px`
     // a menu wider than the room beside its button lines up with the button's other edge
-    const crosses = isMenu && a.left + el.getBoundingClientRect().width > windowSize().width - EDGE
+    const { width } = el.getBoundingClientRect()
+    const crosses = isMenu && (getComputedStyle(el).direction === 'rtl' ? a.right - width < EDGE : a.left + width > windowSize().width - EDGE)
     el.dataset.side = placeBeside(el, a, { side: up ? 'top' : 'bottom', align: crosses ? 'end' : 'start', gap: GAP, flip: false, stay: false })
   }, [maxHeight, isMenu])
 

@@ -160,6 +160,7 @@ type Props = Omit<ComponentProps<'span'>, 'content' | 'children'> &
     side?: Side
     /**
      * How the bubble lines up with the trigger along that side.
+     * Above or below it, `start` is the right edge in right-to-left text.
      */
     align?: 'start' | 'center' | 'end'
     /**

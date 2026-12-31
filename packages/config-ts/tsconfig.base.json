@@ -12,7 +12,7 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
 
-    // Modules: interop and per-file compilation (required by Next.js, SWC, esbuild...).
+    // Modules: interop and per-file compilation (required by Vite, SWC, esbuild...).
     "esModuleInterop": true,
     "isolatedModules": true,
     "moduleDetection": "force",

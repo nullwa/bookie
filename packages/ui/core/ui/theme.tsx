@@ -8,11 +8,11 @@ import { type Theme, ThemeContext, useMergedTheme, useTheme } from '../utils/the
 /**
  * // core/ui/theme.tsx
  *
- * Sets the size and the corners of every component inside, in one place.
- * A component's own `size` or `radius` still wins. Providers nest: one inside another changes only what it sets.
- * It is optional, and adds no element to the page. Without one, components are `normal` and `soft`.
+ * Sets the size, the corners and the locale of every component inside, in one place.
+ * A component's own prop still wins. Providers nest: one inside another changes only what it sets.
+ * It is optional, and adds no element to the page. Without one, components are `normal`, `soft` and in `en-US`.
  *
- * @param props The size and the corners, by name, and what they apply to.
+ * @param props The size and the corners, by name, the locale, and what they apply to.
  * @returns The children.
  *
  * @example
@@ -20,7 +20,7 @@ import { type Theme, ThemeContext, useMergedTheme, useTheme } from '../utils/the
  *   <App />
  * </ThemeProvider>
  */
-const ThemeProvider: FC<Props> = ({ size, radius, children }) => <ThemeContext.Provider value={useMergedTheme({ size, radius })}>{children}</ThemeContext.Provider>
+const ThemeProvider: FC<Props> = ({ size, radius, locale, children }) => <ThemeContext.Provider value={useMergedTheme({ size, radius, locale })}>{children}</ThemeContext.Provider>
 ThemeProvider.displayName = 'ThemeProvider'
 
 export { ThemeProvider, useTheme }
@@ -44,6 +44,11 @@ type Props = {
    * Left out, it is the one around it.
    */
   radius?: Theme['radius']
+  /**
+   * The BCP 47 locale numbers and dates are written in, such as `ar` or `fr-FR`.
+   * It doesn't translate words or turn the page: set `dir='rtl'` on `<html>` for that. Left out, it is the one around it.
+   */
+  locale?: Theme['locale']
   /**
    * What the theme applies to.
    */

@@ -1,0 +1,18 @@
+{
+  // Relative path, like the other workspaces.
+  "extends": "../../packages/config-ts/tsconfig.react.json",
+  "compilerOptions": {
+    // @bookie/ui is type-checked as part of this app, and its components are written without this check.
+    "noUncheckedIndexedAccess": false,
+    // `vite/client` types the imports of files, such as fonts.
+    "types": ["node", "vite/client"],
+    // React Router writes the types of each route, `./+types/home`, in its own folder.
+    "rootDirs": [".", "./.react-router/types"],
+    // `@/` = the app's root folder, e.g. import { Icon } from '@/components/icon'.
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".react-router/types/**/*"],
+  "exclude": ["node_modules", "build"]
+}

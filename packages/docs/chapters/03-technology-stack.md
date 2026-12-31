@@ -34,9 +34,11 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 
 | Technology | Version | Role | Basis for the choice |
 | --- | --- | --- | --- |
-| Next.js | 16.5 | Framework: routing, server rendering, bundling with Turbopack | |
-| React | 19.3 | User interface, with the React Compiler | Required by Next.js |
-| Geist, Hedvig Letters Serif | | Fonts of the web application, the second for the largest title. Served by the application itself | |
+| React Router | 8.5 | Framework: routing, and the pages written ahead as HTML | Every component runs in the browser ([D-31](05-design-decisions.md#d-31-react-router-instead-of-nextjs)) |
+| Vite | 8.4 | Development server and build | Required by React Router |
+| React | 19.3 | User interface | Required by React Router |
+| Geist, IBM Plex Sans Arabic | | Fonts of the website, the second for Arabic letters. Served by the website itself | |
+| Hedvig Letters Serif, Noto Naskh Arabic | | The elegant style of a business's name, in the example booking page | |
 | Tailwind CSS | 4.3 | Styles | Required by `@nullwa/ui` |
 | `@nullwa/ui` | 0.2 | React components and theme, copied into `packages/ui` | |
 

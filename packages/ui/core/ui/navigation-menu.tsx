@@ -614,7 +614,7 @@ const place = (panel: HTMLElement, trigger: HTMLElement | null | undefined, vert
   const rtl = getComputedStyle(trigger).direction === 'rtl'
   const anchor = trigger.getBoundingClientRect()
   if (vertical) placeBeside(panel, anchor, { side: rtl ? 'left' : 'right', gap: GAP, level: true })
-  else placeBeside(panel, anchor, { align: rtl ? 'end' : 'start', gap: GAP, flip: false, stay: false })
+  else placeBeside(panel, anchor, { gap: GAP, flip: false, stay: false })
 }
 
 /**

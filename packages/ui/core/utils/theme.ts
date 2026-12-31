@@ -26,6 +26,10 @@ export type Theme = {
    * The corners of every component that isn't given its own.
    */
   radius: ThemeRadius
+  /**
+   * The BCP 47 locale of every number and date in a component that isn't given its own, such as `ar` or `fr-FR`.
+   */
+  locale: string
 }
 
 /**
@@ -60,12 +64,12 @@ const RADII: Record<ThemeRadius, Radius> = { sharp: 'none', soft: 'sm', smooth: 
  * Carries the theme to the components.
  * A provider is optional: without one, components read the defaults set here.
  */
-export const ThemeContext = createContext<Theme>({ size: 'normal', radius: 'soft' })
+export const ThemeContext = createContext<Theme>({ size: 'normal', radius: 'soft', locale: 'en-US' })
 
 /**
  * Reads the theme around a component, to make one of your own follow it.
  *
- * @returns The names set by the nearest `ThemeProvider`, or the defaults, `normal` and `soft`, when there is none.
+ * @returns What the nearest `ThemeProvider` sets, or the defaults, `normal`, `soft` and `en-US`, when there is none.
  *
  * @example
  * const { size } = useTheme()
@@ -77,13 +81,14 @@ export const useTheme = () => useContext(ThemeContext)
  * Makes the theme of a provider: what it sets, over the theme around it.
  *
  * @param own What the provider sets.
- * @returns The whole theme, the same object until a name in it changes.
+ * @returns The whole theme, the same object until a value in it changes.
  */
 export function useMergedTheme(own: Partial<Theme>): Theme {
   const outer = useTheme()
   const size = own.size ?? outer.size
   const radius = own.radius ?? outer.radius
-  return useMemo(() => ({ size, radius }), [size, radius])
+  const locale = own.locale ?? outer.locale
+  return useMemo(() => ({ size, radius, locale }), [size, radius, locale])
 }
 
 //#endregion
@@ -121,6 +126,18 @@ export function useRadius(own: Radius | null | undefined, most?: 'lg'): Radius {
   if (own) return own
   const themed = RADII[radius]
   return themed === 'rounded' && most ? most : themed
+}
+
+/**
+ * Finds the locale a component writes its numbers and dates in.
+ * It is fixed, and not read from the browser, so the server and the browser write the same text.
+ *
+ * @param own Its `locale` prop; it wins over the theme.
+ * @returns A BCP 47 locale.
+ */
+export function useLocale(own: string | undefined): string {
+  const { locale } = useTheme()
+  return own ?? locale
 }
 
 //#endregion

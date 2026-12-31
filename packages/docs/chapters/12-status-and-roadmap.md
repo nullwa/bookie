@@ -1,12 +1,13 @@
 # Chapter 12: Status and roadmap
 
-This chapter states what remains to be built, as of 30 December 2026. The API covers the whole journey of a booking, but nobody can use Bookie yet without a web application.
+This chapter states what remains to be built, as of 31 December 2026. The API covers the whole journey of a booking, but nobody can use Bookie yet without a dashboard.
 
 ## 12.1 Before launch
 
 | Work | Content |
 | --- | --- |
-| Web application | Set up in `apps/client`, with its home page. To build: accounts, browsing and booking for customers, calendar and management for businesses, administration. It reuses `@bookie/kit` |
+| Public website | Its home page is in `apps/www`. To decide: the benefits of the Pro plan, and the addresses of sign-up, sign-in, contact, privacy and terms. The page shows a customiser whose colours, layouts and name styles the API does not store yet |
+| Dashboard | Not started. To build: accounts, browsing and booking for customers, calendar and management for businesses, administration. It reuses `@bookie/kit` |
 | Database migrations | Creation and update of the production tables. Production refuses synchronization |
 | Hosting | Deployment, backups of the database and pictures, error alerts |
 | Continuous integration | Types, lint and tests on each push |

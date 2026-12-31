@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "dev:api": "turbo run dev --filter=api",
-    "dev:client": "turbo run dev --filter=client",
+    "dev:www": "turbo run dev --filter=www",
     "db:seed": "bun run --filter=api db:seed",
     "db:admin": "bun run --cwd=apps/api db:admin"
   },

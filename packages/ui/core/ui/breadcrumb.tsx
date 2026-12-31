@@ -141,7 +141,7 @@ const titleOf = (item: BreadcrumbItem) => item.title ?? (typeof item.label === '
 const Separator = ({ separator, className }: { separator: Props['separator']; className?: string }) => (
   <li role='presentation' aria-hidden='true' className={tm('flex shrink-0 items-center text-foreground-muted/70 [&_svg]:size-[1em]', className)}>
     {separator === 'chevron' ?
-      <svg viewBox='0 0 16 16' fill='none'>
+      <svg viewBox='0 0 16 16' fill='none' className='rtl:-scale-x-100'>
         <path d='m6 3.5 4.5 4.5L6 12.5' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' strokeLinejoin='round' />
       </svg>
     : separator === 'slash' ?

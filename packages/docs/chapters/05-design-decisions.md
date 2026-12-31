@@ -189,6 +189,28 @@ A client moves or cancels up to a notice, two hours by default, and can always c
 
 - **Consequences.** The owner is warned seven days and one day before. The business is kept as long as it has bookings to come.
 
+## 5.5 Web
+
+### D-29: The website and the dashboard are separate applications
+
+`apps/www` holds only the public website. The dashboard will be another application.
+
+- **Replaces.** One web application, `apps/client`, for everything.
+- **Consequences.** What both need goes in `@bookie/kit` or `@bookie/ui`.
+
+### D-30: French first, then Arabic and English
+
+Each language has its own address: `/fr`, `/ar` and `/en`. `/` leads to French, the default. Arabic is read from right to left.
+
+- **Consequences.** Every text is in `apps/www/i18n`, never in a component. French sets the shape, so a text missing from another language fails the type check. Styles use logical sides (start and end) so that Arabic mirrors the page.
+
+### D-31: React Router instead of Next.js
+
+The website is a React application made with React Router and Vite. The build writes the page of each language as HTML, and there is no server.
+
+- **Replaces.** Next.js, where server and client components read the texts in two different ways.
+- **Consequences.** Every component reads the texts with `useT`. Any host of static files can serve the website, and has to answer `/` and unknown addresses with `index.html`. An unknown address then shows its message with the status `200` unless the host sets `404`. Photos are served as they are, without resizing.
+
 ---
 
 [← Chapter 4](04-architecture.md) · [Contents](../README.md) · [Chapter 6 →](06-data-model.md)

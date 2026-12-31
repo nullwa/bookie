@@ -1,7 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useRadius, useSize } from '../utils/theme'
+import { useLocale, useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -41,7 +41,7 @@ const Calendar: FC<Props> = (props) => {
     defaultMonth,
     defaultFocused,
     onMonthChange,
-    locale = 'en-US',
+    locale: localeProp,
     labels: labelsProp,
     weekStartsOn,
     name,
@@ -57,6 +57,7 @@ const Calendar: FC<Props> = (props) => {
     ...rest
   } = props as Props & { value?: Value; defaultValue?: Value; onValueChange?: (v: Value) => void }
   const size = useSize(sizeProp)
+  const locale = useLocale(localeProp)
   const radius = useRadius(radiusProp)
 
   const id = useId()
@@ -581,6 +582,7 @@ type Common = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> &
     onMonthChange?: (month: string) => void
     /**
      * A BCP 47 locale for the calendar's words and its first weekday.
+     * The theme's by default, which is `en-US` without one.
      */
     locale?: string
     /**

@@ -7,7 +7,7 @@ This annex explains how to install Bookie on a development machine, run it, and 
 - [Bun](https://bun.sh) 1.4.5 or later
 - PostgreSQL, running locally, with a user that may create databases and extensions. Bookie is developed on version 19.
 
-There is no Docker setup, and nothing to build for development: Bun runs the API's TypeScript files directly, and Next.js compiles the web app as it is opened.
+There is no Docker setup, and nothing to build for development: Bun runs the API's TypeScript files directly, and Vite compiles the website as it is opened.
 
 ## A.2 Install and run
 
@@ -43,13 +43,13 @@ There is no Docker setup, and nothing to build for development: Bun runs the API
    bun run db:seed
    ```
 
-5. Start the API and the web app:
+5. Start the API and the website:
 
    ```sh
    bun run dev
    ```
 
-6. Open the web app at <http://localhost:3000>, and the API's documentation at <http://localhost:4000/docs>. The sign-in example there is already filled in with a seeded account.
+6. Open the website at <http://localhost:3000>, and the API's documentation at <http://localhost:4000/docs>. The sign-in example there is already filled in with a seeded account.
 
 If a variable is missing or invalid, the API stops at startup and lists every problem at once.
 
@@ -88,8 +88,8 @@ From the repository root:
 | --- | --- |
 | `bun run dev` | Starts every app in watch mode |
 | `bun run dev:api` | Starts only the API in watch mode |
-| `bun run dev:client` | Starts only the web app in watch mode |
-| `bun run build` | Type-checks every app and package, and builds the web app into `apps/client/.next` |
+| `bun run dev:www` | Starts only the website in watch mode |
+| `bun run build` | Type-checks every app and package, and builds the website into `apps/www/build/client` |
 | `bun run lint` | Lints with oxlint, using the types |
 | `bun run db:seed` | Updates the tables and fills them with fake data |
 | `bun run db:admin` | Creates an admin, see [above](#a4-create-an-admin) |

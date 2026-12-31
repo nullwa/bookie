@@ -8,7 +8,7 @@
     "./node": "./tsconfig.node.json",
     "./library": "./tsconfig.library.json",
     "./nestjs": "./tsconfig.nestjs.json",
-    "./nextjs": "./tsconfig.nextjs.json"
+    "./react": "./tsconfig.react.json"
   },
   "files": [
     "tsconfig.*.json"
