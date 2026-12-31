@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type MouseEvent, type ReactNode, useState } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { cva, tm, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -15,6 +16,8 @@ import { cva, tm, type VariantProps } from '../utils/tw-merge'
  * without it each page is a button, and `onPageChange` hears the new page.
  */
 const Pagination: FC<Props> = ({ count, 'page': pageProp, defaultPage = 1, onPageChange, siblings = 1, boundaries = 1, href, 'labels': labelsProp, variant, size, radius, className, 'aria-label': ariaLabel, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const t = { ...LABELS, ...labelsProp }
   const [pageState, setPageState] = useState(defaultPage)
   const total = Math.max(1, Math.floor(count))
@@ -187,6 +190,6 @@ const item = cva(
       },
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', rounded: 'rounded-full' },
     },
-    defaultVariants: { variant: 'ghost', size: 'md', radius: 'none' },
+    defaultVariants: { variant: 'ghost', size: 'md', radius: 'sm' },
   }
 )

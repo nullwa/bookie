@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from 'react'
 import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -43,12 +44,14 @@ const Slider: FC<Props> = (props) => {
     disabled,
     name,
     state,
-    size,
-    radius,
+    size: sizeProp,
+    radius: radiusProp,
     className,
     'aria-label': ariaLabel,
     ...rest
   } = props as AllProps
+  const size = useSize(sizeProp)
+  const radius = useRadius(radiusProp)
 
   const id = useId()
   const labelId = `${id}-label`
@@ -521,7 +524,7 @@ const track = cva('relative w-full overflow-hidden bg-separator-secondary', {
     size: { sm: 'h-1', md: 'h-1.5', lg: 'h-2' },
     radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' },
   },
-  defaultVariants: { size: 'md', radius: 'none' },
+  defaultVariants: { size: 'md', radius: 'sm' },
 })
 
 /**
@@ -565,7 +568,7 @@ const thumb = cva(
       },
       radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' },
     },
-    defaultVariants: { state: 'default', radius: 'none' },
+    defaultVariants: { state: 'default', radius: 'sm' },
   }
 )
 

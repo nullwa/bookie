@@ -2,6 +2,7 @@
 
 import { type FC, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva } from '../utils/tw-merge'
 
 //#region Components
@@ -34,8 +35,8 @@ const Toaster: FC<ToasterProps> = ({
   visible = 3,
   expand = false,
   variant = 'default',
-  size = 'md',
-  radius = 'none',
+  size,
+  radius,
   closeButton = true,
   closeLabel = 'Close',
   progress = false,
@@ -43,6 +44,8 @@ const Toaster: FC<ToasterProps> = ({
   hotkey = 'F8',
   className,
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot)
   const hidden = useSyncExternalStore(
     subscribeVisibility,
@@ -1092,7 +1095,7 @@ const styles = cva(
       { variant: 'solid', tone: 'warning', class: 'bg-warning text-warning-foreground inset-ring-warning' },
       { variant: 'solid', tone: 'error', class: 'bg-error text-error-foreground inset-ring-error' },
     ],
-    defaultVariants: { variant: 'default', tone: 'default', radius: 'none' },
+    defaultVariants: { variant: 'default', tone: 'default', radius: 'sm' },
   }
 )
 
@@ -1171,7 +1174,7 @@ const CLOSE = [
  */
 const corner = cva('', {
   variants: { radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md' } },
-  defaultVariants: { radius: 'none' },
+  defaultVariants: { radius: 'sm' },
 })
 
 //#endregion

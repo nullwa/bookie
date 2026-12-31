@@ -6,7 +6,7 @@ This chapter states what remains to be built, as of 30 December 2026. The API co
 
 | Work | Content |
 | --- | --- |
-| Web application | Set up in `apps/client`, without pages. To build: browsing and booking for customers, calendar and management for businesses, administration. It reuses `@bookie/kit` |
+| Web application | Set up in `apps/client`, with its home page. To build: accounts, browsing and booking for customers, calendar and management for businesses, administration. It reuses `@bookie/kit` |
 | Database migrations | Creation and update of the production tables. Production refuses synchronization |
 | Hosting | Deployment, backups of the database and pictures, error alerts |
 | Continuous integration | Types, lint and tests on each push |

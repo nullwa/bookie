@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type ElementType, type FC, type ReactNode, Fragment, useEffect, useRef, useState } from 'react'
+import { useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -15,6 +16,9 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * client code: a server component can't hand a component to it.
  */
 const Breadcrumb: FC<Props> = ({ items, maxItems = 4, itemsBefore = 1, itemsAfter = 2, separator = 'chevron', 'linkAs': LinkTag = 'a', 'labels': labelsProp, size, className, 'aria-label': ariaLabel = 'Breadcrumb', ...rest }) => {
+  // it has no `lg`: a `wide` theme draws it at `md`
+  const themed = useSize(size)
+  size = themed === 'lg' ? 'md' : themed
   const [expanded, setExpanded] = useState(false)
   const firstRevealed = useRef<HTMLElement>(null)
   const revealing = useRef(false)

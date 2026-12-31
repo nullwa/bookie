@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC } from 'react'
 import { CARD, CARD_VARIANTS, type ChoiceName, ChoiceText, FOCUS, INPUT, labelledBy, ROW } from './checkbox'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 import { type FieldProps, useValidation } from '../utils/validation'
 
@@ -21,6 +22,8 @@ import { type FieldProps, useValidation } from '../utils/validation'
  * @returns The control and its label.
  */
 const Switch: FC<Props> = ({ label, description, error, validate, required, onChange, onInvalid, variant, placement, state, size, radius, id, className, ref, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const { fieldId, message, field } = useValidation<HTMLInputElement>({ ...rest, id, description, error, rule: validate && ((el) => validate(el.checked)), showOn: 'change', onChange, onInvalid, ref })
 
   return (
@@ -97,7 +100,7 @@ const root = cva(['group/switch', ROW], {
     // an invalid card shows the error border while off
     { variant: 'card', class: '[&:has([aria-invalid=true]):not(:has(:checked))]:border-error' },
   ],
-  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'sm' },
 })
 
 /**
@@ -154,7 +157,7 @@ const track = cva(
     defaultVariants: {
       state: 'default',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )
@@ -182,7 +185,7 @@ const knob = cva(
         rounded: 'rounded-full',
       },
     },
-    defaultVariants: { radius: 'none' },
+    defaultVariants: { radius: 'sm' },
   }
 )
 

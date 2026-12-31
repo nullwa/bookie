@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, useEffect, useRef, useState } from 'react'
+import { useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -15,6 +16,7 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * Reduced motion holds the grid still and the label plain; the timer still counts.
  */
 const Loader: FC<Props> = ({ label, timer, since, variant = 'drive', state, size, className, 'aria-label': ariaLabel, ...rest }) => {
+  size = useSize(size)
   const showTimer = timer ?? !!label
   const { delays, dur, round } = PATTERNS[variant]
 

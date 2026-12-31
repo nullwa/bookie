@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -46,8 +47,8 @@ const Calendar: FC<Props> = (props) => {
     name,
     variant,
     state,
-    size,
-    radius,
+    size: sizeProp,
+    radius: radiusProp,
     disabled = false,
     readOnly = false,
     status = true,
@@ -55,6 +56,8 @@ const Calendar: FC<Props> = (props) => {
     children,
     ...rest
   } = props as Props & { value?: Value; defaultValue?: Value; onValueChange?: (v: Value) => void }
+  const size = useSize(sizeProp)
+  const radius = useRadius(radiusProp)
 
   const id = useId()
   const fmt = useMemo(() => formats(locale), [locale])
@@ -831,7 +834,7 @@ const frame = cva('inline-flex flex-col text-foreground-primary data-disabled:op
     { variant: 'card', size: 'md', class: 'p-2.5' },
     { variant: 'card', size: 'lg', class: 'p-3' },
   ],
-  defaultVariants: { variant: 'card', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'card', size: 'md', radius: 'sm' },
 })
 
 /**
@@ -852,7 +855,7 @@ const day = cva(
       size: { sm: 'size-7 text-sm', md: 'size-8 text-sm', lg: 'size-9 text-base' },
       radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' },
     },
-    defaultVariants: { state: 'default', size: 'md', radius: 'none' },
+    defaultVariants: { state: 'default', size: 'md', radius: 'sm' },
   }
 )
 
@@ -866,7 +869,7 @@ const pick = cva([...CELL, 'w-full aria-[current=date]:font-semibold'], {
     size: { sm: 'h-7 text-sm', md: 'h-8 text-sm', lg: 'h-9 text-base' },
     radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' },
   },
-  defaultVariants: { state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { state: 'default', size: 'md', radius: 'sm' },
 })
 
 /**
@@ -874,7 +877,7 @@ const pick = cva([...CELL, 'w-full aria-[current=date]:font-semibold'], {
  */
 export const corner = cva('', {
   variants: { radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' } },
-  defaultVariants: { radius: 'none' },
+  defaultVariants: { radius: 'sm' },
 })
 
 //#endregion

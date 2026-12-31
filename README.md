@@ -2,7 +2,7 @@
 
 Bookie is a booking platform for service businesses: salons, barbers, spas, studios, restaurants. Businesses manage their staff, services, opening hours and bookings; their customers see which times are really free, and book one.
 
-This repository has the API, the web app, and the package they share. The web app is set up, but its pages aren't built yet.
+This repository has the API, the web app, and the package they share. The web app has its home page; the others aren't built yet.
 
 ## Quick start
 

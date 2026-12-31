@@ -4,6 +4,7 @@ import { type ChangeEvent, type ClipboardEvent, type DragEvent, type FC, type Fo
 import { Button } from './button'
 import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -52,6 +53,8 @@ const FileUpload: FC<Props> = ({
   className,
   ...aria
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const autoId = useId()
   const inputId = id ?? autoId
   const labelId = `${inputId}-label`
@@ -822,7 +825,7 @@ const zone = cva(
       { state: 'warning', class: 'ring-warning/20 focus-visible:not-data-invalid:border-warning data-dragging:border-warning data-dragging:bg-warning-alt data-dragging:text-warning-alt-foreground' },
       { state: 'info', class: 'ring-info/20 focus-visible:not-data-invalid:border-info data-dragging:border-info data-dragging:bg-info-alt data-dragging:text-info-alt-foreground' },
     ],
-    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'none' },
+    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'sm' },
   }
 )
 
@@ -839,7 +842,7 @@ const row = cva('flex items-center border border-border bg-surface shadow-xs', {
     },
     radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg' },
   },
-  defaultVariants: { size: 'md', radius: 'none' },
+  defaultVariants: { size: 'md', radius: 'sm' },
 })
 
 /**
@@ -865,7 +868,7 @@ const fill = cva('', {
  */
 const corner = cva('', {
   variants: { radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md' } },
-  defaultVariants: { radius: 'none' },
+  defaultVariants: { radius: 'sm' },
 })
 
 //#endregion

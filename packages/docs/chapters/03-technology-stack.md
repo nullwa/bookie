@@ -36,6 +36,7 @@ Bun installs with the `hoisted` linker, so the repository has a single `node_mod
 | --- | --- | --- | --- |
 | Next.js | 16.5 | Framework: routing, server rendering, bundling with Turbopack | |
 | React | 19.3 | User interface, with the React Compiler | Required by Next.js |
+| Geist, Hedvig Letters Serif | | Fonts of the web application, the second for the largest title. Served by the application itself | |
 | Tailwind CSS | 4.3 | Styles | Required by `@nullwa/ui` |
 | `@nullwa/ui` | 0.2 | React components and theme, copied into `packages/ui` | |
 

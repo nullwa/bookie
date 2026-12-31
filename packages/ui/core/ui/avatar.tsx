@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, useState, type FC } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -11,6 +12,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * tinted disc. The tint also shows behind the photo while it loads.
  */
 const Avatar: FC<Props> = ({ src, fallback, alt, size, radius, className, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   // Track which src failed (not a boolean) so a new src gets a fresh attempt.
   const [failedSrc, setFailedSrc] = useState<string>()
   const showImage = !!src && failedSrc !== src
@@ -62,7 +65,7 @@ const styles = cva(
     },
     defaultVariants: {
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

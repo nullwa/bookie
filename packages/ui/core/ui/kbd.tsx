@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, type ComponentProps, type FC, type ReactNode } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { cva, tm, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -12,6 +13,8 @@ import { cva, tm, type VariantProps } from '../utils/tw-merge'
  * joined by `separator`. Renders `<kbd>`, which screen readers know as keyboard input.
  */
 const Kbd: FC<Props> = ({ keys, separator, children, variant, size, radius, className, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   if (keys?.length) {
     return (
       <kbd data-slot='kbd-group' className={tm('inline-flex items-center gap-1 font-sans text-foreground-muted', className)} {...rest}>
@@ -63,5 +66,5 @@ const styles = cva(['inline-flex w-fit shrink-0 items-center justify-center font
     },
     radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg' },
   },
-  defaultVariants: { variant: 'outline', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'outline', size: 'md', radius: 'sm' },
 })

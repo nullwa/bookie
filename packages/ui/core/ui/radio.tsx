@@ -4,6 +4,7 @@ import { type ChangeEvent, type ComponentProps, type FC, type FormEvent, createC
 import { CARD, CARD_VARIANTS, type ChoiceName, ChoiceText, FOCUS, INPUT, labelledBy, ROW } from './checkbox'
 import { FieldMessage, type FieldTexts, messageId } from './field-message'
 import { Label } from './label'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -19,6 +20,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The group, with its label and messages if it has any.
  */
 const RadioGroup: FC<GroupProps> = ({ name, value, defaultValue, onValueChange, disabled, label, description, error, validate, required, orientation = 'vertical', variant, placement, state, size, radius, ref, className, children, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const autoName = useId()
   const groupName = name ?? autoName
   const shared = useMemo(() => ({ name: groupName, value, defaultValue, onValueChange, disabled, required, variant, placement, state, size, radius }), [groupName, value, defaultValue, onValueChange, disabled, required, variant, placement, state, size, radius])
@@ -116,8 +119,8 @@ const Radio: FC<Props> = ({ value, label, description, variant, placement, state
   variant ??= ctx.variant
   placement ??= ctx.placement
   state ??= ctx.state
-  size ??= ctx.size
-  radius ??= ctx.radius
+  size = useSize(size ?? ctx.size)
+  radius = useRadius(radius ?? ctx.radius, 'lg')
 
   const autoId = useId()
   const inputId = id ?? autoId
@@ -298,7 +301,7 @@ const root = cva(['group/radio', ROW], {
     // an invalid card shows the error border while unchecked
     { variant: 'card', class: '[&:has([aria-invalid=true]):not(:has(:checked))]:border-error' },
   ],
-  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'sm' },
 })
 
 /**

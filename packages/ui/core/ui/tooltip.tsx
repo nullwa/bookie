@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type FocusEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useRef } from 'react'
 import { followAnchor, placeBeside, type Side } from '../utils/position'
+import { useRadius } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -22,6 +23,7 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The trigger and its tooltip.
  */
 const Tooltip: FC<Props> = ({ content, children, side = 'top', align = 'center', delay = 400, disabled, arrow = true, radius, className, triggerClassName, ...rest }) => {
+  radius = useRadius(radius, 'lg')
   const id = useId()
   const wrapper = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLSpanElement>(null)
@@ -238,7 +240,7 @@ const styles = cva(
         lg: 'rounded-lg',
       },
     },
-    defaultVariants: { radius: 'none' },
+    defaultVariants: { radius: 'sm' },
   }
 )
 

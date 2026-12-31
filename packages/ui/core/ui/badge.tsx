@@ -1,6 +1,7 @@
 'use client'
 
 import { type ReactNode, type ComponentProps, type FC } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { cva, tm, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -8,6 +9,8 @@ import { cva, tm, type VariantProps } from '../utils/tw-merge'
  * Figma source: → Badge;
  */
 const Badge: FC<Props> = ({ label, count, prefix, suffix, state, variant, size, radius, className, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const hasLabel = !!label?.trim()
   const hasCount = count !== undefined
   if (!hasLabel && !hasCount && !prefix && !suffix) return null
@@ -100,7 +103,7 @@ const styles = cva(
       state: 'default',
       variant: 'solid',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

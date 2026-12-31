@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Checkbox } from './checkbox'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -35,14 +36,16 @@ const Tree: FC<Props> = (props) => {
     name,
     labels,
     state = 'default',
-    size = 'md',
-    radius = 'none',
+    size: sizeProp,
+    radius: radiusProp,
     className,
     onClick,
     onKeyDown,
     onFocus,
     ...rest
   } = props as AllProps
+  const size = useSize(sizeProp)
+  const radius = useRadius(radiusProp, 'lg')
 
   const multiple = mode === 'multiple'
   const root = useRef<HTMLUListElement>(null)
@@ -472,7 +475,7 @@ const row = cva(
       },
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg' },
     },
-    defaultVariants: { state: 'default', size: 'md', radius: 'none' },
+    defaultVariants: { state: 'default', size: 'md', radius: 'sm' },
   }
 )
 

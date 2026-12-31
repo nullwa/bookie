@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from './button'
 import { followAnchor, placeBeside, type Side } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -42,6 +43,8 @@ const Popover: FC<Props> = ({
   triggerClassName,
   ...rest
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const id = useId()
   const titleId = `${id}-title`
   const descriptionId = `${id}-description`
@@ -360,7 +363,7 @@ export const panelStyles = cva(
         lg: 'rounded-lg',
       },
     },
-    defaultVariants: { size: 'md', radius: 'none' },
+    defaultVariants: { size: 'md', radius: 'sm' },
   }
 )
 

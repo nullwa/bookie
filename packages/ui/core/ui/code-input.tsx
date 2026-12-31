@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type MouseEvent, useRef, useState } from 'react'
 import { FieldMessage } from './field-message'
 import { Label } from './label'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 import { type FieldName, type FieldProps, useValidation } from '../utils/validation'
 
@@ -55,6 +56,8 @@ const CodeInput: FC<Props> = ({
   onPaste,
   ...rest
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const t = { ...LABELS, ...labelsProp }
 
   // what the boxes show: the controlled value, or a copy of what is in the field
@@ -335,7 +338,7 @@ const styles = cva(
       variant: 'outline',
       state: 'default',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

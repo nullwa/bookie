@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type ReactNode, useEffect, useRef } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -17,6 +18,10 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * skeleton on the page pulses or shines in step. With reduced motion they stay still.
  */
 const Skeleton: FC<Props> = ({ shape = 'block', lines = 1, loading = true, animation = 'pulse', size, radius, className, children, ...rest }) => {
+  size = useSize(size)
+  // a block is often large: a `pill` theme rounds it, but doesn't make it an oval
+  const themed = useRadius(undefined, 'lg')
+  radius ??= themed
   const root = useRef<HTMLDivElement>(null)
   const wraps = children !== undefined
 
@@ -103,7 +108,7 @@ const styles = cva('block shrink-0 bg-surface-tertiary', {
       rounded: 'rounded-full',
     },
   },
-  defaultVariants: { radius: 'none' },
+  defaultVariants: { radius: 'sm' },
 })
 
 /** a soft band of light, half the bone's width, moved by the animation */

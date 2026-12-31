@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, useEffect } from 'react'
 import { FieldMessage, type FieldTexts } from './field-message'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 import { type FieldProps, useValidation } from '../utils/validation'
 
@@ -21,6 +22,8 @@ import { type FieldProps, useValidation } from '../utils/validation'
  * @returns The control and its label.
  */
 const Checkbox: FC<Props> = ({ label, description, error, validate, required, onChange, onInvalid, indeterminate = false, variant, placement, state, size, radius, id, className, ref, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const { inner, fieldId, message, field } = useValidation<HTMLInputElement>({ ...rest, id, description, error, rule: validate && ((el) => validate(el.checked)), showOn: 'change', onChange, onInvalid, ref })
 
   // `indeterminate` has no HTML attribute: it can only be set on the element
@@ -232,7 +235,7 @@ const root = cva(['group/checkbox', ROW], {
     // an invalid card shows the error border while unchecked
     { variant: 'card', class: '[&:has([aria-invalid=true]):not(:has(:checked,:indeterminate))]:border-error' },
   ],
-  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'default', placement: 'start', state: 'default', size: 'md', radius: 'sm' },
 })
 
 /**
@@ -315,7 +318,7 @@ const styles = cva(
     defaultVariants: {
       state: 'default',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

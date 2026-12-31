@@ -6,7 +6,7 @@ Bookie is one API over one PostgreSQL database. This chapter describes how it is
 
 ```mermaid
 flowchart LR
-    web[Next.js web application<br/>pages planned]
+    web[Next.js web application<br/>home page only]
     subgraph Server
         api[NestJS API on Bun]
         files[(Pictures)]
@@ -42,6 +42,7 @@ bookie/
 │   └── client/
 │       ├── next.config.ts    # settings of Next.js
 │       ├── app/              # pages and layouts
+│       ├── components/       # shared pieces, and one folder per page
 │       └── public/           # static files
 ├── packages/
 │   ├── kit/                  # @bookie/kit

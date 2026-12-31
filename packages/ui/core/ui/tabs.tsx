@@ -1,6 +1,7 @@
 'use client'
 
 import { Children, type ComponentProps, type FC, type KeyboardEvent, type ReactElement, type ReactNode, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -19,6 +20,8 @@ declare const process: { env: { NODE_ENV?: string } }
  * Home and End to jump. An indicator slides from the old tab to the new one.
  */
 const Tabs: FC<Props> = ({ value, defaultValue, onValueChange, activation = 'auto', orientation = 'horizontal', variant, state, size, radius, fullWidth, children, className, listClassName, 'aria-label': ariaLabel, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const id = useId()
   const tabs = Children.toArray(children).filter((c): c is ReactElement<TabProps> => isValidElement(c) && (c.props as TabProps).value !== undefined)
   if (process.env.NODE_ENV !== 'production' && tabs.length !== Children.count(children)) console.warn('[Tabs]: put only <Tab value="…"> elements directly inside <Tabs>.')
@@ -255,7 +258,7 @@ const listStyle = cva('relative isolate flex', {
     { variant: 'segment', radius: 'lg', class: 'rounded-xl' },
     { variant: 'segment', radius: 'rounded', class: 'rounded-full' },
   ],
-  defaultVariants: { variant: 'underline', orientation: 'horizontal', radius: 'none', fullWidth: false },
+  defaultVariants: { variant: 'underline', orientation: 'horizontal', radius: 'sm', fullWidth: false },
 })
 
 const indicatorStyle = cva(
@@ -288,7 +291,7 @@ const indicatorStyle = cva(
       { variant: ['underline', 'pill'], state: 'warning', class: 'bg-warning' },
       { variant: ['underline', 'pill'], state: 'error', class: 'bg-error' },
     ],
-    defaultVariants: { variant: 'underline', state: 'default', orientation: 'horizontal', radius: 'none' },
+    defaultVariants: { variant: 'underline', state: 'default', orientation: 'horizontal', radius: 'sm' },
   }
 )
 
@@ -338,6 +341,6 @@ const tabStyle = cva(
       { variant: 'pill', state: 'warning', class: 'data-selected:text-warning-foreground' },
       { variant: 'pill', state: 'error', class: 'data-selected:text-error-foreground' },
     ],
-    defaultVariants: { variant: 'underline', state: 'default', size: 'md', radius: 'none', fullWidth: false, orientation: 'horizontal' },
+    defaultVariants: { variant: 'underline', state: 'default', size: 'md', radius: 'sm', fullWidth: false, orientation: 'horizontal' },
   }
 )

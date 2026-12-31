@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type ReactNode, createContext, useContext, useMemo } from 'react'
 import { Badge } from './badge'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -18,6 +19,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The list.
  */
 const Timeline: FC<Props> = ({ layout = 'stacked', variant, state, size, radius, labels, className, children, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const shared = useMemo(() => ({ layout, variant, state, size, radius, labels }), [layout, variant, state, size, radius, labels])
   return (
     <TimelineContext.Provider value={shared}>
@@ -247,7 +250,7 @@ const dot = cva('block shrink-0', {
     size: { sm: 'size-2', md: 'size-2.5', lg: 'size-3' },
     radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-xs', lg: 'rounded-sm', rounded: 'rounded-full' },
   },
-  defaultVariants: { state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { state: 'default', size: 'md', radius: 'sm' },
 })
 
 /**

@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type MouseEvent, type ReactElement, type ReactNode, Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Checkbox } from './checkbox'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -41,6 +42,8 @@ const Table: FC<Props> = ({
   children,
   ...rest
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const id = useId()
   const captionId = `${id}-caption`
 
@@ -100,7 +103,8 @@ const Table: FC<Props> = ({
       if (key) keys[key] = count
       count += cell.colSpan
     }
-    setMeasured((prev) => (prev && prev.count === count && sameKeys(prev.keys, keys) ? prev : { keys, count }))
+    // set only when it changed: this runs after every render, and an update that keeps the same value still counts as one
+    if (!measured || measured.count !== count || !sameKeys(measured.keys, keys)) setMeasured({ keys, count })
   })
 
   // scrolling: focusable only when it scrolls, so keyboard users can scroll it with the arrow keys;
@@ -614,7 +618,7 @@ const wrap = cva('relative flex w-full flex-col', {
     { variant: 'card', radius: 'md', class: 'rounded-md' },
     { variant: 'card', radius: 'lg', class: 'rounded-lg' },
   ],
-  defaultVariants: { variant: 'default', radius: 'none' },
+  defaultVariants: { variant: 'default', radius: 'sm' },
 })
 
 const SCROLL = tm(

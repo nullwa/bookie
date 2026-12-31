@@ -1,23 +1,25 @@
+import { ThemeProvider } from '@bookie/ui/theme'
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Geist, Hedvig_Letters_Serif } from 'next/font/google'
 import './globals.css'
 
 //#region Fonts
 
 /**
- * The font of the text, read by Tailwind's `font-sans`.
+ * The font of the application, read by Tailwind's `font-sans`.
  */
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const geist = Geist({
+  variable: '--font-geist',
   subsets: ['latin'],
 })
 
 /**
- * The font of code and figures, read by Tailwind's `font-mono`.
+ * The font of the largest words, read by Tailwind's `font-display`.
  */
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const hedvig = Hedvig_Letters_Serif({
+  variable: '--font-hedvig',
   subsets: ['latin'],
+  weight: '400',
 })
 
 //#endregion
@@ -28,8 +30,8 @@ const geistMono = Geist_Mono({
  * The title and description of every page that doesn't set its own.
  */
 export const metadata: Metadata = {
-  title: 'Bookie',
-  description: 'Find a business, see its free times and book one.',
+  title: 'Bookie: booking software for salons, clinics, restaurants and courts',
+  description: 'Customers see the times that are really free and book one. You approve each booking, and nobody on your team is booked twice.',
 }
 
 //#endregion
@@ -37,7 +39,7 @@ export const metadata: Metadata = {
 //#region Layout
 
 /**
- * The frame around every page: the document, its fonts and its global styles.
+ * The frame around every page: the document, its fonts, its global styles, and the size and corners of its components.
  *
  * @param props - The layout's props
  * @param props.children - The page to show
@@ -45,8 +47,12 @@ export const metadata: Metadata = {
  */
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${geist.variable} ${hedvig.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col">
+        <ThemeProvider size="compact" radius="smooth">
+          {children}
+        </ThemeProvider>
+      </body>
     </html>
   )
 }

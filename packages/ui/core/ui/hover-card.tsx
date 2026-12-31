@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type FocusEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ARROW, BODY, FOCUSABLE, PAD, panelStyles } from './popover'
 import { followAnchor, placeBeside, type Side } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -22,6 +23,8 @@ import { tm, type VariantProps } from '../utils/tw-merge'
  * @returns The trigger and its card.
  */
 const HoverCard: FC<Props> = ({ content, children, side = 'bottom', align = 'start', delay = 500, closeDelay = 200, onOpenChange, arrow = false, disabled = false, size, radius, className, triggerClassName, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const id = useId()
   const wrapper = useRef<HTMLSpanElement>(null)
   const card = useRef<HTMLSpanElement>(null)

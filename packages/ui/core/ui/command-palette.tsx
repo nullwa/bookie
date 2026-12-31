@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Kbd } from './kbd'
 import { type DialogProps, useDialog } from '../utils/dialog'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -24,6 +25,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The trigger and the palette.
  */
 const CommandPalette: FC<Props> = ({ items, onAction, trigger, open: openProp, defaultOpen, onOpenChange, shortcut = 'mod+k', hints = true, labels: labelsProp, size, radius, className, triggerClassName, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const t = { ...LABELS, ...labelsProp }
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -407,7 +410,7 @@ const styles = cva(
       size: { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-2xl' },
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-xl' },
     },
-    defaultVariants: { size: 'md', radius: 'none' },
+    defaultVariants: { size: 'md', radius: 'sm' },
   }
 )
 
@@ -423,7 +426,7 @@ const option = cva(['flex w-full shrink-0 cursor-pointer items-center gap-2 text
     },
     radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg' },
   },
-  defaultVariants: { size: 'md', radius: 'none' },
+  defaultVariants: { size: 'md', radius: 'sm' },
 })
 
 //#endregion

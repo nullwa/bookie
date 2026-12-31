@@ -5,6 +5,7 @@ import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
 import { Separator } from './separator'
 import { EDGE, followAnchor, placeBeside, roomAround, windowSize } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -54,13 +55,15 @@ const Select: FC<Props> = (props) => {
     maxHeight = 288,
     variant,
     state,
-    size,
-    radius,
+    size: sizeProp,
+    radius: radiusProp,
     className,
     'aria-label': ariaLabel,
     id,
     ...rest
   } = props as AllProps
+  const size = useSize(sizeProp)
+  const radius = useRadius(radiusProp)
   const t = { ...LABELS, ...labelsProp }
 
   const isMenu = mode === 'menu'
@@ -959,7 +962,7 @@ const styles = cva(
       { variant: ['outline', 'filled'], state: 'warning', class: 'border-warning ring-warning/20' },
       { variant: ['outline', 'filled'], state: 'info', class: 'border-info ring-info/20' },
     ],
-    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'none' },
+    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'sm' },
   }
 )
 
@@ -979,7 +982,7 @@ const popover = cva(
       // one step rounder than the options inside it
       radius: { none: 'rounded-none', sm: 'rounded-md', md: 'rounded-lg', lg: 'rounded-xl', rounded: 'rounded-xl' },
     },
-    defaultVariants: { radius: 'none' },
+    defaultVariants: { radius: 'sm' },
   }
 )
 

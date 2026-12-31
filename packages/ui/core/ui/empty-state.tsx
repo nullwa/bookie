@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type ReactNode } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { cva, tm, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -11,23 +12,28 @@ import { cva, tm, type VariantProps } from '../utils/tw-merge'
  * is missing, a line on why or what to do, and the action that fills it. Also for no search
  * results, and for an error that left nothing to show.
  */
-const EmptyState: FC<Props> = ({ icon, title, description, actions, titleAs: Heading = 'h3', children, variant, size, radius, className, ...rest }) => (
-  <div data-slot='empty-state' className={tm(styles({ variant, size, radius }), className)} {...rest}>
-    {icon && (
-      <div aria-hidden='true' className={tm('flex shrink-0 items-center justify-center bg-surface-secondary text-foreground-muted', ICON[size ?? 'md'], ICON_RADIUS[radius ?? 'none'])}>
-        {icon}
-      </div>
-    )}
-    {(title || description) && (
-      <div className='flex max-w-md flex-col gap-1'>
-        {title && <Heading className={tm('font-semibold text-foreground-primary', TITLE[size ?? 'md'])}>{title}</Heading>}
-        {description && <p className='text-base text-foreground-muted'>{description}</p>}
-      </div>
-    )}
-    {children}
-    {actions && <div className='flex flex-wrap items-center justify-center gap-2'>{actions}</div>}
-  </div>
-)
+const EmptyState: FC<Props> = ({ icon, title, description, actions, titleAs: Heading = 'h3', children, variant, size, radius, className, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
+
+  return (
+    <div data-slot='empty-state' className={tm(styles({ variant, size, radius }), className)} {...rest}>
+      {icon && (
+        <div aria-hidden='true' className={tm('flex shrink-0 items-center justify-center bg-surface-secondary text-foreground-muted', ICON[size ?? 'md'], ICON_RADIUS[radius])}>
+          {icon}
+        </div>
+      )}
+      {(title || description) && (
+        <div className='flex max-w-md flex-col gap-1'>
+          {title && <Heading className={tm('font-semibold text-foreground-primary', TITLE[size ?? 'md'])}>{title}</Heading>}
+          {description && <p className='text-base text-foreground-muted'>{description}</p>}
+        </div>
+      )}
+      {children}
+      {actions && <div className='flex flex-wrap items-center justify-center gap-2'>{actions}</div>}
+    </div>
+  )
+}
 EmptyState.displayName = 'EmptyState'
 export { EmptyState }
 
@@ -66,5 +72,5 @@ const styles = cva('flex w-full flex-col items-center justify-center text-center
     },
     radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-xl', rounded: 'rounded-xl' },
   },
-  defaultVariants: { variant: 'plain', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'plain', size: 'md', radius: 'sm' },
 })

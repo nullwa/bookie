@@ -5,6 +5,7 @@ import { Calendar, CELL, clamp, clampISO, corner, type DateRange, FILL, GHOST, p
 import { FieldMessage, messageId } from './field-message'
 import { Label } from './label'
 import { followAnchor, placeBeside } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -44,8 +45,8 @@ const DatePicker: FC<Props> = (props) => {
     placeholder,
     variant,
     state,
-    size,
-    radius,
+    size: sizeProp,
+    radius: radiusProp,
     id,
     name,
     value,
@@ -62,6 +63,8 @@ const DatePicker: FC<Props> = (props) => {
     className,
     ...aria
   } = props as AllProps
+  const size = useSize(sizeProp)
+  const radius = useRadius(radiusProp)
   const isRange = mode === 'range'
   // a range is always of dates
   const kind = isRange ? 'date' : type
@@ -1092,7 +1095,7 @@ const styles = cva(
       { state: 'warning', class: 'border-warning hover:not-data-invalid:not-has-[input:focus]:border-warning-hover ring-warning/20' },
       { state: 'info', class: 'border-info hover:not-data-invalid:not-has-[input:focus]:border-info-hover ring-info/20' },
     ],
-    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'none' },
+    defaultVariants: { variant: 'outline', state: 'default', size: 'md', radius: 'sm' },
   }
 )
 
@@ -1113,7 +1116,7 @@ const popover = cva(
       // one step rounder than the days inside it
       radius: { none: 'rounded-none', sm: 'rounded-md', md: 'rounded-lg', lg: 'rounded-xl', rounded: 'rounded-xl' },
     },
-    defaultVariants: { size: 'md', radius: 'none' },
+    defaultVariants: { size: 'md', radius: 'sm' },
   }
 )
 
@@ -1127,7 +1130,7 @@ const slot = cva([...CELL, 'w-full shrink-0 px-2'], {
     size: { sm: 'h-7 text-sm', md: 'h-8 text-sm', lg: 'h-9 text-base' },
     radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md', rounded: 'rounded-full' },
   },
-  defaultVariants: { state: 'default', size: 'md', radius: 'none' },
+  defaultVariants: { state: 'default', size: 'md', radius: 'sm' },
 })
 
 //#endregion

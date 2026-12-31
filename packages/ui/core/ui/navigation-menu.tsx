@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { followAnchor, placeBeside } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -25,6 +26,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The navigation, with its panel.
  */
 const NavigationMenu: FC<Props> = ({ items, orientation = 'horizontal', hover = true, size, radius, className, 'aria-label': ariaLabel = 'Main', ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const vertical = orientation === 'vertical'
   const id = useId()
   const nav = useRef<HTMLElement>(null)
@@ -539,7 +542,7 @@ const topStyles = cva(
       // in a column every item is full width, so the hover tints line up
       orientation: { horizontal: null, vertical: 'flex w-full justify-start text-start' },
     },
-    defaultVariants: { size: 'md', radius: 'none', orientation: 'horizontal' },
+    defaultVariants: { size: 'md', radius: 'sm', orientation: 'horizontal' },
   }
 )
 
@@ -563,7 +566,7 @@ const panelStyles = cva(
       // one step rounder than the links inside it
       radius: { none: 'rounded-none', sm: 'rounded-md', md: 'rounded-lg', lg: 'rounded-xl', rounded: 'rounded-xl' },
     },
-    defaultVariants: { radius: 'none' },
+    defaultVariants: { radius: 'sm' },
   }
 )
 
@@ -581,7 +584,7 @@ const linkStyles = cva(
       size: { sm: 'p-2 text-sm', md: 'p-2.5 text-base', lg: 'p-3 text-base' },
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', rounded: 'rounded-lg' },
     },
-    defaultVariants: { size: 'md', radius: 'none' },
+    defaultVariants: { size: 'md', radius: 'sm' },
   }
 )
 

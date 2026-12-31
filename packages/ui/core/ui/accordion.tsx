@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type KeyboardEvent, type ReactNode, createContext, useCallback, useContext, useId, useMemo, useState } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -19,6 +20,8 @@ declare const process: { env: { NODE_ENV?: string } }
  * and screen readers work as they expect. A closed panel is `inert`: nothing in it can be focused.
  */
 const Accordion: FC<Props> = ({ type = 'single', value, defaultValue, onValueChange, collapsible = true, variant, size, radius, placement, indicator, headingLevel = 3, className, children, onKeyDown, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   // one list of open values for both types: a single accordion just never holds more than one
   const controlled = value !== undefined
   const [own, setOwn] = useState<string[]>(() => toList(defaultValue))
@@ -232,7 +235,7 @@ const root = cva('flex w-full flex-col', {
     { variant: 'card', radius: 'md', class: 'rounded-md' },
     { variant: 'card', radius: 'lg', class: 'rounded-lg' },
   ],
-  defaultVariants: { variant: 'default', radius: 'none' },
+  defaultVariants: { variant: 'default', radius: 'sm' },
 })
 
 const item = cva('group/item data-disabled:opacity-60', {
@@ -250,7 +253,7 @@ const item = cva('group/item data-disabled:opacity-60', {
     { variant: 'separated', radius: 'md', class: 'rounded-md' },
     { variant: 'separated', radius: 'lg', class: 'rounded-lg' },
   ],
-  defaultVariants: { variant: 'default', radius: 'none' },
+  defaultVariants: { variant: 'default', radius: 'sm' },
 })
 
 const trigger = cva(

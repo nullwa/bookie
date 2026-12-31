@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type ReactNode } from 'react'
 import { Tooltip } from './tooltip'
+import { useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -24,6 +25,7 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The label, inside a row when it has a `hint` or a `suffix`.
  */
 const Label: FC<Props> = ({ as = 'label', required = false, optional = false, hint, hintLabel, suffix, size, disabled = false, className, children, ...rest }) => {
+  size = useSize(size)
   // one type for the three tags: they take the same props here
   const Tag = as as 'label'
   const isLabel = as === 'label'

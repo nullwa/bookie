@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, useCallback, useEffect, useId, useLayoutEffect, useState } from 'react'
 import { FieldMessage } from './field-message'
 import { Label } from './label'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 import { type FieldName, type FieldProps, useValidation } from '../utils/validation'
 
@@ -49,6 +50,8 @@ const Textarea: FC<Props> = ({
   onInvalid,
   ...rest
 }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const t = { ...LABELS, ...labelsProp }
 
   // ─── the count: from the controlled value, or kept here ───────────────────────
@@ -283,7 +286,7 @@ const styles = cva(
       variant: 'outline',
       state: 'default',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

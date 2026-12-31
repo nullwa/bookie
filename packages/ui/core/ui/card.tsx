@@ -1,6 +1,7 @@
 'use client'
 
 import { type ComponentProps, type FC, type ReactNode, useId } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { cva, tm, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -15,6 +16,8 @@ import { cva, tm, type VariantProps } from '../utils/tw-merge'
  * `footer` sit above the link and stay clickable on their own; the space around them is still the link.
  */
 const Card: FC<Props> = ({ media, title, description, action, footer, href, titleAs: Heading = 'h3', children, variant, size, radius, className, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const id = useId()
   const titleId = `${id}-title`
   const descriptionId = `${id}-description`
@@ -118,6 +121,6 @@ const styles = cva(
       size: { sm: 'text-sm', md: null, lg: null },
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-xl' },
     },
-    defaultVariants: { variant: 'outline', size: 'md', radius: 'none' },
+    defaultVariants: { variant: 'outline', size: 'md', radius: 'sm' },
   }
 )

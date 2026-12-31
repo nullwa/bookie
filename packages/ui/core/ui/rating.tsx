@@ -4,6 +4,7 @@ import { type ComponentProps, type FC, type ReactNode, useEffect, useId, useRef,
 import { INPUT } from './checkbox'
 import { type FieldTexts } from './field-message'
 import { RadioGroup } from './radio'
+import { useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -199,6 +200,7 @@ const PRESSABLE = ['has-focus-visible:outline-2 has-focus-visible:outline-solid 
  * @returns The stars.
  */
 const Score = ({ readOnly: _, value, max = 5, icon, showValue, locale, labels, state, size, className, ...rest }: ScoreProps) => {
+  size = useSize(size)
   const score = clamp(value, max)
   return (
     <div role='img' aria-label={{ ...LABELS, ...labels }.score(round(score), max)} data-slot='rating' className={tm(ROW, className)} {...rest}>
@@ -217,6 +219,7 @@ const Score = ({ readOnly: _, value, max = 5, icon, showValue, locale, labels, s
  * @returns The stars, with the label and messages if it has any.
  */
 const Picker = ({ readOnly: _, value, defaultValue = 0, onValueChange, max = 5, step = 1, clearable, icon, showValue, locale, labels, name, required, validate, disabled, state, size, className, ...rest }: PickerProps) => {
+  size = useSize(size)
   const autoName = useId()
   const t = { ...LABELS, ...labels }
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, type ComponentProps, type ReactNode, type FC } from 'react'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 /**
@@ -15,7 +16,8 @@ declare const process: { env: { NODE_ENV?: string } }
 const Button: FC<Props> = ({ label, prefix, suffix, loading, disabled, size, state, variant, radius, type = 'button', className, ...rest }) => {
   // inside a ButtonGroup, props left out fall back to the group's (empty everywhere else)
   const { size: groupSize, state: groupState, variant: groupVariant, grouped } = useContext(ButtonContext)
-  size ??= groupSize
+  size = useSize(size ?? groupSize)
+  radius = useRadius(radius)
   state ??= groupState
   variant ??= groupVariant
   const hasText = !!label?.trim()
@@ -151,7 +153,7 @@ const styles = cva(
       state: 'default',
       variant: 'solid',
       size: 'md',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )

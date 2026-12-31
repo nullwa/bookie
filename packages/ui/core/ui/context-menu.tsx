@@ -3,6 +3,7 @@
 import { type ComponentProps, type FC, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Separator } from './separator'
 import { EDGE, moveTo, placeBeside, windowSize } from '../utils/position'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Components
@@ -24,6 +25,8 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @returns The area, with its menu.
  */
 const ContextMenu: FC<Props> = ({ items, onAction, children, disabled, size, radius, className, triggerClassName, 'aria-label': ariaLabel = 'Actions', ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius)
   const wrapper = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<Anchor | null>(null)
   // the value of the item whose submenu is open, one per level
@@ -142,7 +145,7 @@ const ContextMenu: FC<Props> = ({ items, onAction, children, disabled, size, rad
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const typed = useRef({ text: '', at: 0 })
   const focusSub = useRef(false)
-  const shared: Shared = { size: size ?? 'md', radius: radius ?? 'none', path, setPath, activate, close, hoverTimer, typed, focusSub }
+  const shared: Shared = { size: size ?? 'md', radius, path, setPath, activate, close, hoverTimer, typed, focusSub }
 
   return (
     <div
@@ -573,7 +576,7 @@ const menu = cva(
       // one step rounder than the items inside it
       radius: { none: 'rounded-none', sm: 'rounded-md', md: 'rounded-lg', lg: 'rounded-xl', rounded: 'rounded-xl' },
     },
-    defaultVariants: { radius: 'none' },
+    defaultVariants: { radius: 'sm' },
   }
 )
 
@@ -597,7 +600,7 @@ const itemStyles = cva(
       radius: { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', rounded: 'rounded-lg' },
       destructive: { true: 'text-error-alt-foreground focus:bg-error-alt', false: null },
     },
-    defaultVariants: { size: 'md', radius: 'none', destructive: false },
+    defaultVariants: { size: 'md', radius: 'sm', destructive: false },
   }
 )
 

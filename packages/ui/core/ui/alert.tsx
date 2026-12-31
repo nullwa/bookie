@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type FC, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from './button'
+import { useRadius, useSize } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 //#region Component
@@ -24,7 +25,9 @@ import { tm, cva, type VariantProps } from '../utils/tw-merge'
  * @param props The title and details, the actions, how it is hidden, the look, and every attribute of `<div>`.
  * @returns The alert, or `null` once it is hidden.
  */
-const Alert: FC<Props> = ({ title, children, icon, actions, layout = 'stacked', open, dismissible, onDismiss, dismissLabel = 'Dismiss', variant = 'default', state = 'info', size = 'md', radius = 'none', role, className, onKeyDown, ...rest }) => {
+const Alert: FC<Props> = ({ title, children, icon, actions, layout = 'stacked', open, dismissible, onDismiss, dismissLabel = 'Dismiss', variant = 'default', state = 'info', size, radius, role, className, onKeyDown, ...rest }) => {
+  size = useSize(size)
+  radius = useRadius(radius, 'lg')
   const ref = useRef<HTMLDivElement>(null)
   const [dismissed, setDismissed] = useState(false)
   const shown = open ?? !dismissed
@@ -324,7 +327,7 @@ const styles = cva('flex w-full items-start border text-foreground-primary', {
     { variant: 'solid', state: 'warning', class: 'border-warning bg-warning text-warning-foreground' },
     { variant: 'solid', state: 'error', class: 'border-error bg-error text-error-foreground' },
   ],
-  defaultVariants: { variant: 'default', state: 'info', size: 'md', radius: 'none' },
+  defaultVariants: { variant: 'default', state: 'info', size: 'md', radius: 'sm' },
 })
 
 /**
@@ -369,7 +372,7 @@ const heading = cva('', {
  */
 const corner = cva('', {
   variants: { radius: { none: 'rounded-none', sm: 'rounded-xs', md: 'rounded-sm', lg: 'rounded-md' } },
-  defaultVariants: { radius: 'none' },
+  defaultVariants: { radius: 'sm' },
 })
 
 //#endregion

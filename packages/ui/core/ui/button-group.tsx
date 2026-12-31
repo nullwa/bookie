@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, type ComponentProps, type FC } from 'react'
+import { useRadius } from '../utils/theme'
 import { tm, cva, type VariantProps } from '../utils/tw-merge'
 
 import { ButtonContext, type ButtonDefaults } from './button'
@@ -13,6 +14,7 @@ import { ButtonContext, type ButtonDefaults } from './button'
  * and `size`, `state` and `variant` are passed down as defaults (a button's own prop still wins).
  */
 const ButtonGroup: FC<Props> = ({ orientation = 'horizontal', radius, size, state, variant, className, children, ...rest }) => {
+  radius = useRadius(radius)
   const shared = useMemo(() => ({ size, state, variant, grouped: true }), [size, state, variant])
 
   return (
@@ -40,6 +42,8 @@ const styles = cva(
     'inline-flex isolate w-fit',
     // every inner corner is square; the outer ones get the group radius below
     '*:rounded-none',
+    // a button in a wrapper, such as a popover's trigger, takes the corners given to the wrapper
+    '[&>*>button]:rounded-[inherit]',
     // the hovered or focused button sits on top so its full border and focus ring show
     '*:hover:z-10 *:focus-visible:z-20',
   ],
@@ -65,7 +69,7 @@ const styles = cva(
     ],
     defaultVariants: {
       orientation: 'horizontal',
-      radius: 'none',
+      radius: 'sm',
     },
   }
 )
