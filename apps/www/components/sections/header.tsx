@@ -1,3 +1,5 @@
+'use client'
+
 import { useI18N } from '@/providers/i18n-provider'
 import { LINKS } from '@/config/links'
 import { Logo } from '@/components/shared/logo'
