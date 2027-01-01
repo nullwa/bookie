@@ -2,6 +2,7 @@ import { Avatar } from '@bookie/ui/avatar'
 import { Button } from '@bookie/ui/button'
 import { Card } from '@bookie/ui/card'
 import { Switch } from '@bookie/ui/switch'
+import { Tab, Tabs } from '@bookie/ui/tabs'
 import { ThemeProvider, type ThemeRadius } from '@bookie/ui/theme'
 import { Toggle } from '@bookie/ui/toggle'
 import Image from 'next/image'
@@ -58,6 +59,11 @@ const LAYOUTS = {
 }
 
 /**
+ * The panels of choices, in order. On phones they're tabs, and only one is open.
+ */
+const PANELS = ['layout', 'customise', 'details'] as const
+
+/**
  * The page before the visitor changes it.
  */
 const START = {
@@ -74,7 +80,8 @@ const START = {
 //#region Customiser
 
 /**
- * A booking page between two panels of choices. Every choice changes the page at once.
+ * A booking page among three panels of choices. Every choice changes the page at once.
+ * On phones one panel is open at a time, above the page, so the change is seen without scrolling.
  * A new trade brings its own colour and name style, and keeps the other choices.
  *
  * @returns The choices and the page
@@ -83,14 +90,24 @@ export function Customiser() {
   const { page: text, words } = useI18N().t
   const { look, setLook } = useLook()
   const [page, setPage] = useState(START)
+  const [panel, setPanel] = useState<string>('customise')
+  const closed = (name: (typeof PANELS)[number]) => (panel === name ? '' : 'max-desk:hidden')
   const change = (choice: Partial<typeof START>) => setPage((current) => ({ ...current, ...choice }))
   const colour = look.colour ?? TRADES[look.trade].colour
   const nameStyle = look.nameStyle ?? TRADES[look.trade].nameStyle
 
   return (
     <div className='grid grid-cols-1 overflow-hidden rounded-xl border border-separator bg-white desk:grid-cols-[270px_minmax(0,1fr)_236px]'>
-      <div className='grid gap-3.5 border-b border-separator p-6 desk:col-span-3 desk:grid-cols-[200px_minmax(0,1fr)] desk:items-center desk:py-4'>
-        <strong className='text-lg leading-normal font-semibold'>{text.layout}</strong>
+      <div className='px-6 pt-5 desk:hidden'>
+        <Tabs value={panel} onValueChange={setPanel} fullWidth aria-label={text.badge}>
+          {PANELS.map((name) => (
+            <Tab key={name} value={name} label={text[name]} />
+          ))}
+        </Tabs>
+      </div>
+
+      <div className={`grid gap-3.5 p-6 desk:col-span-3 desk:grid-cols-[232px_minmax(0,1fr)] desk:items-center desk:border-b desk:border-separator desk:py-4 ${closed('layout')}`}>
+        <strong className='max-desk:hidden text-lg leading-normal font-semibold'>{text.layout}</strong>
         <div className='grid grid-cols-2 gap-1.5 desk:grid-cols-4'>
           {keys(LAYOUTS).map((layout) => (
             <Toggle
@@ -109,8 +126,8 @@ export function Customiser() {
         </div>
       </div>
 
-      <div className='flex flex-col gap-5 p-6'>
-        <strong className='text-lg leading-normal font-semibold'>{text.customise}</strong>
+      <div className={`flex flex-col gap-5 p-6 ${closed('customise')}`}>
+        <strong className='max-desk:hidden text-lg leading-normal font-semibold'>{text.customise}</strong>
         <Group label={text.trade}>
           {keys(TRADES).map((trade) => (
             <Toggle key={trade} label={text.trades[trade].tab} pressed={look.trade === trade} onPressedChange={() => setLook({ trade })} />
@@ -143,8 +160,8 @@ export function Customiser() {
 
       <Preview trade={look.trade} colour={colour} nameStyle={look.nameStyle} page={page} />
 
-      <div className='flex flex-col gap-5 p-6 max-desk:border-t max-desk:border-separator'>
-        <strong className='text-lg leading-normal font-semibold'>{text.details}</strong>
+      <div className={`flex flex-col gap-5 p-6 ${closed('details')}`}>
+        <strong className='max-desk:hidden text-lg leading-normal font-semibold'>{text.details}</strong>
         <Group label={words.services}>
           {keys(text.lists).map((list) => (
             <Toggle key={list} label={text.lists[list]} pressed={page.list === list} onPressedChange={() => change({ list })} />
@@ -177,6 +194,7 @@ export function Customiser() {
 /**
  * The booking page, with the choices applied to it.
  * Its components take the corners from the theme, and the colour of the business as their brand colour.
+ * On a desktop it has the same height in every layout: the cover takes the room that is left.
  *
  * @param props - The preview's props
  * @param props.trade - The kind of business
@@ -194,15 +212,16 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
   const side = page.layout === 'side'
   const centred = page.position === 'centre'
   const cards = page.list === 'cards'
+  const stacked = page.layout === 'stacked'
 
   return (
     <ThemeProvider radius={CORNERS[page.corners]}>
-      <div style={{ '--color-brand': accent } as CSSProperties} className={`flex min-w-0 flex-wrap border-separator max-desk:border-t desk:border-x ${side ? 'content-stretch' : 'content-start'}`}>
-        <div className={`relative grid min-w-0 gap-2.5 overflow-hidden bg-brand text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] content-end p-7' : 'flex-[1_1_100%] px-9 pt-11.5 pb-10'} ${centred ? 'text-center' : ''}`}>
+      <div style={{ '--color-brand': accent } as CSSProperties} className={`flex min-w-0 border-separator max-desk:order-last max-desk:border-t desk:min-h-162 desk:border-x ${side ? 'flex-wrap content-stretch' : 'flex-col'}`}>
+        <div className={`relative grid min-w-0 content-end gap-2.5 overflow-hidden bg-brand text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] p-7 max-desk:min-h-48' : 'min-h-42 grow px-6 py-7 desk:px-9'} ${centred ? 'text-center' : ''}`}>
           {page.cover === 'photo' && (
             <>
               <Image src={`/images/photo-${photo}.jpg`} alt='' fill sizes='(width < 901px) 100vw, 645px' className={`object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
-              <span className='absolute inset-0 bg-[#07101b]/60' />
+              <span className='absolute inset-0 bg-linear-to-t from-[#07101b]/85 via-[#07101b]/55 to-[#07101b]/15' />
             </>
           )}
           <div className={`relative flex gap-4 ${side ? 'flex-col' : ''} ${side && !centred ? 'items-start' : 'items-center'} ${centred ? 'justify-center' : ''}`}>
@@ -212,17 +231,19 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
           {page.shown.line && <span className='relative text-lg leading-normal'>{business.line}</span>}
         </div>
 
-        <div className={`grid min-w-0 content-start gap-x-11 gap-y-6 px-9 pt-7.5 pb-9.5 ${side ? 'flex-[999_1_340px]' : 'flex-[1_1_100%]'} ${page.layout === 'stacked' ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))]'}`}>
+        <div className={`grid min-w-0 content-start gap-x-11 gap-y-6 px-6 pt-7 pb-8 desk:px-9 ${side ? 'flex-[999_1_340px]' : ''} ${stacked ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))]'}`}>
           <div>
             <h3 className='mb-2.5 text-lg leading-normal tracking-normal'>{business.title}</h3>
-            <div className={cards ? 'grid grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))] gap-2' : ''}>
+            <div className={cards ? `grid grid-cols-2 gap-2 ${stacked ? 'desk:grid-cols-3' : ''}` : ''}>
               {business.services.map(({ name, duration, price }) =>
                 cards ? (
-                  <Card key={name} titleAs='h4' title={name} description={page.shown.durations && duration}>
-                    {page.shown.prices && <span className='font-semibold text-brand'>{price}</span>}
-                  </Card>
+                  <div key={name} className={`grid last:odd:col-span-2 ${stacked ? 'desk:last:odd:col-span-1' : ''}`}>
+                    <Card titleAs='h4' title={name} description={page.shown.durations && duration}>
+                      {page.shown.prices && <span className='font-semibold text-brand'>{price}</span>}
+                    </Card>
+                  </div>
                 ) : (
-                  <div key={name} className='flex items-center justify-between gap-4 border-t border-separator py-3.25'>
+                  <div key={name} className='flex items-center justify-between gap-4 border-t border-separator py-2.5'>
                     <span>
                       <strong className='block font-medium'>{name}</strong>
                       {page.shown.durations && <span className='text-foreground-muted'>{duration}</span>}
@@ -236,7 +257,7 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
           <div className={`grid content-start gap-3 ${page.layout === 'reversed' ? '-order-1' : ''}`}>
             <h3 className='text-lg leading-normal tracking-normal'>{thursday}</h3>
             <div inert className='grid gap-3'>
-              <BookingTimes times={times} chosen={times[0]} />
+              <BookingTimes times={times} chosen={times[0]} wide={stacked} />
               <Button label={text.book} state='brand' />
             </div>
             <p className='mt-0.5 min-h-10.5 text-pretty text-foreground-muted'>{business.rule}</p>

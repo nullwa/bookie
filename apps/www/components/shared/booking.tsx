@@ -50,12 +50,13 @@ export function BookingDays({ names, first, chosen, className = '' }: { names: s
  * @param props - The grid's props
  * @param props.times - The times
  * @param props.chosen - The chosen time
+ * @param props.wide - Whether they're all on one row on a desktop. They're in rows of three otherwise
  * @param props.onChoose - Called with the time that is pressed. Left out in a picture
  * @returns The grid
  */
-export function BookingTimes({ times, chosen, onChoose }: { times: string[]; chosen: string; onChoose?: (time: string) => void }) {
+export function BookingTimes({ times, chosen, wide = false, onChoose }: { times: string[]; chosen: string; wide?: boolean; onChoose?: (time: string) => void }) {
   return (
-    <div className='grid grid-cols-3 gap-1.5'>
+    <div className={`grid grid-cols-3 gap-1.5 ${wide ? 'desk:grid-cols-6' : ''}`}>
       {times.map((time) => (
         <Button key={time} label={time} state={time === chosen ? 'brand' : 'neutral'} variant={time === chosen ? 'solid' : 'outline'} aria-pressed={time === chosen} onClick={() => onChoose?.(time)} />
       ))}
