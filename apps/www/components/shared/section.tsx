@@ -1,19 +1,36 @@
-import { Badge } from '@bookie/ui/badge'
+import type { FC, ReactNode } from 'react'
+
 import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+
+import { Badge } from '@bookie/ui/badge'
 
 //#region Title
+
+/**
+ * The props of {@link SectionTitle}.
+ */
+interface SectionTitleProps {
+  /**
+   * The icon of the badge.
+   */
+  icon: LucideIcon
+  /**
+   * The text of the badge.
+   */
+  badge: string
+  /**
+   * The two lines.
+   */
+  title: string[]
+}
 
 /**
  * The opening of a section: a small badge, then a title in two lines, the second one grey.
  *
  * @param props - The title's props
- * @param props.icon - The icon of the badge
- * @param props.badge - The text of the badge
- * @param props.title - The two lines
  * @returns The badge and the title
  */
-export function SectionTitle({ icon, badge, title }: { icon: LucideIcon; badge: string; title: string[] }) {
+export const SectionTitle: FC<SectionTitleProps> = ({ icon, badge, title }) => {
   return (
     <>
       <SectionBadge icon={icon} label={badge} />
@@ -25,15 +42,30 @@ export function SectionTitle({ icon, badge, title }: { icon: LucideIcon; badge: 
 }
 
 /**
+ * The props of {@link SectionBadge}.
+ */
+interface SectionBadgeProps {
+  /**
+   * Its icon.
+   */
+  icon: LucideIcon
+  /**
+   * Its text.
+   */
+  label: string
+  /**
+   * More classes.
+   */
+  className?: string
+}
+
+/**
  * The small badge above a title.
  *
  * @param props - The badge's props
- * @param props.icon - Its icon
- * @param props.label - Its text
- * @param props.className - More classes
  * @returns The badge
  */
-export function SectionBadge({ icon: Icon, label, className = '' }: { icon: LucideIcon; label: string; className?: string }) {
+export const SectionBadge: FC<SectionBadgeProps> = ({ icon: Icon, label, className = '' }) => {
   return <Badge state='brand' variant='filled' size='lg' radius='sm' label={label} prefix={<Icon size={16} />} className={`flex ${className}`} />
 }
 
@@ -42,38 +74,74 @@ export function SectionBadge({ icon: Icon, label, className = '' }: { icon: Luci
 //#region Grid
 
 /**
+ * The props of {@link Grid}.
+ */
+interface GridProps {
+  /**
+   * Its {@link Tile}s.
+   */
+  children: ReactNode
+}
+
+/**
  * A framed grid of 12 columns, with a line between its tiles.
  *
  * @param props - The grid's props
- * @param props.children - Its {@link Tile}s
  * @returns The grid
  */
-export function Grid({ children }: { children: ReactNode }) {
+export const Grid: FC<GridProps> = ({ children }) => {
   return <div className='grid grid-cols-12 gap-px overflow-hidden rounded-xl border border-separator bg-separator'>{children}</div>
+}
+
+/**
+ * The props of {@link Tile}.
+ */
+interface TileProps {
+  /**
+   * How many of the 12 columns it takes on a desktop.
+   */
+  span: keyof typeof SPANS
+  /**
+   * More classes.
+   */
+  className?: string
+  /**
+   * Its content.
+   */
+  children: ReactNode
 }
 
 /**
  * A tile of a {@link Grid}. On phones it takes the whole width, or half of it for the smallest.
  *
  * @param props - The tile's props
- * @param props.span - How many of the 12 columns it takes on a desktop
- * @param props.className - More classes
- * @param props.children - Its content
  * @returns The tile
  */
-export function Tile({ span, className = 'bg-white dark:bg-eclipse', children }: { span: keyof typeof SPANS; className?: string; children: ReactNode }) {
+export const Tile: FC<TileProps> = ({ span, className = 'bg-white dark:bg-eclipse', children }) => {
   return <div className={`flex min-w-0 flex-col ${SPANS[span]} ${className}`}>{children}</div>
+}
+
+/**
+ * The props of {@link Caption}.
+ */
+interface CaptionProps {
+  /**
+   * The title.
+   */
+  title: string
+  /**
+   * The text.
+   */
+  text: string
 }
 
 /**
  * The words of a tile: a short title that runs into its text.
  *
  * @param props - The caption's props
- * @param props.title - The title
- * @param props.text - The text
  * @returns The caption
  */
-export function Caption({ title, text }: { title: string; text: string }) {
+export const Caption: FC<CaptionProps> = ({ title, text }) => {
   return (
     <div className='px-6 pt-5 pb-6 text-lg leading-[1.45] text-pretty text-foreground-muted'>
       <h3 className='inline text-lg leading-[1.45] tracking-normal text-foreground-primary'>{title}</h3> <p className='inline'>{text}</p>

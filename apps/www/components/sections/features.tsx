@@ -1,10 +1,13 @@
 'use client'
 
+import type { FC, ReactNode } from 'react'
+
 import { CalendarDays } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { Picture } from '@/components/shared/picture'
 import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Section
 
@@ -14,7 +17,7 @@ import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
  *
  * @returns The section
  */
-export function Features() {
+export const Features: FC = () => {
   const { features: text } = useI18N().t
   return (
     <section id='features' className='dark bg-eclipse text-snow'>
@@ -70,14 +73,26 @@ export function Features() {
 //#region Helpers
 
 /**
+ * The props of {@link Scene}.
+ */
+interface SceneProps {
+  /**
+   * The classes of the sky.
+   */
+  className: string
+  /**
+   * The picture.
+   */
+  children: ReactNode
+}
+
+/**
  * The sky behind a picture.
  *
  * @param props - The scene's props
- * @param props.className - The classes of the sky
- * @param props.children - The picture
  * @returns The scene
  */
-function Scene({ className, children }: { className: string; children: ReactNode }) {
+const Scene: FC<SceneProps> = ({ className, children }) => {
   return <div className={`pixels flex-none overflow-hidden bg-top ${className}`}>{children}</div>
 }
 

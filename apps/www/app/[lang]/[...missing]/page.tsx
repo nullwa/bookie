@@ -6,6 +6,6 @@ import { notFound } from 'next/navigation'
  *
  * @throws The missing page, always
  */
-export default function MissingPage() {
+export default function Page(): never {
   notFound()
 }

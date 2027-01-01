@@ -1,15 +1,28 @@
+import type { FC, ReactNode } from 'react'
+
 import { Button } from '@bookie/ui/button'
-import type { ReactNode } from 'react'
+
+/**
+ * The props of {@link BookingDetail}.
+ */
+interface BookingDetailProps {
+  /**
+   * The name, in grey.
+   */
+  name: string
+  /**
+   * The value.
+   */
+  children: ReactNode
+}
 
 /**
  * A line of a booking: a name and its value, at the two ends.
  *
  * @param props - The line's props
- * @param props.name - The name, in grey
- * @param props.children - The value
  * @returns The line
  */
-export function BookingDetail({ name, children }: { name: string; children: ReactNode }) {
+export const BookingDetail: FC<BookingDetailProps> = ({ name, children }) => {
   return (
     <div className='flex items-center justify-between gap-2.5 py-1.75'>
       <span className='text-foreground-muted'>{name}</span>
@@ -19,16 +32,34 @@ export function BookingDetail({ name, children }: { name: string; children: Reac
 }
 
 /**
+ * The props of {@link BookingDays}.
+ */
+interface BookingDaysProps {
+  /**
+   * The short names of the days.
+   */
+  names: string[]
+  /**
+   * The number of the first day.
+   */
+  first: number
+  /**
+   * The number of the chosen day.
+   */
+  chosen: number
+  /**
+   * More classes.
+   */
+  className?: string
+}
+
+/**
  * A row of days, one of them chosen. It's a picture: the days can't be pressed.
  *
  * @param props - The row's props
- * @param props.names - The short names of the days
- * @param props.first - The number of the first day
- * @param props.chosen - The number of the chosen day
- * @param props.className - More classes
  * @returns The row
  */
-export function BookingDays({ names, first, chosen, className = '' }: { names: string[]; first: number; chosen: number; className?: string }) {
+export const BookingDays: FC<BookingDaysProps> = ({ names, first, chosen, className = '' }) => {
   return (
     <div className={`flex text-sm leading-tight ${className}`}>
       {names.map((name, index) => {
@@ -45,16 +76,34 @@ export function BookingDays({ names, first, chosen, className = '' }: { names: s
 }
 
 /**
+ * The props of {@link BookingTimes}.
+ */
+interface BookingTimesProps {
+  /**
+   * The times.
+   */
+  times: string[]
+  /**
+   * The chosen time.
+   */
+  chosen: string
+  /**
+   * Whether they're all on one row on a desktop. They're in rows of three otherwise.
+   */
+  wide?: boolean
+  /**
+   * Called with the time that is pressed. Left out in a picture.
+   */
+  onChoose?: (time: string) => void
+}
+
+/**
  * The free times of a day, one of them chosen.
  *
  * @param props - The grid's props
- * @param props.times - The times
- * @param props.chosen - The chosen time
- * @param props.wide - Whether they're all on one row on a desktop. They're in rows of three otherwise
- * @param props.onChoose - Called with the time that is pressed. Left out in a picture
  * @returns The grid
  */
-export function BookingTimes({ times, chosen, wide = false, onChoose }: { times: string[]; chosen: string; wide?: boolean; onChoose?: (time: string) => void }) {
+export const BookingTimes: FC<BookingTimesProps> = ({ times, chosen, wide = false, onChoose }) => {
   return (
     <div className={`grid grid-cols-3 gap-1.5 ${wide ? 'desk:grid-cols-6' : ''}`}>
       {times.map((time) => (

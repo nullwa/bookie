@@ -1,18 +1,23 @@
-import { Button } from '@bookie/ui/button'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { FC, ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import Image from 'next/image'
-import { useEffect, useRef, type ReactNode } from 'react'
-import type { Dictionary } from '@/i18n'
-import { useI18N } from '@/providers/i18n-provider'
-import type { Trade } from '@/providers/store/look-store'
+
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+
+import { Button } from '@bookie/ui/button'
+
 import { TradeLink } from '@/components/shared/trade-link'
+
+import type { Dictionary } from '@/i18n'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Rail
 
 /**
  * The photos of the rail, by the name of their file after `photo-`, and the trade each opens in "Your page".
  */
-const PHOTOS: Record<keyof Dictionary['trades']['items'], Trade> = { hair: 'salon', restaurant: 'restaurant', barber: 'salon', clinic: 'clinic', spa: 'salon', padel: 'court', nails: 'salon' }
+const PHOTOS: Record<keyof Dictionary['trades']['items'], TradeType> = { hair: 'salon', restaurant: 'restaurant', barber: 'salon', clinic: 'clinic', spa: 'salon', padel: 'court', nails: 'salon' }
 
 /**
  * How far an arrow moves the rail: two cards and their gaps, in pixels.
@@ -20,14 +25,23 @@ const PHOTOS: Record<keyof Dictionary['trades']['items'], Trade> = { hair: 'salo
 const STEP = 596
 
 /**
+ * The props of {@link TradesRail}.
+ */
+interface ComponentProps {
+  /**
+   * The title of the section, across from the arrows.
+   */
+  heading: ReactNode
+}
+
+/**
  * A row of photos that runs past the edge of the window.
  * With a mouse it moves along with the page, until the visitor moves it. It never moves alone on a touch screen, or when the visitor asked for less motion.
  *
  * @param props - The rail's props
- * @param props.heading - The title of the section, across from the arrows
  * @returns The title, the arrows and the row
  */
-export function TradesRail({ heading }: { heading: ReactNode }) {
+export const TradesRail: FC<ComponentProps> = ({ heading }) => {
   const { trades: text } = useI18N().t
   const rail = useRef<HTMLElement>(null)
   const released = useRef(false)
@@ -87,11 +101,11 @@ export function TradesRail({ heading }: { heading: ReactNode }) {
             key={photo}
             trade={PHOTOS[photo]}
             draggable={false}
-            className='relative flex h-93 w-[min(286px,76vw)] flex-none snap-start items-end overflow-hidden rounded-xl bg-[#3a3a3d] text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985] desk:h-75'>
-            <Image src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} fill sizes='286px' draggable={false} className='object-cover' />
+            className='relative flex h-125 w-[min(286px,76vw)] flex-none snap-start items-end overflow-hidden rounded-xl bg-eclipse text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985]'>
+            <Image src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} fill sizes='334px' draggable={false} className='object-cover' />
             <span aria-hidden='true' className='shade absolute inset-x-0 top-2/5 bottom-0' />
-            <span className='relative p-6 text-lg leading-[1.45] text-pretty text-white/82'>
-              <strong className='font-semibold text-white'>{text.items[photo].title}</strong> {text.items[photo].text}
+            <span className='relative p-6 text-lg leading-[1.45] text-pretty text-snow/82'>
+              <strong className='font-semibold text-snow'>{text.items[photo].title}</strong> {text.items[photo].text}
             </span>
           </TradeLink>
         ))}

@@ -2,7 +2,7 @@
 
 import type { JSX, ReactNode } from 'react'
 import { createContext, useContext, useState } from 'react'
-import { lookStore, type Look, type LookStore } from '@/providers/store/look-store'
+import { lookStore, type LookStore } from '@/providers/store/look-store'
 
 //#region Provider
 
@@ -21,7 +21,7 @@ interface ComponentProps {
  * @returns The page, with the look available in it
  */
 export function LookProvider({ children }: ComponentProps): JSX.Element {
-  const [look, setLook] = useState<Look>(lookStore.look)
+  const [look, setLook] = useState<LookType>(lookStore.look)
 
   return <LookContext.Provider value={{ look, setLook }}>{children}</LookContext.Provider>
 }

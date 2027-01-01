@@ -1,9 +1,13 @@
 'use client'
 
+import type { FC } from 'react'
+
 import { Palette } from 'lucide-react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { SectionTitle } from '@/components/shared/section'
 import { Customiser } from '@/components/sections/customiser'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * "Your page": an example booking page the visitor can change.
@@ -11,7 +15,7 @@ import { Customiser } from '@/components/sections/customiser'
  *
  * @returns The section
  */
-export function YourPage() {
+export const YourPage: FC = () => {
   const { t } = useI18N()
   return (
     <section id='page' className='flex min-h-screen items-center bg-mist tabular-nums'>

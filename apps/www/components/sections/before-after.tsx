@@ -1,10 +1,13 @@
 'use client'
 
+import type { FC, ReactNode } from 'react'
+
 import { MessagesSquare } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { Picture } from '@/components/shared/picture'
 import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Section
 
@@ -13,7 +16,7 @@ import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
  *
  * @returns The section
  */
-export function BeforeAfter() {
+export const BeforeAfter: FC = () => {
   const { beforeAfter: text } = useI18N().t
   return (
     <section className='column py-11 desk:pt-22 desk:pb-16'>
@@ -46,15 +49,30 @@ export function BeforeAfter() {
 //#region Helpers
 
 /**
+ * The props of {@link Reason}.
+ */
+interface ReasonProps {
+  /**
+   * The shapes of the drawing, in a box of 64 by 64.
+   */
+  picture: ReactNode
+  /**
+   * Its title.
+   */
+  title: string
+  /**
+   * Its text.
+   */
+  text: string
+}
+
+/**
  * A tile with a small drawing over its words.
  *
  * @param props - The tile's props
- * @param props.picture - The shapes of the drawing, in a box of 64 by 64
- * @param props.title - Its title
- * @param props.text - Its text
  * @returns The tile
  */
-function Reason({ picture, title, text }: { picture: ReactNode; title: string; text: string }) {
+const Reason: FC<ReasonProps> = ({ picture, title, text }) => {
   return (
     <Tile span={4}>
       <svg viewBox='0 0 64 64' aria-hidden='true' className='ms-6 mt-6 -mb-1 size-16 desk:size-13'>
@@ -70,7 +88,7 @@ function Reason({ picture, title, text }: { picture: ReactNode; title: string; t
  *
  * @returns The shapes
  */
-function Stack() {
+const Stack: FC = () => {
   return (
     <>
       <path fill='#419afe' d='M32 26l26 15-26 15L6 41z' />
@@ -95,7 +113,7 @@ function Stack() {
  *
  * @returns The shapes
  */
-function Lock() {
+const Lock: FC = () => {
   return (
     <>
       <path fill='#dbeeff' d='M26 17l24.2 14-12.1 7-24.2-14z' />
@@ -118,7 +136,7 @@ function Lock() {
  *
  * @returns The shapes
  */
-function Envelope() {
+const Envelope: FC = () => {
   return (
     <>
       <path fill='#b5dbff' d='M18.2 8l32.9 19-5.2 3L13 11z' />

@@ -43,9 +43,11 @@ bookie/
 │       ├── next.config.ts    # settings of Next.js, and the redirect from / to /fr
 │       ├── app/              # the addresses: one page per language, and the missing pages
 │       ├── components/       # the sections/ of the home page, and the shared/ pieces
-│       ├── config/           # links, the logo of each environment, and the sizes of the drawn screens
+│       ├── constants/        # links, the logo of each environment, and the sizes of the drawn screens
 │       ├── i18n/             # the languages, and every text in languages/
 │       ├── providers/        # React providers, and in store/ the state they share
+│       ├── styles/           # main.css: the theme and the styles of the page
+│       ├── types/            # types every file can use without importing them
 │       └── public/images/    # photos, skies, and the drawn screens in screens/
 ├── packages/
 │   ├── kit/                  # @bookie/kit
@@ -62,7 +64,7 @@ bookie/
 **`@bookie/ui`** holds the React components and the theme of the website, copied from [`@nullwa/ui`](https://www.npmjs.com/package/@nullwa/ui) by its command. It has no build step either.
 
 - Each component has its own path: `import { Button } from '@bookie/ui/button'`.
-- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The website imports it in `app/globals.css`.
+- `@bookie/ui/styles.css` loads Tailwind CSS, the theme and the classes of the components. The website imports it in `styles/main.css`.
 - `bun run sync`, from `packages/ui`, brings the files to the newest version. A file changed by hand is left alone.
 - `noUncheckedIndexedAccess` is off in this package and in the website, because the components are written without that check.
 

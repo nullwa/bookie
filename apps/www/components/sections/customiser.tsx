@@ -1,3 +1,7 @@
+import type { CSSProperties, FC, ReactNode } from 'react'
+import { useState } from 'react'
+import Image from 'next/image'
+
 import { Avatar } from '@bookie/ui/avatar'
 import { Button } from '@bookie/ui/button'
 import { Card } from '@bookie/ui/card'
@@ -5,19 +9,18 @@ import { Switch } from '@bookie/ui/switch'
 import { Tab, Tabs } from '@bookie/ui/tabs'
 import { ThemeProvider, type ThemeRadius } from '@bookie/ui/theme'
 import { Toggle } from '@bookie/ui/toggle'
-import Image from 'next/image'
-import { useState, type CSSProperties, type ReactNode } from 'react'
+
+import { BookingTimes } from '@/components/shared/booking'
+
 import { useI18N } from '@/providers/i18n-provider'
 import { useLook } from '@/providers/look-provider'
-import type { Colour, NameStyle, Trade } from '@/providers/store/look-store'
-import { BookingTimes } from '@/components/shared/booking'
 
 //#region Data
 
 /**
  * What each kind of business starts with: its colour, the style of its name, its photo and its free times.
  */
-const TRADES: Record<Trade, { colour: Colour; nameStyle: NameStyle; weight: string; photo: string; times: string[] }> = {
+const TRADES: Record<TradeType, { colour: ColourType; nameStyle: NameStyleType; weight: string; photo: string; times: string[] }> = {
   salon: { colour: 'purple', nameStyle: 'elegant', weight: 'font-normal', photo: 'hair', times: ['9:00', '9:45', '11:00', '13:30', '14:15', '16:00'] },
   restaurant: { colour: 'earth', nameStyle: 'elegant', weight: 'font-normal', photo: 'restaurant', times: ['12:00', '12:30', '13:30', '19:30', '20:00', '21:30'] },
   court: { colour: 'green', nameStyle: 'modern', weight: 'font-bold', photo: 'padel', times: ['8:00', '9:30', '17:00', '18:30', '20:00', '21:30'] },
@@ -27,7 +30,7 @@ const TRADES: Record<Trade, { colour: Colour; nameStyle: NameStyle; weight: stri
 /**
  * The value of each colour. White text is readable on all of them.
  */
-const COLOURS: Record<Colour, string> = {
+const COLOURS: Record<ColourType, string> = {
   purple: '#8140c3',
   earth: '#8a3b12',
   green: '#057a39',
@@ -38,7 +41,7 @@ const COLOURS: Record<Colour, string> = {
 /**
  * The font of each style of name.
  */
-const FONTS: Record<NameStyle, string> = {
+const FONTS: Record<NameStyleType, string> = {
   elegant: 'font-name font-normal',
   modern: 'font-sans font-semibold',
 }
@@ -86,7 +89,7 @@ const START = {
  *
  * @returns The choices and the page
  */
-export function Customiser() {
+export const Customiser: FC = () => {
   const { page: text, words } = useI18N().t
   const { look, setLook } = useLook()
   const [page, setPage] = useState(START)
@@ -192,18 +195,36 @@ export function Customiser() {
 //#region Preview
 
 /**
+ * The props of {@link Preview}.
+ */
+interface PreviewProps {
+  /**
+   * The kind of business.
+   */
+  trade: TradeType
+  /**
+   * Its colour.
+   */
+  colour: ColourType
+  /**
+   * The style of its name, or the one of the trade when left out.
+   */
+  nameStyle?: NameStyleType
+  /**
+   * The other choices.
+   */
+  page: typeof START
+}
+
+/**
  * The booking page, with the choices applied to it.
  * Its components take the corners from the theme, and the colour of the business as their brand colour.
  * On a desktop it has the same height in every layout: the cover takes the room that is left.
  *
  * @param props - The preview's props
- * @param props.trade - The kind of business
- * @param props.colour - Its colour
- * @param props.nameStyle - The style of its name, or the one of the trade when left out
- * @param props.page - The other choices
  * @returns The page
  */
-function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Colour; nameStyle?: NameStyle; page: typeof START }) {
+const Preview: FC<PreviewProps> = ({ trade, colour, nameStyle, page }) => {
   const { page: text, thursday } = useI18N().t
   const business = text.trades[trade]
   const { weight, photo, times, nameStyle: ownStyle } = TRADES[trade]
@@ -273,15 +294,30 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
 //#region Helpers
 
 /**
+ * The props of {@link Group}.
+ */
+interface GroupProps {
+  /**
+   * What the choices are about.
+   */
+  label: string
+  /**
+   * The classes of their layout.
+   */
+  className?: string
+  /**
+   * The choices.
+   */
+  children: ReactNode
+}
+
+/**
  * Choices about one thing, under its name.
  *
  * @param props - The group's props
- * @param props.label - What the choices are about
- * @param props.className - The classes of their layout
- * @param props.children - The choices
  * @returns The group
  */
-function Group({ label, className = 'grid grid-cols-2 gap-1.5', children }: { label: string; className?: string; children: ReactNode }) {
+const Group: FC<GroupProps> = ({ label, className = 'grid grid-cols-2 gap-1.5', children }) => {
   return (
     <fieldset className='min-w-0'>
       <legend className='mb-2 text-foreground-muted'>{label}</legend>

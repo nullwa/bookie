@@ -1,15 +1,24 @@
-import type { ComponentProps } from 'react'
+import type { AnchorHTMLAttributes, FC } from 'react'
+
 import { useLook } from '@/providers/look-provider'
-import type { Look } from '@/providers/store/look-store'
+
+/**
+ * The props of {@link TradeLink}.
+ */
+interface ComponentProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  /**
+   * The kind of business to show.
+   */
+  trade: TradeType
+}
 
 /**
  * A link to "Your page" that shows it for one trade, in that trade's own colour and name style.
  *
  * @param props - The link's props, and the trade
- * @param props.trade - The kind of business to show
  * @returns The link
  */
-export function TradeLink({ trade, children, ...rest }: ComponentProps<'a'> & Pick<Look, 'trade'>) {
+export const TradeLink: FC<ComponentProps> = ({ trade, children, ...rest }) => {
   const { setLook } = useLook()
   return (
     <a href='#page' onClick={() => setLook({ trade })} {...rest}>

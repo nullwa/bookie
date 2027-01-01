@@ -1,10 +1,12 @@
 'use client'
 
-import type { CSSProperties } from 'react'
+import type { CSSProperties, FC } from 'react'
 import { preload } from 'react-dom'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { Picture } from '@/components/shared/picture'
 import { Header } from '@/components/sections/header'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Section
 
@@ -13,7 +15,7 @@ import { Header } from '@/components/sections/header'
  *
  * @returns The section, with the header in it
  */
-export function Hero() {
+export const Hero: FC = () => {
   const { t } = useI18N()
   preload('/images/hero-clouds.jpg', { as: 'image', fetchPriority: 'high' })
   const { first, second } = t.hero.title
@@ -80,7 +82,7 @@ function from(distance: number, delay = 0) {
  *
  * @returns The picture
  */
-function Clock() {
+const Clock: FC = () => {
   return (
     <svg viewBox='0 0 116 59.19' fill='none' aria-hidden='true' className={`${PILL} bg-[#f3f4f6]`}>
       <circle cx='34.4' cy='29.6' r='29.6' fill='#fff' />

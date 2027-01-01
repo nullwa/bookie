@@ -1,6 +1,9 @@
+import type { FC } from 'react'
 import { useId, useState } from 'react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { Picture } from '@/components/shared/picture'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * The picture of each step and the ground behind it: the sky darkens from one to the next.
@@ -17,7 +20,7 @@ const PICTURES = [
  *
  * @returns The list and the pictures
  */
-export function StepsPlayer() {
+export const StepsPlayer: FC = () => {
   const { steps } = useI18N().t
   const [current, setCurrent] = useState(0)
   const id = useId()

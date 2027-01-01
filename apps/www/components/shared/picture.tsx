@@ -1,17 +1,35 @@
+import type { FC } from 'react'
+
+import SIZES from '@/constants/picture-sizes.json'
+
 import { useI18N } from '@/providers/i18n-provider'
-import SIZES from '@/config/picture-sizes.json'
+
+/**
+ * The props of {@link Picture}.
+ */
+interface ComponentProps {
+  /**
+   * The name of the screen.
+   */
+  name: PictureName
+  /**
+   * Whether it's downloaded with the page. It waits until it's nearly in view otherwise.
+   */
+  eager?: boolean
+  /**
+   * More classes. It has its own size when left out, or less if there is no room.
+   */
+  className?: string
+}
 
 /**
  * A screen of the product, as an SVG image in the language of the page.
  * It says nothing to screen readers: the words around it already do. Windows under 640px get the one drawn for phones.
  *
  * @param props - The picture's props
- * @param props.name - The name of the screen
- * @param props.eager - Whether it's downloaded with the page. It waits until it's nearly in view otherwise
- * @param props.className - More classes. It has its own size when left out, or less if there is no room
  * @returns The picture
  */
-export function Picture({ name, eager = false, className = '' }: { name: PictureName; eager?: boolean; className?: string }) {
+export const Picture: FC<ComponentProps> = ({ name, eager = false, className = '' }) => {
   const { lang } = useI18N()
   const [width, height] = SIZES[`${lang}/${name}`]
   const [phoneWidth, phoneHeight] = SIZES[`${lang}/${name}-phone`]

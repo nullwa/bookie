@@ -1,9 +1,14 @@
 'use client'
 
+import type { FC } from 'react'
+
 import { Check, Tag } from 'lucide-react'
-import { useI18N } from '@/providers/i18n-provider'
-import { LINKS } from '@/config/links'
+
 import { Grid, SectionTitle, Tile } from '@/components/shared/section'
+
+import { LINKS } from '@/constants/links'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Section
 
@@ -12,7 +17,7 @@ import { Grid, SectionTitle, Tile } from '@/components/shared/section'
  *
  * @returns The section
  */
-export function Pricing() {
+export const Pricing: FC = () => {
   const { pricing: text } = useI18N().t
   return (
     <section id='pricing' className='bg-mist'>
@@ -35,7 +40,7 @@ export function Pricing() {
 /**
  * The content of a {@link Plan}.
  */
-type PlanProps = {
+interface PlanProps {
   /**
    * The name of the plan.
    */
@@ -92,7 +97,7 @@ const TONES = {
  * @param props - The content of the plan
  * @returns The tile
  */
-function Plan({ name, text, price, period, action, href, items, missing = [], tone = 'dark', featured = false }: PlanProps) {
+const Plan: FC<PlanProps> = ({ name, text, price, period, action, href, items, missing = [], tone = 'dark', featured = false }) => {
   const muted = featured ? '' : 'text-foreground-muted'
   return (
     <Tile span={4} className={`gap-6 p-6 ${featured ? 'bg-brand text-white' : 'bg-white'}`}>

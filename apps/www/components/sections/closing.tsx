@@ -1,17 +1,22 @@
 'use client'
 
+import type { FC } from 'react'
+
 import { Sparkles } from 'lucide-react'
-import { useI18N } from '@/providers/i18n-provider'
-import { LINKS } from '@/config/links'
+
 import { Picture } from '@/components/shared/picture'
 import { SectionBadge } from '@/components/shared/section'
+
+import { LINKS } from '@/constants/links'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * The last section: the invitation to start, next to a first booking.
  *
  * @returns The section
  */
-export function Closing() {
+export const Closing: FC = () => {
   const { t } = useI18N()
   const { closing: text } = t
   return (

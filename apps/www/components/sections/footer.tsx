@@ -1,12 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { LOCALES, type Locale } from '@/i18n'
-import { useI18N } from '@/providers/i18n-provider'
-import type { Trade } from '@/providers/store/look-store'
-import { LINKS } from '@/config/links'
+import type { FC, ReactNode } from 'react'
+
 import { Logo } from '@/components/shared/logo'
 import { TradeLink } from '@/components/shared/trade-link'
+
+import { LOCALES, type Locale } from '@/i18n'
+import { LINKS } from '@/constants/links'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Section
 
@@ -15,7 +17,7 @@ import { TradeLink } from '@/components/shared/trade-link'
  *
  * @returns The footer
  */
-export function Footer() {
+export const Footer: FC = () => {
   const { t, lang: current } = useI18N()
   const { footer: text, nav } = t
   return (
@@ -39,7 +41,7 @@ export function Footer() {
               <a href='#pricing'>{nav.pricing}</a>
             </Column>
             <Column title={text.trades}>
-              {(Object.keys(text.tradeLinks) as Trade[]).map((trade) => (
+              {(Object.keys(text.tradeLinks) as TradeType[]).map((trade) => (
                 <TradeLink key={trade} trade={trade}>
                   {text.tradeLinks[trade]}
                 </TradeLink>
@@ -99,14 +101,26 @@ export function Footer() {
 const LINK = 'inline-block py-[9px] text-[#9f9fa9] transition-colors hover:text-white'
 
 /**
+ * The props of {@link Column}.
+ */
+interface ColumnProps {
+  /**
+   * Its title.
+   */
+  title: string
+  /**
+   * Its links.
+   */
+  children: ReactNode
+}
+
+/**
  * A titled list of links.
  *
  * @param props - The column's props
- * @param props.title - Its title
- * @param props.children - Its links
  * @returns The column
  */
-function Column({ title, children }: { title: string; children: ReactNode }) {
+const Column: FC<ColumnProps> = ({ title, children }) => {
   return (
     <div>
       <h2 className='mb-2 text-base leading-normal tracking-normal'>{title}</h2>

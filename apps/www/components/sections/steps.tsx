@@ -1,16 +1,20 @@
 'use client'
 
+import type { FC } from 'react'
+
 import { ListOrdered } from 'lucide-react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { SectionTitle } from '@/components/shared/section'
 import { StepsPlayer } from '@/components/sections/steps-player'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * "How it works": four steps, each with a picture of its screen.
  *
  * @returns The section
  */
-export function Steps() {
+export const Steps: FC = () => {
   const { steps } = useI18N().t
   return (
     <section className='column py-11 desk:py-16'>

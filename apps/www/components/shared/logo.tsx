@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { FC, SVGProps } from 'react'
 
 //#region Constants
 
@@ -23,7 +23,7 @@ const PATHS = [
  * @param props - Every attribute of `<svg>`
  * @returns The wordmark, named "Bookie" for screen readers
  */
-export function Logo(props: ComponentProps<'svg'>) {
+export const Logo: FC<SVGProps<SVGSVGElement>> = (props) => {
   return (
     <svg viewBox='0 0 69 24' fill='currentColor' role='img' aria-label='Bookie' {...props}>
       {PATHS.map((path) => (

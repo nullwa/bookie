@@ -1,13 +1,16 @@
-import '@/app/globals.css'
+import '@/styles/main.css'
+
+import type { JSX } from 'react'
 import type { Metadata } from 'next'
 import { preload } from 'react-dom'
 
-import { BRAND } from '@/config/brand'
+import { ThemeProvider } from '@bookie/ui/theme'
+
+import { BRAND } from '@/constants/brand'
 import { FORMATS, toLocale } from '@/i18n'
 import { getDictionary } from '@/i18n/dictionaries'
 
 import { I18nProvider } from '@/providers/i18n-provider'
-import { ThemeProvider } from '@bookie/ui/theme'
 
 /**
  * The icon of the tab, which depends on the environment.
@@ -22,7 +25,7 @@ export const metadata: Metadata = { icons: { icon: BRAND.icon } }
  * @param props.children - The page
  * @returns The page, in its document
  */
-export default async function LanguageLayout({ params, children }: LayoutProps<'/[lang]'>) {
+export default async function RootLayout({ params, children }: LayoutProps<'/[lang]'>): Promise<JSX.Element> {
   preload(new URL('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', import.meta.url).href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
 
   const lang = toLocale((await params).lang)

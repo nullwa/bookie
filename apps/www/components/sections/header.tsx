@@ -1,9 +1,13 @@
 'use client'
 
-import { useI18N } from '@/providers/i18n-provider'
-import { LINKS } from '@/config/links'
+import type { FC } from 'react'
+
 import { Logo } from '@/components/shared/logo'
 import { Menu } from '@/components/sections/menu'
+
+import { LINKS } from '@/constants/links'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * The top of the page: the logo, the links to the sections, sign in and the main action.
@@ -11,7 +15,7 @@ import { Menu } from '@/components/sections/menu'
  *
  * @returns The header
  */
-export function Header() {
+export const Header: FC = () => {
   const { t } = useI18N()
   const links = [
     { href: '#try', label: t.nav.try },

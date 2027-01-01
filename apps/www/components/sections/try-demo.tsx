@@ -1,10 +1,15 @@
+import type { FC } from 'react'
+import { useRef, useState } from 'react'
+
+import { Check, Clock } from 'lucide-react'
+
 import { Avatar } from '@bookie/ui/avatar'
 import { Button } from '@bookie/ui/button'
 import { Tab, Tabs } from '@bookie/ui/tabs'
-import { Check, Clock } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { BookingDays, BookingDetail, BookingTimes } from '@/components/shared/booking'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 //#region Data
 
@@ -28,7 +33,7 @@ const DAY = ['9:00', '9:45', '10:30', '11:15', '12:00', '13:30', '14:15', '15:00
  *
  * @returns The panel with the two screens
  */
-export function TryDemo() {
+export const TryDemo: FC = () => {
   const { try: text, words, salon, comma, people, days, haircut, blowDry, colour } = useI18N().t
   const { dora, hana } = people
   const services = [haircut, blowDry, colour]
@@ -206,14 +211,26 @@ const ROWS = {
 }
 
 /**
+ * The props of {@link Row}.
+ */
+interface RowProps {
+  /**
+   * Its colours.
+   */
+  look: keyof typeof ROWS
+  /**
+   * Its text.
+   */
+  children: string
+}
+
+/**
  * What a row of the desk's calendar holds.
  *
  * @param props - The row's props
- * @param props.look - Its colours
- * @param props.children - Its text
  * @returns The row
  */
-function Row({ look, children }: { look: keyof typeof ROWS; children: string }) {
+const Row: FC<RowProps> = ({ look, children }) => {
   return (
     <span className={`flex flex-1 items-center gap-2.5 overflow-hidden rounded-md font-medium transition-colors duration-240 ${ROWS[look]}`}>
       <span className='w-0.75 self-stretch' />
@@ -227,7 +244,7 @@ function Row({ look, children }: { look: keyof typeof ROWS; children: string }) 
  *
  * @returns The line
  */
-function PhoneStatus() {
+const PhoneStatus: FC = () => {
   return (
     <div aria-hidden='true' className='absolute inset-x-0 top-2.5 z-1 flex h-6.75 items-center justify-between ps-8 pe-6 leading-none font-semibold'>
       <span>9:41</span>

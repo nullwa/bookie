@@ -1,9 +1,6 @@
+import type { JSX } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-
-import { isLocale } from '@/i18n'
-import { getDictionary } from '@/i18n/dictionaries'
-import { LookProvider } from '@/providers/look-provider'
 
 import { BeforeAfter } from '@/components/sections/before-after'
 import { Closing } from '@/components/sections/closing'
@@ -16,6 +13,11 @@ import { Steps } from '@/components/sections/steps'
 import { Trades } from '@/components/sections/trades'
 import { Try } from '@/components/sections/try'
 import { YourPage } from '@/components/sections/your-page'
+
+import { isLocale } from '@/i18n'
+import { getDictionary } from '@/i18n/dictionaries'
+
+import { LookProvider } from '@/providers/look-provider'
 
 /**
  * Sets the title of the tab, and the text under it in search results.
@@ -41,7 +43,7 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>): Promis
  * @returns The page
  * @throws The missing page, if the website doesn't have this language, such as in `/de`
  */
-export default async function HomePage({ params }: PageProps<'/[lang]'>) {
+export default async function Page({ params }: PageProps<'/[lang]'>): Promise<JSX.Element> {
   if (!isLocale((await params).lang)) notFound()
 
   return (

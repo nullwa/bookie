@@ -1,16 +1,28 @@
+import type { FC, ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
+
 import { MenuIcon } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+
 import { useI18N } from '@/providers/i18n-provider'
+
+/**
+ * The props of {@link Menu}.
+ */
+interface ComponentProps {
+  /**
+   * Its links.
+   */
+  children: ReactNode
+}
 
 /**
  * The menu of the header on phones.
  * A tap outside, a tap on a link or the Escape key closes it.
  *
  * @param props - The menu's props
- * @param props.children - Its links
  * @returns The button and its panel
  */
-export function Menu({ children }: { children: ReactNode }) {
+export const Menu: FC<ComponentProps> = ({ children }) => {
   const { t } = useI18N()
   const menu = useRef<HTMLDetailsElement>(null)
 

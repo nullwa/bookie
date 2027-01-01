@@ -1,8 +1,12 @@
 'use client'
 
+import type { FC } from 'react'
+
 import { CircleQuestionMark, Plus } from 'lucide-react'
-import { useI18N } from '@/providers/i18n-provider'
+
 import { SectionTitle } from '@/components/shared/section'
+
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * The questions owners ask first, the first one open.
@@ -10,7 +14,7 @@ import { SectionTitle } from '@/components/shared/section'
  *
  * @returns The section
  */
-export function Questions() {
+export const Questions: FC = () => {
   const { t } = useI18N()
   return (
     <section id='questions' className='column grid gap-x-16 py-11 desk:grid-cols-2 desk:py-16'>
