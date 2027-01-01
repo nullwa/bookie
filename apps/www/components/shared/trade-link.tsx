@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
-import { useLook, type Look } from '@/providers/store/look'
+import { useLook } from '@/providers/look-provider'
+import type { Look } from '@/providers/store/look-store'
 
 /**
  * A link to "Your page" that shows it for one trade, in that trade's own colour and name style.
@@ -9,7 +10,7 @@ import { useLook, type Look } from '@/providers/store/look'
  * @returns The link
  */
 export function TradeLink({ trade, children, ...rest }: ComponentProps<'a'> & Pick<Look, 'trade'>) {
-  const [, setLook] = useLook()
+  const { setLook } = useLook()
   return (
     <a href='#page' onClick={() => setLook({ trade })} {...rest}>
       {children}

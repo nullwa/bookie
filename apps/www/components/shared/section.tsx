@@ -1,6 +1,6 @@
 import { Badge } from '@bookie/ui/badge'
+import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Icon, type IconName } from './icon'
 
 //#region Title
 
@@ -13,11 +13,11 @@ import { Icon, type IconName } from './icon'
  * @param props.title - The two lines
  * @returns The badge and the title
  */
-export function SectionTitle({ icon, badge, title }: { icon: IconName; badge: string; title: string[] }) {
+export function SectionTitle({ icon, badge, title }: { icon: LucideIcon; badge: string; title: string[] }) {
   return (
     <>
       <SectionBadge icon={icon} label={badge} />
-      <h2 className='mt-3 mb-6 max-w-[1000px] text-3xl leading-[1.2] tracking-[-0.025em] text-balance desk:text-4xl desk:leading-[1.2] rtl:tracking-normal'>
+      <h2 className='mt-3 mb-6 max-w-250 text-3xl leading-[1.2] tracking-tight text-balance desk:text-4xl desk:leading-[1.2] rtl:tracking-normal'>
         {title[0]} <span className='block text-foreground-muted'>{title[1]}</span>
       </h2>
     </>
@@ -33,8 +33,8 @@ export function SectionTitle({ icon, badge, title }: { icon: IconName; badge: st
  * @param props.className - More classes
  * @returns The badge
  */
-export function SectionBadge({ icon, label, className = '' }: { icon: IconName; label: string; className?: string }) {
-  return <Badge state='brand' variant='filled' size='lg' radius='sm' label={label} prefix={<Icon name={icon} />} className={`flex ${className}`} />
+export function SectionBadge({ icon: Icon, label, className = '' }: { icon: LucideIcon; label: string; className?: string }) {
+  return <Badge state='brand' variant='filled' size='lg' radius='sm' label={label} prefix={<Icon size={16} />} className={`flex ${className}`} />
 }
 
 //#endregion

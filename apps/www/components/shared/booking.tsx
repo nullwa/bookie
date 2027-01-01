@@ -1,19 +1,5 @@
-import { Badge } from '@bookie/ui/badge'
 import { Button } from '@bookie/ui/button'
 import type { ReactNode } from 'react'
-import { Icon } from './icon'
-
-/**
- * The status of a booking, with its icon.
- *
- * @param props - The status's props
- * @param props.label - Its text
- * @param props.waiting - Whether the booking waits for an answer. It's confirmed otherwise
- * @returns The badge
- */
-export function BookingStatus({ label, waiting = false }: { label: string; waiting?: boolean }) {
-  return <Badge state={waiting ? 'warning' : 'success'} variant='filled' label={label} prefix={<Icon name={waiting ? 'waiting' : 'confirmed'} />} />
-}
 
 /**
  * A line of a booking: a name and its value, at the two ends.

@@ -1,0 +1,34 @@
+import '@/app/globals.css'
+import { preload } from 'react-dom'
+
+import { FORMATS, toLocale } from '@/i18n'
+import { getDictionary } from '@/i18n/dictionaries'
+
+import { I18nProvider } from '@/providers/i18n-provider'
+import { ThemeProvider } from '@bookie/ui/theme'
+
+/**
+ * What every page of a language shares: the document, its texts and its theme.
+ *
+ * @param props - The layout's props
+ * @param props.params - The `lang` part of the address. An unknown one, such as in `/de/nowhere`, only reaches the message of a missing page, in the default language
+ * @param props.children - The page
+ * @returns The page, in its document
+ */
+export default async function LanguageLayout({ params, children }: LayoutProps<'/[lang]'>) {
+  preload(new URL('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', import.meta.url).href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
+
+  const lang = toLocale((await params).lang)
+
+  return (
+    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior='smooth' className='antialiased'>
+      <body className='flex min-h-screen flex-col overflow-x-clip'>
+        <ThemeProvider size='normal' radius='soft' locale={FORMATS[lang]}>
+          <I18nProvider lang={lang} t={getDictionary(lang)}>
+            {children}
+          </I18nProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  )
+}

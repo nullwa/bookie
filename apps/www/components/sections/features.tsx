@@ -1,7 +1,8 @@
+import { CalendarDays } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { Picture } from '../picture'
-import { Caption, Grid, SectionTitle, Tile } from '../section'
+import { useI18N } from '@/providers/i18n-provider'
+import { Picture } from '@/components/shared/picture'
+import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
 
 //#region Section
 
@@ -12,11 +13,11 @@ import { Caption, Grid, SectionTitle, Tile } from '../section'
  * @returns The section
  */
 export function Features() {
-  const { features: text } = useT()
+  const { features: text } = useI18N().t
   return (
     <section id='features' className='dark bg-eclipse text-snow'>
       <div className='column py-12.5 desk:py-16'>
-        <SectionTitle icon='agenda' badge={text.badge} title={text.title} />
+        <SectionTitle icon={CalendarDays} badge={text.badge} title={text.title} />
         <Grid>
           <Tile span={8}>
             <Scene className='bg-[#0061b8] bg-[url(/images/sky-feature-1.png)] bg-size-[max(100%,768px)]'>

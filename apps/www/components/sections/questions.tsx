@@ -1,6 +1,6 @@
-import { useT } from '@/providers/store/i18n'
-import { Icon } from '../icon'
-import { SectionTitle } from '../section'
+import { CircleQuestionMark, Plus } from 'lucide-react'
+import { useI18N } from '@/providers/i18n-provider'
+import { SectionTitle } from '@/components/shared/section'
 
 /**
  * The questions owners ask first, the first one open.
@@ -9,18 +9,18 @@ import { SectionTitle } from '../section'
  * @returns The section
  */
 export function Questions() {
-  const t = useT()
+  const { t } = useI18N()
   return (
     <section id='questions' className='column grid gap-x-16 py-11 desk:grid-cols-2 desk:py-16'>
       <div>
-        <SectionTitle icon='help' badge={t.questions.badge} title={t.questions.title} />
+        <SectionTitle icon={CircleQuestionMark} badge={t.questions.badge} title={t.questions.title} />
       </div>
       <div className='answers border-b border-separator'>
         {t.questions.items.map(({ question, answer }, index) => (
           <details key={question} open={index === 0} className='group border-t border-separator'>
             <summary className='group/summary flex items-center justify-between gap-4 py-[17px] text-lg leading-normal font-medium select-none'>
               {question}
-              <Icon name='plus' size={18} stroke={1.7} className='text-foreground-muted transition-[rotate,color] duration-200 ease-soft group-open:rotate-45 group-hover/summary:text-eclipse motion-reduce:transition-none' />
+              <Plus size={18} strokeWidth={1.7} className='flex-none text-foreground-muted transition-[rotate,color] duration-200 ease-soft group-open:rotate-45 group-hover/summary:text-eclipse motion-reduce:transition-none' />
             </summary>
             <p className='max-w-[520px] pb-5 text-foreground-muted'>{answer}</p>
           </details>

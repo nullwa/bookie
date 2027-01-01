@@ -1,4 +1,4 @@
-import type { Dictionary } from '..'
+import type { Dictionary } from '@/i18n'
 
 /**
  * The texts in Arabic, read from right to left.

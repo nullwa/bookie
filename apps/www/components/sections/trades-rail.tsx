@@ -1,10 +1,11 @@
 import { Button } from '@bookie/ui/button'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import Image from 'next/image'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Dictionary } from '@/i18n'
-import { useT } from '@/providers/store/i18n'
-import type { Trade } from '@/providers/store/look'
-import { Icon } from '../icon'
-import { TradeLink } from '../trade-link'
+import { useI18N } from '@/providers/i18n-provider'
+import type { Trade } from '@/providers/store/look-store'
+import { TradeLink } from '@/components/shared/trade-link'
 
 //#region Rail
 
@@ -27,7 +28,7 @@ const STEP = 596
  * @returns The title, the arrows and the row
  */
 export function TradesRail({ heading }: { heading: ReactNode }) {
-  const { trades: text } = useT()
+  const { trades: text } = useI18N().t
   const rail = useRef<HTMLElement>(null)
   const released = useRef(false)
 
@@ -70,8 +71,8 @@ export function TradesRail({ heading }: { heading: ReactNode }) {
       <div className='column flex items-end justify-between gap-8'>
         <div>{heading}</div>
         <div className='mb-7 hidden gap-2 desk:flex'>
-          <Button state='neutral' variant='outline' radius='rounded' aria-label={text.previous} prefix={<Icon name='previous' size={18} stroke={1.8} className='rtl:-scale-x-100' />} onClick={() => move(-1)} className={ARROW} />
-          <Button state='neutral' variant='outline' radius='rounded' aria-label={text.next} prefix={<Icon name='next' size={18} stroke={1.8} className='rtl:-scale-x-100' />} onClick={() => move(1)} className={ARROW} />
+          <Button state='neutral' variant='outline' radius='rounded' aria-label={text.previous} prefix={<ChevronLeft size={18} strokeWidth={1.8} className='rtl:-scale-x-100' />} onClick={() => move(-1)} className={ARROW} />
+          <Button state='neutral' variant='outline' radius='rounded' aria-label={text.next} prefix={<ChevronRight size={18} strokeWidth={1.8} className='rtl:-scale-x-100' />} onClick={() => move(1)} className={ARROW} />
         </div>
       </div>
       <section
@@ -80,11 +81,14 @@ export function TradesRail({ heading }: { heading: ReactNode }) {
         // A region that scrolls has to be reached with the keyboard.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
-        className='bleed flex gap-3 overflow-x-auto py-1 -outline-offset-3 [scrollbar-width:none] pointer-coarse:snap-x pointer-coarse:snap-proximity pointer-coarse:scroll-px-6'
-      >
+        className='bleed flex gap-3 overflow-x-auto py-1 -outline-offset-3 scrollbar-none pointer-coarse:snap-x pointer-coarse:snap-proximity pointer-coarse:scroll-px-6'>
         {(Object.keys(PHOTOS) as (keyof typeof PHOTOS)[]).map((photo) => (
-          <TradeLink key={photo} trade={PHOTOS[photo]} draggable={false} className='relative flex h-93 w-[min(286px,76vw)] flex-none snap-start items-end overflow-hidden rounded-xl bg-[#3a3a3d] text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985] desk:h-75'>
-            <img src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} loading='lazy' draggable={false} className='absolute inset-0 size-full object-cover' />
+          <TradeLink
+            key={photo}
+            trade={PHOTOS[photo]}
+            draggable={false}
+            className='relative flex h-93 w-[min(286px,76vw)] flex-none snap-start items-end overflow-hidden rounded-xl bg-[#3a3a3d] text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985] desk:h-75'>
+            <Image src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} fill sizes='286px' draggable={false} className='object-cover' />
             <span aria-hidden='true' className='shade absolute inset-x-0 top-2/5 bottom-0' />
             <span className='relative p-6 text-lg leading-[1.45] text-pretty text-white/82'>
               <strong className='font-semibold text-white'>{text.items[photo].title}</strong> {text.items[photo].text}

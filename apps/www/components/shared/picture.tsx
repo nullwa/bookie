@@ -1,8 +1,8 @@
-import { useLang } from '@/providers/store/i18n'
-import SIZES from './picture-sizes.json'
+import { useI18N } from '@/providers/i18n-provider'
+import SIZES from '@/config/picture-sizes.json'
 
 /**
- * A screen of the product, as an SVG image drawn by `bun run pictures` in the language of the page.
+ * A screen of the product, as an SVG image in the language of the page.
  * It says nothing to screen readers: the words around it already do. Windows under 640px get the one drawn for phones.
  *
  * @param props - The picture's props
@@ -12,7 +12,7 @@ import SIZES from './picture-sizes.json'
  * @returns The picture
  */
 export function Picture({ name, eager = false, className = '' }: { name: PictureName; eager?: boolean; className?: string }) {
-  const lang = useLang()
+  const { lang } = useI18N()
   const [width, height] = SIZES[`${lang}/${name}`]
   const [phoneWidth, phoneHeight] = SIZES[`${lang}/${name}-phone`]
   return (
@@ -24,6 +24,13 @@ export function Picture({ name, eager = false, className = '' }: { name: Picture
 }
 
 /**
- * The name of a screen, from `pictures/main.tsx`.
+ * The name of a screen, as in `picture-sizes.json`.
  */
-export type PictureName = keyof typeof SIZES extends infer File ? (File extends `fr/${infer Name}` ? (Name extends `${string}-phone` ? never : Name) : never) : never
+export type PictureName =
+  keyof typeof SIZES extends infer File ?
+    File extends `fr/${infer Name}` ?
+      Name extends `${string}-phone` ?
+        never
+      : Name
+    : never
+  : never

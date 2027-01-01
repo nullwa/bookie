@@ -1,8 +1,7 @@
-import { useT } from '@/providers/store/i18n'
-import { LinkButton } from '../link-button'
-import { LINKS } from '../links'
-import { Logo } from '../logo'
-import { Menu } from './menu'
+import { useI18N } from '@/providers/i18n-provider'
+import { LINKS } from '@/config/links'
+import { Logo } from '@/components/shared/logo'
+import { Menu } from '@/components/sections/menu'
 
 /**
  * The top of the page: the logo, the links to the sections, sign in and the main action.
@@ -11,7 +10,7 @@ import { Menu } from './menu'
  * @returns The header
  */
 export function Header() {
-  const t = useT()
+  const { t } = useI18N()
   const links = [
     { href: '#try', label: t.nav.try },
     { href: '#page', label: t.nav.page },
@@ -36,9 +35,9 @@ export function Header() {
         <a href={LINKS.signIn} className='hidden py-2.5 transition-opacity hover:opacity-75 desk:block'>
           {t.nav.signIn}
         </a>
-        <LinkButton tone='light' size='sm' href='#pricing'>
+        <a href='#pricing' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-4.5 py-[9px]'>
           {t.nav.start}
-        </LinkButton>
+        </a>
         <Menu>
           {links}
           <a href={LINKS.signIn} className='py-2.5'>

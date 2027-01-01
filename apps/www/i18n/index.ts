@@ -1,6 +1,4 @@
-import { ar } from './languages/ar'
-import { en } from './languages/en'
-import { fr } from './languages/fr'
+import type { fr } from '@/i18n/languages/fr'
 
 //#region Languages
 
@@ -30,22 +28,6 @@ export const FORMATS: Record<Locale, string> = { fr: 'fr-TN', ar: 'ar-TN', en: '
  * French sets the shape, so a text missing from another language is a type error.
  */
 export type Dictionary = typeof fr
-
-/**
- * The texts of each language.
- */
-const DICTIONARIES: Record<Locale, Dictionary> = { fr, ar, en }
-
-/**
- * Reads the texts of one language.
- * A component reads those of its page with `useT`.
- *
- * @param locale - The language
- * @returns Its texts
- */
-export function getDictionary(locale: Locale): Dictionary {
-  return DICTIONARIES[locale]
-}
 
 //#endregion
 

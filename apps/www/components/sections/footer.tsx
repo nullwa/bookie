@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
 import { LOCALES, type Locale } from '@/i18n'
-import { useLang, useT } from '@/providers/store/i18n'
-import type { Trade } from '@/providers/store/look'
-import { LinkButton } from '../link-button'
-import { LINKS } from '../links'
-import { Logo } from '../logo'
-import { TradeLink } from '../trade-link'
+import { useI18N } from '@/providers/i18n-provider'
+import type { Trade } from '@/providers/store/look-store'
+import { LINKS } from '@/config/links'
+import { Logo } from '@/components/shared/logo'
+import { TradeLink } from '@/components/shared/trade-link'
 
 //#region Section
 
@@ -15,8 +14,7 @@ import { TradeLink } from '../trade-link'
  * @returns The footer
  */
 export function Footer() {
-  const t = useT()
-  const current = useLang()
+  const { t, lang: current } = useI18N()
   const { footer: text, nav } = t
   return (
     <footer className='sticky bottom-[min(0px,100vh-1020px)] z-0 -mt-10 flex flex-[1_0_auto] flex-col overflow-hidden bg-eclipse text-snow has-focus-visible:z-2 desk:bottom-[min(0px,100vh-370px-17vw)]'>
@@ -27,9 +25,9 @@ export function Footer() {
               <Logo className='h-7.5 w-21.5' />
             </a>
             <p className='max-w-75 text-lg leading-normal text-pretty text-[#9f9fa9]'>{text.text}</p>
-            <LinkButton tone='light' href='#pricing'>
+            <a href='#pricing' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-6 py-[13px]'>
               {t.actions.signUp}
-            </LinkButton>
+            </a>
           </div>
           <nav aria-label={text.label} className='grid flex-[0_1_620px] grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-8'>
             <Column title={text.product}>

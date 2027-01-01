@@ -1,6 +1,7 @@
-import { useT } from '@/providers/store/i18n'
-import { SectionTitle } from '../section'
-import { Customiser } from './customiser'
+import { Palette } from 'lucide-react'
+import { useI18N } from '@/providers/i18n-provider'
+import { SectionTitle } from '@/components/shared/section'
+import { Customiser } from '@/components/sections/customiser'
 
 /**
  * "Your page": an example booking page the visitor can change.
@@ -9,11 +10,11 @@ import { Customiser } from './customiser'
  * @returns The section
  */
 export function YourPage() {
-  const t = useT()
+  const { t } = useI18N()
   return (
     <section id='page' className='flex min-h-screen items-center bg-mist tabular-nums'>
       <div className='column py-11 desk:py-16'>
-        <SectionTitle icon='palette' badge={t.page.badge} title={t.page.title} />
+        <SectionTitle icon={Palette} badge={t.page.badge} title={t.page.title} />
         <Customiser />
       </div>
     </section>

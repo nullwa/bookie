@@ -25,7 +25,7 @@ The website is at <http://localhost:3000>. Open <http://localhost:4000/docs> to 
 | Folder               | Contents                                                                               |
 | -------------------- | -------------------------------------------------------------------------------------- |
 | `apps/api`           | The API: NestJS 12 on Bun, PostgreSQL through TypeORM                                  |
-| `apps/www`           | The public website: React, React Router and Tailwind CSS                              |
+| `apps/www`           | The public website: React, Next.js and Tailwind CSS                                   |
 | `packages/kit`       | `@bookie/kit`: types, Zod schemas, constants and email templates to share between apps |
 | `packages/ui`        | `@bookie/ui`: the React components and theme of the website, copied from `@nullwa/ui`  |
 | `packages/config-ts` | `@bookie/config-ts`: tsconfig presets                                                  |

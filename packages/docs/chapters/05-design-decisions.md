@@ -204,19 +204,19 @@ Each language has its own address: `/fr`, `/ar` and `/en`. `/` leads to French, 
 
 - **Consequences.** Every text is in `apps/www/i18n`, never in a component. French sets the shape, so a text missing from another language fails the type check. Styles use logical sides (start and end) so that Arabic mirrors the page.
 
-### D-31: React Router instead of Next.js
+### D-31: Next.js, with client components
 
-The website is a React application made with React Router and Vite. The build writes the page of each language as HTML, and there is no server.
+The website is a Next.js application, run by a server. The build writes the page of each language as HTML, and every component below the page is a client component.
 
-- **Replaces.** Next.js, where server and client components read the texts in two different ways.
-- **Consequences.** Every component reads the texts with `useT`. Any host of static files can serve the website, and has to answer `/` and unknown addresses with `index.html`. An unknown address then shows its message with the status `200` unless the host sets `404`. Photos are served as they are, without resizing.
+- **Replaces.** React Router and Vite, which built a website of static files without a server.
+- **Consequences.** Every component reads the texts with `useI18N`, never through a prop. The server resizes the photos, redirects `/` to `/fr`, and answers unknown addresses with the status `404`. The host has to run Next.js: static files are not enough.
 
-### D-32: Product screens drawn as SVG images
+### D-32: Product screens as SVG images
 
-The product screens of the website that can't be used are SVG images. A command, `bun run pictures` in `apps/www`, draws them from the real components.
+The product screens of the website that can't be used are SVG images, kept in `apps/www/public/images/screens`.
 
 - **Replaces.** The components themselves, placed in the page and made inactive.
-- **Consequences.** The page is lighter, and the screens still look like the product. The command has to run again after a change to a screen, its texts or `@bookie/ui`. It needs Chrome or Edge.
+- **Consequences.** The page is lighter. The images were drawn once from the real components, and the command that drew them was removed, so they do not follow later changes to the components or the texts.
 
 ---
 

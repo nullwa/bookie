@@ -1,8 +1,7 @@
-import { useT } from '@/providers/store/i18n'
-import { Icon } from '../icon'
-import { LinkButton } from '../link-button'
-import { LINKS } from '../links'
-import { Grid, SectionTitle, Tile } from '../section'
+import { Check, Tag } from 'lucide-react'
+import { useI18N } from '@/providers/i18n-provider'
+import { LINKS } from '@/config/links'
+import { Grid, SectionTitle, Tile } from '@/components/shared/section'
 
 //#region Section
 
@@ -12,11 +11,11 @@ import { Grid, SectionTitle, Tile } from '../section'
  * @returns The section
  */
 export function Pricing() {
-  const { pricing: text } = useT()
+  const { pricing: text } = useI18N().t
   return (
     <section id='pricing' className='bg-mist'>
       <div className='column py-11 desk:py-16'>
-        <SectionTitle icon='tag' badge={text.badge} title={text.title} />
+        <SectionTitle icon={Tag} badge={text.badge} title={text.title} />
         <Grid>
           <Plan {...text.standard} period={text.month} href={LINKS.signUp} />
           <Plan {...text.pro} period={text.month} href={LINKS.signUp} featured />
@@ -70,11 +69,19 @@ type PlanProps = {
   /**
    * The look of its button on white.
    */
-  tone?: 'dark' | 'outline'
+  tone?: keyof typeof TONES
   /**
    * Whether it stands on blue. It's on white when left out.
    */
   featured?: boolean
+}
+
+/**
+ * The colours of a {@link Plan}'s button on white.
+ */
+const TONES = {
+  dark: 'border-eclipse bg-eclipse text-snow hover:brightness-160',
+  outline: 'border-edge text-eclipse hover:bg-mist',
 }
 
 /**
@@ -95,13 +102,13 @@ function Plan({ name, text, price, period, action, href, items, missing = [], to
         <span className='text-4xl leading-[1.2] font-semibold tracking-[-0.025em] whitespace-nowrap rtl:tracking-normal'>{price}</span>
         {period && <span className={muted}>{period}</span>}
       </p>
-      <LinkButton href={href} tone={featured ? 'light' : tone}>
+      <a href={href} className={`inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 px-6 py-[13px] ${featured ? 'border-white bg-white text-eclipse hover:brightness-93' : TONES[tone]}`}>
         {action}
-      </LinkButton>
+      </a>
       <ul className='grid gap-[11px]'>
         {[...items, ...missing].map((item, index) => (
           <li key={item} className='flex items-start gap-2.5'>
-            <Icon name='check' stroke={2.2} className={`mt-[3px] ${featured ? '' : 'text-[#0061b8]'}`} />
+            <Check size={16} strokeWidth={2.2} className={`mt-[3px] flex-none ${featured ? '' : 'text-[#0061b8]'}`} />
             <span className={index < items.length ? '' : 'rounded-md border border-dashed border-white/60 px-2 py-px'}>{item}</span>
           </li>
         ))}

@@ -1,3 +1,7 @@
+'use client'
+
+import { LookProvider } from '@/providers/look-provider'
+
 import { BeforeAfter } from '@/components/sections/before-after'
 import { Closing } from '@/components/sections/closing'
 import { Features } from '@/components/sections/features'
@@ -9,29 +13,14 @@ import { Steps } from '@/components/sections/steps'
 import { Trades } from '@/components/sections/trades'
 import { Try } from '@/components/sections/try'
 import { YourPage } from '@/components/sections/your-page'
-import { getDictionary, toLocale } from '@/i18n'
-import { LookProvider } from '@/providers/look-provider'
-import type { Route } from './+types/home'
 
 /**
- * Sets the title of the tab, and the text under it in search results.
+ * The sections of the home page, in order. The page slides over the footer, which waits under it.
+ * Its `'use client'` covers every component it uses, so they all read the texts with `useI18N`. The server still writes the page as HTML.
  *
- * @param args - What React Router knows of the page
- * @param args.params - The `lang` part of the address
- * @returns The tags
+ * @returns The page
  */
-export function meta({ params }: Route.MetaArgs) {
-  const { title, description } = getDictionary(toLocale(params.lang)).meta
-  return [{ title }, { name: 'description', content: description }]
-}
-
-/**
- * The home page, `/fr`, `/ar` and `/en`.
- * The page slides over the footer, which waits under it.
- *
- * @returns The sections, in order
- */
-export default function Home() {
+export function Home() {
   return (
     <LookProvider>
       <main className='relative z-1 w-full bg-white'>

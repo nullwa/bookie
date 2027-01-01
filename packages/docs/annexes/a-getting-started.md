@@ -7,7 +7,7 @@ This annex explains how to install Bookie on a development machine, run it, and 
 - [Bun](https://bun.sh) 1.4.5 or later
 - PostgreSQL, running locally, with a user that may create databases and extensions. Bookie is developed on version 19.
 
-There is no Docker setup, and nothing to build for development: Bun runs the API's TypeScript files directly, and Vite compiles the website as it is opened.
+There is no Docker setup, and nothing to build for development: Bun runs the API's TypeScript files directly, and Next.js compiles the website as it is opened.
 
 ## A.2 Install and run
 
@@ -89,7 +89,7 @@ From the repository root:
 | `bun run dev` | Starts every app in watch mode |
 | `bun run dev:api` | Starts only the API in watch mode |
 | `bun run dev:www` | Starts only the website in watch mode |
-| `bun run build` | Type-checks every app and package, and builds the website into `apps/www/build/client` |
+| `bun run build` | Type-checks every app and package, and builds the website into `apps/www/.next` |
 | `bun run lint` | Lints with oxlint, using the types |
 | `bun run db:seed` | Updates the tables and fills them with fake data |
 | `bun run db:admin` | Creates an admin, see [above](#a4-create-an-admin) |

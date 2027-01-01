@@ -1,6 +1,6 @@
+import { MenuIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { Icon } from '../icon'
+import { useI18N } from '@/providers/i18n-provider'
 
 /**
  * The menu of the header on phones.
@@ -11,7 +11,7 @@ import { Icon } from '../icon'
  * @returns The button and its panel
  */
 export function Menu({ children }: { children: ReactNode }) {
-  const t = useT()
+  const { t } = useI18N()
   const menu = useRef<HTMLDetailsElement>(null)
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function Menu({ children }: { children: ReactNode }) {
   return (
     <details ref={menu} className='relative desk:hidden'>
       <summary aria-label={t.nav.menu} className='grid size-11 place-items-center select-none'>
-        <Icon name='menu' size={24} />
+        <MenuIcon />
       </summary>
       <div className='absolute inset-e-0 top-12.5 grid w-50 origin-top-right animate-open rounded-xl border border-[#353538] bg-eclipse px-5 py-2 rtl:origin-top-left'>{children}</div>
     </details>

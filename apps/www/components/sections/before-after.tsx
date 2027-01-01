@@ -1,7 +1,8 @@
+import { MessagesSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { Picture } from '../picture'
-import { Caption, Grid, SectionTitle, Tile } from '../section'
+import { useI18N } from '@/providers/i18n-provider'
+import { Picture } from '@/components/shared/picture'
+import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
 
 //#region Section
 
@@ -11,10 +12,10 @@ import { Caption, Grid, SectionTitle, Tile } from '../section'
  * @returns The section
  */
 export function BeforeAfter() {
-  const { beforeAfter: text } = useT()
+  const { beforeAfter: text } = useI18N().t
   return (
     <section className='column py-11 desk:pt-22 desk:pb-16'>
-      <SectionTitle icon='chat' badge={text.badge} title={text.title} />
+      <SectionTitle icon={MessagesSquare} badge={text.badge} title={text.title} />
       <Grid>
         <Tile span={6}>
           <div className='flex-1 bg-[#f5f5f5]'>

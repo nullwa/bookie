@@ -1,10 +1,10 @@
 import { Avatar } from '@bookie/ui/avatar'
 import { Button } from '@bookie/ui/button'
 import { Tab, Tabs } from '@bookie/ui/tabs'
+import { Check, Clock } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { BookingDays, BookingDetail, BookingTimes } from '../booking'
-import { Icon } from '../icon'
+import { useI18N } from '@/providers/i18n-provider'
+import { BookingDays, BookingDetail, BookingTimes } from '@/components/shared/booking'
 
 //#region Data
 
@@ -29,7 +29,7 @@ const DAY = ['9:00', '9:45', '10:30', '11:15', '12:00', '13:30', '14:15', '15:00
  * @returns The panel with the two screens
  */
 export function TryDemo() {
-  const { try: text, words, salon, comma, people, days, haircut, blowDry, colour } = useT()
+  const { try: text, words, salon, comma, people, days, haircut, blowDry, colour } = useI18N().t
   const { dora, hana } = people
   const services = [haircut, blowDry, colour]
   // The bookings already in the calendar, by time.
@@ -110,7 +110,9 @@ export function TryDemo() {
             : <>
                 <div className='my-auto grid animate-arrive justify-items-center gap-3 text-center'>
                   <span className={`grid size-15 place-items-center rounded-full transition-colors duration-240 ${stage === 'accepted' ? 'bg-[#def5e8] text-[#057a39]' : 'bg-[#fff4df] text-[#946004]'}`}>
-                    <Icon name={stage === 'accepted' ? 'check' : 'clock'} size={30} stroke={2.2} />
+                    {stage === 'accepted' ?
+                      <Check size={30} strokeWidth={2.2} />
+                    : <Clock size={30} strokeWidth={2.2} />}
                   </span>
                   <strong className='text-2xl leading-normal font-semibold'>{stage === 'accepted' ? words.booked : text.sent}</strong>
                   <div className='mt-1.5 w-full rounded-xl px-3.5 py-1.5 leading-[1.4] inset-ring inset-ring-separator'>

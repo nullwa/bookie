@@ -1,5 +1,3 @@
-import { createContext, use } from 'react'
-
 //#region Types
 
 /**
@@ -41,23 +39,25 @@ export type Look = {
 //#region Store
 
 /**
- * The look before the visitor changes it.
+ * The look of the example booking page, and how to change it.
  */
-export const START_LOOK: Look = { trade: 'salon' }
+export interface LookStore {
+  /**
+   * The current look.
+   */
+  look: Look
+  /**
+   * Changes the look.
+   */
+  setLook: (look: Look) => void
+}
 
 /**
- * The current look, and the function that changes it.
- * Outside its provider, it's {@link START_LOOK} and can't be changed.
+ * The look before the visitor changes it. Outside the provider, it can't be changed.
  */
-export const LookContext = createContext<[Look, (look: Look) => void]>([START_LOOK, () => {}])
-
-/**
- * Reads the look of the example booking page.
- *
- * @returns The look, and the function that changes it
- */
-export function useLook() {
-  return use(LookContext)
+export const lookStore: LookStore = {
+  look: { trade: 'salon' },
+  setLook: () => {},
 }
 
 //#endregion

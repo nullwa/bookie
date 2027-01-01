@@ -9,5 +9,5 @@
     "browser": true,
     "node": true
   },
-  "ignorePatterns": [".react-router/**", "build/**"]
+  "ignorePatterns": [".next/**", "next-env.d.ts"]
 }

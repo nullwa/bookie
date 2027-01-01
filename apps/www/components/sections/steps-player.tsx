@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { Picture } from '../picture'
+import { useI18N } from '@/providers/i18n-provider'
+import { Picture } from '@/components/shared/picture'
 
 /**
  * The picture of each step and the ground behind it: the sky darkens from one to the next.
@@ -18,7 +18,7 @@ const PICTURES = [
  * @returns The list and the pictures
  */
 export function StepsPlayer() {
-  const { steps } = useT()
+  const { steps } = useI18N().t
   const [current, setCurrent] = useState(0)
   const id = useId()
 

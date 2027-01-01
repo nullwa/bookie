@@ -1,9 +1,8 @@
 import type { CSSProperties } from 'react'
 import { preload } from 'react-dom'
-import { useT } from '@/providers/store/i18n'
-import { LinkButton } from '../link-button'
-import { Picture } from '../picture'
-import { Header } from './header'
+import { useI18N } from '@/providers/i18n-provider'
+import { Picture } from '@/components/shared/picture'
+import { Header } from '@/components/sections/header'
 
 //#region Section
 
@@ -13,7 +12,7 @@ import { Header } from './header'
  * @returns The section, with the header in it
  */
 export function Hero() {
-  const t = useT()
+  const { t } = useI18N()
   preload('/images/hero-clouds.jpg', { as: 'image', fetchPriority: 'high' })
   const { first, second } = t.hero.title
 
@@ -33,10 +32,12 @@ export function Hero() {
           {t.hero.text}
         </p>
         <div style={from(8, 140)} className='enter mt-1.5 flex flex-wrap justify-center gap-2.5'>
-          <LinkButton href='#pricing'>{t.actions.signUp}</LinkButton>
-          <LinkButton tone='light' href='#try' className='shadow-[0_1px_2px_rgb(12_34_60/0.12),0_8px_24px_rgb(12_34_60/0.18)]'>
+          <a href='#pricing' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-eclipse bg-eclipse text-snow hover:brightness-160 px-6 py-[13px]'>
+            {t.actions.signUp}
+          </a>
+          <a href='#try' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-6 py-[13px] shadow-[0_1px_2px_rgb(12_34_60/0.12),0_8px_24px_rgb(12_34_60/0.18)]'>
             {t.actions.try}
-          </LinkButton>
+          </a>
         </div>
       </div>
 

@@ -4,10 +4,12 @@ import { Card } from '@bookie/ui/card'
 import { Switch } from '@bookie/ui/switch'
 import { ThemeProvider, type ThemeRadius } from '@bookie/ui/theme'
 import { Toggle } from '@bookie/ui/toggle'
+import Image from 'next/image'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { useT } from '@/providers/store/i18n'
-import { useLook, type Colour, type NameStyle, type Trade } from '@/providers/store/look'
-import { BookingTimes } from '../booking'
+import { useI18N } from '@/providers/i18n-provider'
+import { useLook } from '@/providers/look-provider'
+import type { Colour, NameStyle, Trade } from '@/providers/store/look-store'
+import { BookingTimes } from '@/components/shared/booking'
 
 //#region Data
 
@@ -78,8 +80,8 @@ const START = {
  * @returns The choices and the page
  */
 export function Customiser() {
-  const { page: text, words } = useT()
-  const [look, setLook] = useLook()
+  const { page: text, words } = useI18N().t
+  const { look, setLook } = useLook()
   const [page, setPage] = useState(START)
   const change = (choice: Partial<typeof START>) => setPage((current) => ({ ...current, ...choice }))
   const colour = look.colour ?? TRADES[look.trade].colour
@@ -184,7 +186,7 @@ export function Customiser() {
  * @returns The page
  */
 function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Colour; nameStyle?: NameStyle; page: typeof START }) {
-  const { page: text, thursday } = useT()
+  const { page: text, thursday } = useI18N().t
   const business = text.trades[trade]
   const { weight, photo, times, nameStyle: ownStyle } = TRADES[trade]
   const font = nameStyle ? FONTS[nameStyle] : `${ownStyle === 'elegant' ? 'font-name' : 'font-sans'} ${weight}`
@@ -199,7 +201,7 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
         <div className={`relative grid min-w-0 gap-2.5 overflow-hidden bg-brand text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] content-end p-7' : 'flex-[1_1_100%] px-9 pt-11.5 pb-10'} ${centred ? 'text-center' : ''}`}>
           {page.cover === 'photo' && (
             <>
-              <img src={`/images/photo-${photo}.jpg`} alt='' loading='lazy' className={`absolute inset-0 size-full object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
+              <Image src={`/images/photo-${photo}.jpg`} alt='' fill sizes='(width < 901px) 100vw, 645px' className={`object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
               <span className='absolute inset-0 bg-[#07101b]/60' />
             </>
           )}
