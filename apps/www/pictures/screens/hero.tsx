@@ -4,31 +4,25 @@ import { Button } from '@bookie/ui/button'
 import { Calendar } from '@bookie/ui/calendar'
 import { Input } from '@bookie/ui/input'
 import { Tab, Tabs } from '@bookie/ui/tabs'
-import type { CSSProperties } from 'react'
 import type { Dictionary } from '@/i18n'
 import { useT } from '@/providers/store/i18n'
-import { BookingDetail, BookingStatus } from '../booking'
-import { Icon } from '../icon'
+import { BookingDetail, BookingStatus } from '@/components/booking'
+import { Icon } from '@/components/icon'
 
 //#region Window
 
 /**
- * A picture of the calendar of an example salon: its menu, the day of four people, and a request.
+ * The calendar of an example salon: its menu, the day of four people, and a request.
  * On phones only the calendar stays, with two people.
- * It's made of the real components, and `inert`: nothing in it can be used, and screen readers skip it.
  *
- * @param props - The window's props
- * @param props.style - How the window arrives
- * @returns The window
+ * @returns The screen
  */
-export function HeroWindow({ style }: { style: CSSProperties }) {
+export function Hero() {
   return (
-    <div inert style={style} className='enter rounded-[15px] bg-white/38 p-1.75 shadow-[0_40px_90px_rgb(7_28_52/0.32),0_0_0_1px_rgb(255_255_255/0.3)]'>
-      <div className='flex overflow-hidden rounded-lg bg-white text-sm leading-[1.4] tabular-nums'>
-        <Sidebar />
-        <Day />
-        <Request />
-      </div>
+    <div className='flex overflow-hidden rounded-lg bg-white text-sm leading-[1.4] text-eclipse tabular-nums'>
+      <Sidebar />
+      <Day />
+      <Request />
     </div>
   )
 }
@@ -123,7 +117,7 @@ function Day() {
         <div className='pt-12 text-center text-foreground-muted'>
           {Array.from({ length: 8 }, (_, index) => (
             <div key={index} style={{ height: HOUR }}>
-              {index + 9}:00
+              {`${index + 9}:00`}
             </div>
           ))}
         </div>
@@ -196,7 +190,7 @@ function Event({ start, length, customer, service, waiting, tone }: Booking & { 
       <span className='min-w-0 flex-1 pt-0.75'>
         <span className='flex justify-between gap-1.5'>
           <strong className='font-semibold text-eclipse'>{customer}</strong>
-          {Math.floor(9 + start)}:{minutes}
+          {`${Math.floor(9 + start)}:${minutes}`}
         </span>
         {service}
       </span>

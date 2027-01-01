@@ -1,20 +1,23 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import { useT } from '@/providers/store/i18n'
+import { Picture } from '../picture'
 
 /**
- * The grounds behind the picture of each step: the sky darkens from one to the next.
+ * The picture of each step and the ground behind it: the sky darkens from one to the next.
  */
-const SKIES = ['bg-[#8cc6fe] bg-[url(/images/sky-step-1.png)]', 'bg-[#2a8bec] bg-[url(/images/sky-step-2.png)]', 'bg-[#0050ae] bg-[url(/images/sky-step-3.png)]', 'bg-[#003a80] bg-[url(/images/sky-step-4.png)]']
+const PICTURES = [
+  { name: 'services', sky: 'bg-[#8cc6fe] bg-[url(/images/sky-step-1.png)]' },
+  { name: 'times', sky: 'bg-[#2a8bec] bg-[url(/images/sky-step-2.png)]' },
+  { name: 'answer', sky: 'bg-[#0050ae] bg-[url(/images/sky-step-3.png)]' },
+  { name: 'notices', sky: 'bg-[#003a80] bg-[url(/images/sky-step-4.png)]' },
+] as const
 
 /**
  * A list of steps, one of them open, next to the picture of that step.
- * The pictures are made of the real components, and `inert`: nothing in them can be used, and screen readers skip them.
  *
- * @param props - The player's props
- * @param props.pictures - The picture of each step, in order
  * @returns The list and the pictures
  */
-export function StepsPlayer({ pictures }: { pictures: ReactNode[] }) {
+export function StepsPlayer() {
   const { steps } = useT()
   const [current, setCurrent] = useState(0)
   const id = useId()
@@ -46,12 +49,12 @@ export function StepsPlayer({ pictures }: { pictures: ReactNode[] }) {
           )
         })}
       </ol>
-      <div inert className='relative h-79 min-w-0 overflow-hidden rounded-lg bg-[#0061b8] max-desk:-order-1 desk:h-auto'>
-        {pictures.map((picture, index) => (
-          // The steps never change their order.
-          // oxlint-disable-next-line react/no-array-index-key
-          <div key={index} className={`pixels group absolute inset-0 grid place-items-center bg-size-[max(100%,580px)] bg-bottom p-4 transition-[opacity,visibility] duration-240 desk:p-6 ${SKIES[index]} ${index === current ? 'z-1' : 'invisible opacity-0'}`}>
-            <div className={`relative -ms-3.5 -mt-3.5 w-[min(372px,100%-16px)] transition-transform duration-300 ease-soft before:absolute before:-end-4 before:start-4 before:top-4 before:-bottom-4 before:rounded-lg before:bg-white/55 motion-reduce:translate-y-0 motion-reduce:transition-none ${index === current ? '' : 'translate-y-2'}`}>{picture}</div>
+      <div className='relative h-79 min-w-0 overflow-hidden rounded-lg bg-[#0061b8] max-desk:-order-1 desk:h-auto'>
+        {PICTURES.map(({ name, sky }, index) => (
+          <div key={name} className={`pixels group absolute inset-0 grid place-items-center bg-size-[max(100%,580px)] bg-bottom p-4 transition-[opacity,visibility] duration-240 desk:p-6 ${sky} ${index === current ? 'z-1' : 'invisible opacity-0'}`}>
+            <div className={`relative -ms-3.5 -mt-3.5 w-[min(372px,100%-16px)] transition-transform duration-300 ease-soft before:absolute before:-end-4 before:start-4 before:top-4 before:-bottom-4 before:rounded-lg before:bg-white/55 motion-reduce:translate-y-0 motion-reduce:transition-none ${index === current ? '' : 'translate-y-2'}`}>
+              <Picture name={name} className='relative w-full' />
+            </div>
           </div>
         ))}
       </div>

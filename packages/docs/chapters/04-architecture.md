@@ -47,7 +47,8 @@ bookie/
 │       ├── components/       # shared pieces, and the sections of the home page
 │       ├── i18n/             # the languages, and every text in languages/
 │       ├── providers/        # React providers, and in store/ the state they share
-│       └── public/images/    # photos and skies
+│       ├── pictures/         # the product screens, and the command that draws them as SVG images
+│       └── public/images/    # photos, skies, and the drawn screens in screens/
 ├── packages/
 │   ├── kit/                  # @bookie/kit
 │   ├── ui/                   # @bookie/ui: components and theme

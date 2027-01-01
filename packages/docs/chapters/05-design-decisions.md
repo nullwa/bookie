@@ -211,6 +211,13 @@ The website is a React application made with React Router and Vite. The build wr
 - **Replaces.** Next.js, where server and client components read the texts in two different ways.
 - **Consequences.** Every component reads the texts with `useT`. Any host of static files can serve the website, and has to answer `/` and unknown addresses with `index.html`. An unknown address then shows its message with the status `200` unless the host sets `404`. Photos are served as they are, without resizing.
 
+### D-32: Product screens drawn as SVG images
+
+The product screens of the website that can't be used are SVG images. A command, `bun run pictures` in `apps/www`, draws them from the real components.
+
+- **Replaces.** The components themselves, placed in the page and made inactive.
+- **Consequences.** The page is lighter, and the screens still look like the product. The command has to run again after a change to a screen, its texts or `@bookie/ui`. It needs Chrome or Edge.
+
 ---
 
 [← Chapter 4](04-architecture.md) · [Contents](../README.md) · [Chapter 6 →](06-data-model.md)

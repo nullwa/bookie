@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react'
 import { preload } from 'react-dom'
 import { useT } from '@/providers/store/i18n'
 import { LinkButton } from '../link-button'
+import { Picture } from '../picture'
 import { Header } from './header'
-import { HeroWindow } from './hero-window'
 
 //#region Section
 
@@ -40,8 +40,10 @@ export function Hero() {
         </div>
       </div>
 
-      <div className='relative column text-eclipse'>
-        <HeroWindow style={from(12, 190)} />
+      <div className='relative column'>
+        <div style={from(12, 190)} className='enter rounded-[15px] bg-white/38 p-1.75 shadow-[0_40px_90px_rgb(7_28_52/0.32),0_0_0_1px_rgb(255_255_255/0.3)]'>
+          <Picture name='hero' eager className='w-full' />
+        </div>
       </div>
       <div aria-hidden='true' className='melt pointer-events-none absolute inset-x-0 bottom-0 h-37.5' />
     </section>

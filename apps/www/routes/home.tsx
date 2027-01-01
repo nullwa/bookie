@@ -38,8 +38,8 @@ export default function Home() {
         <Hero />
         <BeforeAfter />
         <Try />
-        <YourPage />
         <Steps />
+        <YourPage />
         <Features />
         <Trades />
         <Pricing />
