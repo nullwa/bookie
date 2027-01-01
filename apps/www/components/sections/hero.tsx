@@ -1,3 +1,5 @@
+'use client'
+
 import type { CSSProperties } from 'react'
 import { preload } from 'react-dom'
 import { useI18N } from '@/providers/i18n-provider'

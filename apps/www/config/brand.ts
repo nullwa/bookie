@@ -8,10 +8,6 @@ interface Brand {
    * The address of the logo, shown as the icon of the tab.
    */
   icon: string
-  /**
-   * The colour of the wordmark. Left out, it takes the one of the text around it.
-   */
-  colour?: string
 }
 
 //#endregion
@@ -20,11 +16,11 @@ interface Brand {
 
 /**
  * The brand in each environment, so that nobody takes a test website for the real one.
- * Each colour is the one of its logo. Production has none: its blue can't be read on the sky of the header.
+ * The logo is yellow in development, green in staging and blue in production.
  */
 const BRANDS: Record<string, Brand> = {
-  development: { icon: '/logo/logo-dev.svg', colour: '#f2d466' },
-  staging: { icon: '/logo/logo-stage.svg', colour: '#a4e360' },
+  development: { icon: '/logo/logo-dev.svg' },
+  staging: { icon: '/logo/logo-stage.svg' },
   production: { icon: '/logo/logo.svg' },
 }
 
