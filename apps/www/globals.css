@@ -96,6 +96,12 @@
   html {
     background: var(--color-eclipse);
   }
+  /* A link to a section slides to it, for those who don't ask for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
   body {
     -webkit-tap-highlight-color: transparent;
     interpolate-size: allow-keywords;
