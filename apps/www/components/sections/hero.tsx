@@ -26,7 +26,16 @@ export const Hero: FC = () => {
 
       <div className='relative column flex flex-col items-center gap-5.5 pt-12 pb-21 text-center'>
         <h1 style={from(16)} className='enter text-4xl leading-[1.14] tracking-[-0.035em] desk:text-6xl desk:leading-[1.14] rtl:tracking-normal'>
-          {first[0]} <Clock /> {first[1]}
+          {first[0]}{' '}
+          <svg viewBox='0 0 116 59.19' fill='none' aria-hidden='true' className={`${PILL} bg-[#f3f4f6]`}>
+            <circle cx='34.4' cy='29.6' r='29.6' fill='#fff' />
+            <circle cx='34.4' cy='29.6' r='24.86' stroke='#242424' strokeWidth='2.37' strokeDasharray='.533 2.0703' strokeDashoffset='.2665' opacity='.55' />
+            <circle cx='34.4' cy='29.6' r='23.38' stroke='#242424' strokeWidth='5.33' strokeDasharray='1.539 10.7027' strokeDashoffset='.77' />
+            <path d='M24.6 22.7L34.4 29.6L50 20.6' stroke='#242424' strokeWidth='3.6' strokeLinecap='round' strokeLinejoin='round' />
+            <circle cx='88' cy='29.6' r='19' fill='#0272d5' />
+            <path d='M79.5 30.2l6 6L97 24' stroke='#fff' strokeWidth='4' strokeLinecap='round' strokeLinejoin='round' />
+          </svg>{' '}
+          {first[1]}
           <br />
           {second[0]} <span aria-hidden='true' className={`${PILL} bg-[url(/images/photo-hair.jpg)] bg-cover bg-position-[50%_32%]`} /> {second[1]}
         </h1>
@@ -75,24 +84,6 @@ const PILL = 'me-[0.24em] hidden h-[0.74em] w-[1.45em] rounded-[0.2em] align-[-0
  */
 function from(distance: number, delay = 0) {
   return { '--from': `${distance}px`, 'animationDelay': `${delay}ms` } as CSSProperties
-}
-
-/**
- * The first picture of the slogan: a clock, and an hour that is taken.
- *
- * @returns The picture
- */
-const Clock: FC = () => {
-  return (
-    <svg viewBox='0 0 116 59.19' fill='none' aria-hidden='true' className={`${PILL} bg-[#f3f4f6]`}>
-      <circle cx='34.4' cy='29.6' r='29.6' fill='#fff' />
-      <circle cx='34.4' cy='29.6' r='24.86' stroke='#242424' strokeWidth='2.37' strokeDasharray='.533 2.0703' strokeDashoffset='.2665' opacity='.55' />
-      <circle cx='34.4' cy='29.6' r='23.38' stroke='#242424' strokeWidth='5.33' strokeDasharray='1.539 10.7027' strokeDashoffset='.77' />
-      <path d='M24.6 22.7L34.4 29.6L50 20.6' stroke='#242424' strokeWidth='3.6' strokeLinecap='round' strokeLinejoin='round' />
-      <circle cx='88' cy='29.6' r='19' fill='#0272d5' />
-      <path d='M79.5 30.2l6 6L97 24' stroke='#fff' strokeWidth='4' strokeLinecap='round' strokeLinejoin='round' />
-    </svg>
-  )
 }
 
 //#endregion

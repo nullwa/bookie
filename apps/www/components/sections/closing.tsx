@@ -4,8 +4,9 @@ import type { FC } from 'react'
 
 import { Sparkles } from 'lucide-react'
 
+import { Badge } from '@bookie/ui/badge'
+
 import { Picture } from '@/components/shared/picture'
-import { SectionBadge } from '@/components/shared/section'
 
 import { LINKS } from '@/constants/links'
 
@@ -22,7 +23,7 @@ export const Closing: FC = () => {
   return (
     <section className='flutes bleed flex flex-col items-center gap-7 overflow-hidden py-11 text-white desk:flex-row desk:justify-center desk:gap-14 desk:py-15 **:focus-visible:outline-white'>
       <div className='flex min-w-0 flex-col items-center gap-4 text-center desk:flex-[0_1_576px] desk:items-start desk:gap-5 desk:text-start'>
-        <SectionBadge icon={Sparkles} label={text.badge} className='border-white/10 bg-white/10 text-snow' />
+        <Badge state='brand' variant='filled' size='lg' radius='sm' label={text.badge} prefix={<Sparkles size={16} />} className='flex border-white/10 bg-white/10 text-snow' />
         <h2 className='max-w-150 text-4xl leading-[1.05] tracking-[-0.035em] text-balance desk:text-5xl desk:leading-[1.05] rtl:leading-tight rtl:tracking-normal'>
           {text.title[0]} <span className='block text-[#cfe7ff]'>{text.title[1]}</span>
         </h2>

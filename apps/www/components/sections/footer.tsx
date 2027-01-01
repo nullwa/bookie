@@ -29,7 +29,9 @@ export const Footer: FC = () => {
               <Logo className='h-7.5 w-21.5' />
             </a>
             <p className='max-w-75 text-lg leading-normal text-pretty text-[#9f9fa9]'>{text.text}</p>
-            <a href='#pricing' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-6 py-[13px]'>
+            <a
+              href='#pricing'
+              className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-6 py-3.25'>
               {t.actions.signUp}
             </a>
           </div>

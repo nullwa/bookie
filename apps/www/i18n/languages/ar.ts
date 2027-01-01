@@ -8,7 +8,7 @@ export const ar: Dictionary = {
     title: 'Bookie',
     description: 'برنامج الحجز للصالونات والعيادات والمطاعم والملاعب. يختار حرفاؤك ساعة شاغرة، وما عليك إلا أن تقول نعم.',
   },
-  problem: { missing: 'هذه الصفحة غير موجودة', failed: 'حدث خطأ', home: 'العودة إلى الصفحة الرئيسية' },
+  problem: { missing: 'هذه الصفحة غير موجودة', home: 'العودة إلى الصفحة الرئيسية' },
 
   //#region Example salon
 

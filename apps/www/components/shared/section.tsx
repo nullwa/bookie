@@ -4,12 +4,16 @@ import type { LucideIcon } from 'lucide-react'
 
 import { Badge } from '@bookie/ui/badge'
 
-//#region Title
+//#region Section
 
 /**
- * The props of {@link SectionTitle}.
+ * The props of {@link Section}.
  */
-type SectionTitleProps = {
+type SectionProps = {
+  /**
+   * Its name in the address, for the links that lead to it.
+   */
+  id?: string
   /**
    * The icon of the badge.
    */
@@ -19,54 +23,59 @@ type SectionTitleProps = {
    */
   badge: string
   /**
-   * The two lines.
+   * The title, in two lines. The second one is grey.
    */
   title: string[]
-}
-
-/**
- * The opening of a section: a small badge, then a title in two lines, the second one grey.
- *
- * @param props - The title's props
- * @returns The badge and the title
- */
-export const SectionTitle: FC<SectionTitleProps> = ({ icon, badge, title }) => {
-  return (
-    <>
-      <SectionBadge icon={icon} label={badge} />
-      <h2 className='mt-3 mb-6 max-w-250 text-3xl leading-[1.2] tracking-tight text-balance desk:text-4xl desk:leading-[1.2] rtl:tracking-normal'>
-        {title[0]} <span className='block text-foreground-muted'>{title[1]}</span>
-      </h2>
-    </>
-  )
-}
-
-/**
- * The props of {@link SectionBadge}.
- */
-type SectionBadgeProps = {
   /**
-   * Its icon.
+   * Buttons across from the title.
    */
-  icon: LucideIcon
+  actions?: ReactNode
   /**
-   * Its text.
+   * How the content is placed:
+   * - `column`: under the title, in the column of the page
+   * - `split`: beside the title on a desktop, in two halves
+   * - `bleed`: under the title, free to run to the edges of the window
    */
-  label: string
+  layout?: 'column' | 'split' | 'bleed'
   /**
-   * More classes.
+   * More classes, such as its background.
    */
   className?: string
+  /**
+   * Its content.
+   */
+  children: ReactNode
 }
 
 /**
- * The small badge above a title.
+ * A section of the page: a small badge, a title in two lines, then its content.
  *
- * @param props - The badge's props
- * @returns The badge
+ * @param props - The section's props
+ * @returns The section
+ *
+ * @example
+ * <Section id='pricing' icon={Tag} badge={text.badge} title={text.title}>
+ *   <Plans />
+ * </Section>
  */
-export const SectionBadge: FC<SectionBadgeProps> = ({ icon: Icon, label, className = '' }) => {
-  return <Badge state='brand' variant='filled' size='lg' radius='sm' label={label} prefix={<Icon size={16} />} className={`flex ${className}`} />
+export const Section: FC<SectionProps> = ({ id, icon: Icon, badge, title, actions, layout = 'column', className = '', children }) => {
+  return (
+    <section id={id} className={`py-11 desk:py-16 ${className}`}>
+      <div className={`column ${layout === 'split' ? 'grid gap-x-16 desk:grid-cols-2' : ''}`}>
+        <div className='flex items-end justify-between gap-8 self-start'>
+          <div>
+            <Badge state='brand' variant='filled' size='lg' radius='sm' label={badge} prefix={<Icon size={16} />} className='flex' />
+            <h2 className='mt-3 mb-6 max-w-250 text-3xl leading-[1.2] tracking-tight text-balance desk:text-4xl desk:leading-[1.2] rtl:tracking-normal'>
+              {title[0]} <span className='block text-foreground-muted'>{title[1]}</span>
+            </h2>
+          </div>
+          {actions}
+        </div>
+        {layout !== 'bleed' && children}
+      </div>
+      {layout === 'bleed' && children}
+    </section>
+  )
 }
 
 //#endregion

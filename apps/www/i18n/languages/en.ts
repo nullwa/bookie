@@ -8,7 +8,7 @@ export const en: Dictionary = {
     title: 'Bookie',
     description: 'Booking software for salons, clinics, restaurants and courts. Customers take your free hours. You just say yes.',
   },
-  problem: { missing: 'This page doesn’t exist', failed: 'Something went wrong', home: 'Back to the home page' },
+  problem: { missing: 'This page doesn’t exist', home: 'Back to the home page' },
 
   //#region Example salon
 

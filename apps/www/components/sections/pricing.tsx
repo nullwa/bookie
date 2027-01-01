@@ -4,7 +4,7 @@ import type { FC } from 'react'
 
 import { Check, Tag } from 'lucide-react'
 
-import { Grid, SectionTitle, Tile } from '@/components/shared/section'
+import { Grid, Section, Tile } from '@/components/shared/section'
 
 import { LINKS } from '@/constants/links'
 
@@ -20,16 +20,13 @@ import { useI18N } from '@/providers/i18n-provider'
 export const Pricing: FC = () => {
   const { pricing: text } = useI18N().t
   return (
-    <section id='pricing' className='bg-mist'>
-      <div className='column py-11 desk:py-16'>
-        <SectionTitle icon={Tag} badge={text.badge} title={text.title} />
-        <Grid>
-          <Plan {...text.standard} period={text.month} href={LINKS.signUp} />
-          <Plan {...text.pro} period={text.month} href={LINKS.signUp} featured />
-          <Plan {...text.enterprise} href={LINKS.contact} tone='outline' />
-        </Grid>
-      </div>
-    </section>
+    <Section id='pricing' icon={Tag} badge={text.badge} title={text.title} className='bg-mist'>
+      <Grid>
+        <Plan {...text.standard} period={text.month} href={LINKS.signUp} />
+        <Plan {...text.pro} period={text.month} href={LINKS.signUp} featured />
+        <Plan {...text.enterprise} href={LINKS.contact} tone='outline' />
+      </Grid>
+    </Section>
   )
 }
 

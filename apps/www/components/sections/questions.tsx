@@ -4,7 +4,7 @@ import type { FC } from 'react'
 
 import { CircleQuestionMark, Plus } from 'lucide-react'
 
-import { SectionTitle } from '@/components/shared/section'
+import { Section } from '@/components/shared/section'
 
 import { useI18N } from '@/providers/i18n-provider'
 
@@ -17,10 +17,7 @@ import { useI18N } from '@/providers/i18n-provider'
 export const Questions: FC = () => {
   const { t } = useI18N()
   return (
-    <section id='questions' className='column grid gap-x-16 py-11 desk:grid-cols-2 desk:py-16'>
-      <div>
-        <SectionTitle icon={CircleQuestionMark} badge={t.questions.badge} title={t.questions.title} />
-      </div>
+    <Section id='questions' icon={CircleQuestionMark} badge={t.questions.badge} title={t.questions.title} layout='split'>
       <div className='answers border-b border-separator'>
         {t.questions.items.map(({ question, answer }, index) => (
           <details key={question} open={index === 0} className='group border-t border-separator'>
@@ -32,6 +29,6 @@ export const Questions: FC = () => {
           </details>
         ))}
       </div>
-    </section>
+    </Section>
   )
 }

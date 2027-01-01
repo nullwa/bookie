@@ -11,9 +11,9 @@ export const fr = {
     description: 'Le logiciel de réservation des salons, cabinets, restaurants et terrains. Vos clients choisissent une heure libre. Vous n’avez plus qu’à dire oui.',
   },
   /**
-   * What shows in place of a page that doesn't exist or that failed.
+   * What shows in place of a page that doesn't exist.
    */
-  problem: { missing: 'Cette page n’existe pas', failed: 'Une erreur est survenue', home: 'Retour à l’accueil' },
+  problem: { missing: 'Cette page n’existe pas', home: 'Retour à l’accueil' },
 
   //#region Example salon
 

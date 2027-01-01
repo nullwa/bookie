@@ -13,7 +13,7 @@ Then open <http://localhost:3000>. `bun run dev` starts the API with it.
 
 - **Languages.** `/fr` (the default), `/ar` and `/en`. Every text is in `i18n/languages/`, one file per language. A text missing from one of them is a type error. Every component reads them with `useI18N()` from `@/providers/i18n-provider`.
 - **Addresses.** They follow the folders of `app/`. A new page goes inside `app/[lang]/`, so it has the texts and the theme. `/` leads to `/fr`, in `next.config.ts`.
-- **Sections.** The home page is `app/[lang]/page.tsx`, with one component per section in `components/sections/` and the pieces they share in `components/shared/`. Each section used by the page starts with `'use client'`, so everything inside it can use state and `useI18N()`.
+- **Sections.** The home page is `app/[lang]/page.tsx`, with one component per section in `components/sections/` and the pieces they share in `components/shared/`. Each one puts its content in `<Section>`, from `components/shared/section.tsx`, which draws the frame, the badge and the title. Each section used by the page starts with `'use client'`, so everything inside it can use state and `useI18N()`.
 - **Theme.** The `ThemeProvider` of `@bookie/ui`, in `app/[lang]/layout.tsx`, gives every component the locale of the page. It can also set their size and corners.
 - **Style of the code.** A component is an arrow function, `export const Name: FC<Props> = …`, with its props in a `type Props = { … }` above it. Types shared by several files go in `types/`, as `NameType`, and need no import. Styles are in `styles/main.css`.
 - **Shared state.** Each provider is in `providers/`, with its context and its hook. Its type and starting values are in `providers/store/`.

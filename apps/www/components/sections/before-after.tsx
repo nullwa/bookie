@@ -5,7 +5,7 @@ import type { FC, ReactNode } from 'react'
 import { MessagesSquare } from 'lucide-react'
 
 import { Picture } from '@/components/shared/picture'
-import { Caption, Grid, SectionTitle, Tile } from '@/components/shared/section'
+import { Caption, Grid, Section, Tile } from '@/components/shared/section'
 
 import { useI18N } from '@/providers/i18n-provider'
 
@@ -19,8 +19,7 @@ import { useI18N } from '@/providers/i18n-provider'
 export const BeforeAfter: FC = () => {
   const { beforeAfter: text } = useI18N().t
   return (
-    <section className='column py-11 desk:pt-22 desk:pb-16'>
-      <SectionTitle icon={MessagesSquare} badge={text.badge} title={text.title} />
+    <Section icon={MessagesSquare} badge={text.badge} title={text.title} className='desk:pt-22'>
       <Grid>
         <Tile span={6}>
           <div className='flex-1 bg-[#f5f5f5]'>
@@ -36,11 +35,11 @@ export const BeforeAfter: FC = () => {
           <Caption {...text.after} />
         </Tile>
 
-        <Reason picture={<Stack />} {...text.calm} />
-        <Reason picture={<Lock />} {...text.single} />
-        <Reason picture={<Envelope />} {...text.reminder} />
+        <Reason picture={SHAPES.calm} {...text.calm} />
+        <Reason picture={SHAPES.single} {...text.single} />
+        <Reason picture={SHAPES.reminder} {...text.reminder} />
       </Grid>
-    </section>
+    </Section>
   )
 }
 
@@ -84,12 +83,13 @@ const Reason: FC<ReasonProps> = ({ picture, title, text }) => {
 }
 
 /**
- * A stack of requests, seen from above.
- *
- * @returns The shapes
+ * The drawing of each {@link Reason}, in a box of 64 by 64.
  */
-const Stack: FC = () => {
-  return (
+const SHAPES = {
+  /**
+   * A stack of requests, seen from above.
+   */
+  calm: (
     <>
       <path fill='#419afe' d='M32 26l26 15-26 15L6 41z' />
       <path fill='#0272d5' d='M6 41l26 15v5L6 46z' />
@@ -105,16 +105,11 @@ const Stack: FC = () => {
         <path d='M16 7.5h9v3h-9zM5 17h20v3H5zM5 23h13v3H5z' />
       </g>
     </>
-  )
-}
-
-/**
- * A closed lock, seen from above.
- *
- * @returns The shapes
- */
-const Lock: FC = () => {
-  return (
+  ),
+  /**
+   * A closed lock, seen from above.
+   */
+  single: (
     <>
       <path fill='#dbeeff' d='M26 17l24.2 14-12.1 7-24.2-14z' />
       <g fill='none' strokeWidth='4.5'>
@@ -128,16 +123,11 @@ const Lock: FC = () => {
         <path d='M12.6 11h2.8v7h-2.8z' />
       </g>
     </>
-  )
-}
-
-/**
- * An envelope, seen from the side.
- *
- * @returns The shapes
- */
-const Envelope: FC = () => {
-  return (
+  ),
+  /**
+   * An envelope, seen from the side.
+   */
+  reminder: (
     <>
       <path fill='#b5dbff' d='M18.2 8l32.9 19-5.2 3L13 11z' />
       <path fill='#419afe' d='M13 11l32.9 19v26L13 37z' />
@@ -147,7 +137,7 @@ const Envelope: FC = () => {
         <path fill='#dbeeff' d='M0 0h38L19 16z' />
       </g>
     </>
-  )
+  ),
 }
 
 //#endregion
