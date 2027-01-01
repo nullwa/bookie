@@ -1,3 +1,5 @@
+'use client'
+
 import { Check, Tag } from 'lucide-react'
 import { useI18N } from '@/providers/i18n-provider'
 import { LINKS } from '@/config/links'

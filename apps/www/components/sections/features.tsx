@@ -1,3 +1,5 @@
+'use client'
+
 import { CalendarDays } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18N } from '@/providers/i18n-provider'

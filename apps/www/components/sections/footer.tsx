@@ -1,3 +1,5 @@
+'use client'
+
 import type { ReactNode } from 'react'
 import { LOCALES, type Locale } from '@/i18n'
 import { useI18N } from '@/providers/i18n-provider'

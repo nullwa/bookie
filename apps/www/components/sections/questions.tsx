@@ -1,3 +1,5 @@
+'use client'
+
 import { CircleQuestionMark, Plus } from 'lucide-react'
 import { useI18N } from '@/providers/i18n-provider'
 import { SectionTitle } from '@/components/shared/section'

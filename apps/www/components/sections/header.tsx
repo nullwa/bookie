@@ -35,7 +35,9 @@ export function Header() {
         <a href={LINKS.signIn} className='hidden py-2.5 transition-opacity hover:opacity-75 desk:block'>
           {t.nav.signIn}
         </a>
-        <a href='#pricing' className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-4.5 py-[9px]'>
+        <a
+          href='#pricing'
+          className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-4.5 py-2.25'>
           {t.nav.start}
         </a>
         <Menu>

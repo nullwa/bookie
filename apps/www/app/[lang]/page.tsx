@@ -1,8 +1,21 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Home } from '@/components/home'
+
 import { isLocale } from '@/i18n'
 import { getDictionary } from '@/i18n/dictionaries'
+import { LookProvider } from '@/providers/look-provider'
+
+import { BeforeAfter } from '@/components/sections/before-after'
+import { Closing } from '@/components/sections/closing'
+import { Features } from '@/components/sections/features'
+import { Footer } from '@/components/sections/footer'
+import { Hero } from '@/components/sections/hero'
+import { Pricing } from '@/components/sections/pricing'
+import { Questions } from '@/components/sections/questions'
+import { Steps } from '@/components/sections/steps'
+import { Trades } from '@/components/sections/trades'
+import { Try } from '@/components/sections/try'
+import { YourPage } from '@/components/sections/your-page'
 
 /**
  * Sets the title of the tab, and the text under it in search results.
@@ -20,7 +33,8 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>): Promis
 }
 
 /**
- * The home page, `/fr`, `/ar` and `/en`.
+ * The home page, `/fr`, `/ar` and `/en`: its sections, in order. The page slides over the footer, which waits under it.
+ * Each section starts with `'use client'`, so it can use state and `useI18N`. The server still writes the page as HTML.
  *
  * @param props - The page's props
  * @param props.params - The `lang` part of the address
@@ -30,5 +44,21 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>): Promis
 export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   if (!isLocale((await params).lang)) notFound()
 
-  return <Home />
+  return (
+    <LookProvider>
+      <main className='relative z-1 w-full bg-white'>
+        <Hero />
+        <BeforeAfter />
+        <Try />
+        <Steps />
+        <YourPage />
+        <Features />
+        <Trades />
+        <Pricing />
+        <Questions />
+        <Closing />
+      </main>
+      <Footer />
+    </LookProvider>
+  )
 }
