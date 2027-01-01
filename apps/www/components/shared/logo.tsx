@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { BRAND } from '@/config/brand'
 
 //#region Constants
 
@@ -18,14 +19,15 @@ const PATHS = [
 //#region Component
 
 /**
- * Bookie's wordmark, in the colour of the text around it.
+ * Bookie's wordmark, in the colour of the environment.
+ * In production, it's the colour of the text around it.
  *
  * @param props - Every attribute of `<svg>`
  * @returns The wordmark, named "Bookie" for screen readers
  */
 export function Logo(props: ComponentProps<'svg'>) {
   return (
-    <svg viewBox='0 0 69 24' fill='currentColor' role='img' aria-label='Bookie' {...props}>
+    <svg viewBox='0 0 69 24' fill={BRAND.colour ?? 'currentColor'} role='img' aria-label='Bookie' {...props}>
       {PATHS.map((path) => (
         <path key={path} d={path} />
       ))}

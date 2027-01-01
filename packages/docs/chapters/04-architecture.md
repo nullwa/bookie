@@ -43,7 +43,7 @@ bookie/
 │       ├── next.config.ts    # settings of Next.js, and the redirect from / to /fr
 │       ├── app/              # the addresses: one page per language, and the missing pages
 │       ├── components/       # the home page, its sections/ and the shared/ pieces
-│       ├── config/           # links, and the sizes of the drawn screens
+│       ├── config/           # links, the logo of each environment, and the sizes of the drawn screens
 │       ├── i18n/             # the languages, and every text in languages/
 │       ├── providers/        # React providers, and in store/ the state they share
 │       └── public/images/    # photos, skies, and the drawn screens in screens/

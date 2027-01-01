@@ -1,11 +1,18 @@
 import '@/app/globals.css'
+import type { Metadata } from 'next'
 import { preload } from 'react-dom'
 
+import { BRAND } from '@/config/brand'
 import { FORMATS, toLocale } from '@/i18n'
 import { getDictionary } from '@/i18n/dictionaries'
 
 import { I18nProvider } from '@/providers/i18n-provider'
 import { ThemeProvider } from '@bookie/ui/theme'
+
+/**
+ * The icon of the tab, which depends on the environment.
+ */
+export const metadata: Metadata = { icons: { icon: BRAND.icon } }
 
 /**
  * What every page of a language shares: the document, its texts and its theme.
