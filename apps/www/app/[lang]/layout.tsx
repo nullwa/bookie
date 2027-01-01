@@ -18,7 +18,7 @@ export const metadata: Metadata = { icons: { icon: BRAND.icon } }
  * What every page of a language shares: the document, its texts and its theme.
  *
  * @param props - The layout's props
- * @param props.params - The `lang` part of the address. An unknown one, such as in `/de/nowhere`, only reaches the message of a missing page, in the default language
+ * @param props.params - The `lang` part of the address. An unknown one, such as in `/de`, only reaches the message of a missing page, in the default language
  * @param props.children - The page
  * @returns The page, in its document
  */

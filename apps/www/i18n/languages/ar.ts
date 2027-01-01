@@ -5,7 +5,7 @@ import type { Dictionary } from '@/i18n'
  */
 export const ar: Dictionary = {
   meta: {
-    title: 'بوكي، الصفحة الرئيسية',
+    title: 'Bookie',
     description: 'برنامج الحجز للصالونات والعيادات والمطاعم والملاعب. يختار حرفاؤك ساعة شاغرة، وما عليك إلا أن تقول نعم.',
   },
   problem: { missing: 'هذه الصفحة غير موجودة', failed: 'حدث خطأ', home: 'العودة إلى الصفحة الرئيسية' },

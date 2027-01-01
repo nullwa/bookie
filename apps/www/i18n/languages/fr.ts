@@ -7,7 +7,7 @@ export const fr = {
    * The title of the tab and the text under it in search results.
    */
   meta: {
-    title: 'Bookie, page d’accueil',
+    title: 'Bookie',
     description: 'Le logiciel de réservation des salons, cabinets, restaurants et terrains. Vos clients choisissent une heure libre. Vous n’avez plus qu’à dire oui.',
   },
   /**

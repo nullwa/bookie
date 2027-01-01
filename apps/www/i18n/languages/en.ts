@@ -5,7 +5,7 @@ import type { Dictionary } from '@/i18n'
  */
 export const en: Dictionary = {
   meta: {
-    title: 'Bookie, home page',
+    title: 'Bookie',
     description: 'Booking software for salons, clinics, restaurants and courts. Customers take your free hours. You just say yes.',
   },
   problem: { missing: 'This page doesn’t exist', failed: 'Something went wrong', home: 'Back to the home page' },
