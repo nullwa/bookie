@@ -6,11 +6,15 @@ import { preload } from 'react-dom'
 
 import { ThemeProvider } from '@bookie/ui/theme'
 
+import { Footer } from '@/components/sections/footer'
+import { Header } from '@/components/sections/header'
+
 import { BRAND } from '@/constants/brand'
 import { FORMATS, toLocale } from '@/i18n'
 import { getDictionary } from '@/i18n/dictionaries'
 
 import { I18nProvider } from '@/providers/i18n-provider'
+import { LookProvider } from '@/providers/look-provider'
 
 /**
  * The icon of the tab, which depends on the environment.
@@ -18,7 +22,8 @@ import { I18nProvider } from '@/providers/i18n-provider'
 export const metadata: Metadata = { icons: { icon: BRAND.icon } }
 
 /**
- * What every page of a language shares: the document, its texts and its theme.
+ * What every page of a language shares: the document, its texts, its theme, the header and the footer.
+ * The header lies over the top of the page, so a page leaves it room.
  *
  * @param props - The layout's props
  * @param props.params - The `lang` part of the address. An unknown one, such as in `/de`, only reaches the message of a missing page, in the default language
@@ -35,7 +40,11 @@ export default async function RootLayout({ params, children }: LayoutProps<'/[la
       <body className='flex min-h-screen flex-col overflow-x-clip'>
         <ThemeProvider size='normal' radius='soft' locale={FORMATS[lang]}>
           <I18nProvider lang={lang} t={getDictionary(lang)}>
-            {children}
+            <LookProvider>
+              <Header />
+              {children}
+              <Footer />
+            </LookProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

@@ -1,34 +1,22 @@
 'use client'
 
-import type { FC, ReactNode } from 'react'
+import type { FC } from 'react'
 import { useRef, useState } from 'react'
 
 import { Check, Clock, Pointer } from 'lucide-react'
 
+import { Alert } from '@bookie/ui/alert'
 import { Avatar } from '@bookie/ui/avatar'
 import { Button } from '@bookie/ui/button'
+import { Radio, RadioGroup } from '@bookie/ui/radio'
 import { Tab, Tabs } from '@bookie/ui/tabs'
 
 import { BookingTimes } from '@/components/shared/booking'
 import { Section } from '@/components/shared/section'
 
+import { DAY, NEWS, ROWS, TIMES } from '@/constants/try'
+
 import { useI18N } from '@/providers/i18n-provider'
-
-//#region Data
-
-/**
- * The times the phone offers.
- */
-const TIMES = ['9:00', '10:30', '11:15', '13:30', '15:00', '16:30']
-
-/**
- * The rows of the desk's calendar. Noon is the break.
- */
-const DAY = ['9:00', '9:45', '10:30', '11:15', '12:00', '13:30', '14:15', '15:00', '16:30']
-
-//#endregion
-
-//#region Section
 
 /**
  * "Try it": a phone and a desk that share one booking. It's chosen and asked for on the phone, then accepted at the desk.
@@ -37,9 +25,10 @@ const DAY = ['9:00', '9:45', '10:30', '11:15', '12:00', '13:30', '14:15', '15:00
  * @returns The section
  */
 export const Try: FC = () => {
-  const { try: text, words, salon, comma, people, days, haircut, blowDry, colour } = useI18N().t
+  const { try: text, words, comma, people, days, page } = useI18N().t
   const { dora, hana } = people
-  const services = [haircut, blowDry, colour]
+  const { name: salon, services } = page.trades.salon
+  const [haircut, blowDry] = services
   // The bookings already in the calendar, by time.
   const taken: Record<string, string> = {
     '9:45': people.leila + comma + haircut.name.toLowerCase(),
@@ -48,7 +37,7 @@ export const Try: FC = () => {
 
   const [chosen, setChosen] = useState(0)
   const [time, setTime] = useState('13:30')
-  const [stage, setStage] = useState<Stage>('choosing')
+  const [stage, setStage] = useState<StageType>('choosing')
   const screen = useRef<HTMLDivElement>(null)
   const banner = useRef<HTMLDivElement>(null)
 
@@ -60,8 +49,16 @@ export const Try: FC = () => {
     accepted: text.done,
   }[stage]
 
+  // What a row of the calendar holds: its look and its text.
+  const rowAt = (hour: string): [keyof typeof ROWS, string] => {
+    if (hour === '12:00') return ['break', words.break]
+    if (taken[hour]) return ['taken', taken[hour]]
+    if (hour === time && stage !== 'choosing') return [stage, stage === 'waiting' ? text.waiting : visit]
+    return ['free', words.free]
+  }
+
   // The button that was pressed leaves the page: the keyboard carries on from the screen it was in.
-  const go = (next: Stage, place: typeof screen) => {
+  const go = (next: StageType, place: typeof screen) => {
     setStage(next)
     place.current?.focus({ preventScroll: true })
   }
@@ -101,25 +98,13 @@ export const Try: FC = () => {
               </div>
               {stage === 'choosing' ?
                 <>
-                  <div className='overflow-hidden rounded-xl inset-ring inset-ring-separator'>
-                    {services.map(({ name, duration, price }, index) => (
-                      <button
-                        key={name}
-                        type='button'
-                        aria-pressed={index === chosen}
-                        onClick={() => setChosen(index)}
-                        className='group flex min-h-12.25 w-full cursor-pointer items-center gap-2.5 border-b border-hairline px-3 py-1.5 text-start transition-colors -outline-offset-3 active:bg-[#f5f5f5] aria-pressed:bg-[#f5f5f5]'>
-                        <span aria-hidden='true' className='size-4.5 flex-none rounded-full border-[1.5px] border-edge bg-white group-aria-pressed:border-[5.5px] group-aria-pressed:border-brand' />
-                        <span className='flex-1 leading-[1.3]'>
-                          <strong className='block font-medium'>{name}</strong>
-                          <span className='text-sm text-foreground-muted'>{duration}</span>
-                        </span>
-                        <span className='font-semibold'>{price}</span>
-                      </button>
+                  <RadioGroup aria-label={words.service} state='brand' value={service.name} onValueChange={(name) => setChosen(services.findIndex((item) => item.name === name))}>
+                    {services.map(({ name, duration, price }) => (
+                      <Radio key={name} value={name} label={name} description={duration + comma + price} />
                     ))}
-                  </div>
+                  </RadioGroup>
                   <div aria-hidden='true'>
-                    <div className='flex text-sm leading-tight gap-1'>
+                    <div className='flex gap-1 text-sm leading-tight'>
                       {[days.thu, days.fri, days.sat, days.sun, days.mon].map((name, index) => (
                         <span key={name} className={`grid flex-1 justify-items-center rounded-sm py-1.5 ${index === 0 ? 'bg-eclipse text-snow' : ''}`}>
                           <span className={index === 0 ? 'text-edge' : 'text-foreground-muted'}>{name}</span>
@@ -140,16 +125,25 @@ export const Try: FC = () => {
               : <>
                   <div className='my-auto grid animate-arrive justify-items-center gap-3 text-center'>
                     <span className={`grid size-15 place-items-center rounded-full transition-colors duration-240 ${stage === 'accepted' ? 'bg-[#def5e8] text-[#057a39]' : 'bg-[#fff4df] text-[#946004]'}`}>
-                      {stage === 'accepted' ?
-                        <Check size={30} strokeWidth={2.2} />
-                      : <Clock size={30} strokeWidth={2.2} />}
+                      <span key={stage} className='transition-[scale,opacity] duration-200 ease-soft starting:opacity-0 motion-safe:starting:scale-75'>
+                        {stage === 'accepted' ?
+                          <Check size={30} strokeWidth={2.2} />
+                        : <Clock size={30} strokeWidth={2.2} />}
+                      </span>
                     </span>
                     <strong className='text-2xl leading-normal font-semibold'>{stage === 'accepted' ? words.booked : text.sent}</strong>
                     <div className='mt-1.5 w-full rounded-xl px-3.5 py-1.5 leading-[1.4] inset-ring inset-ring-separator'>
-                      <Detail name={words.service}>{service.name}</Detail>
-                      <Detail name={words.time}>{time}</Detail>
-                      <Detail name={words.with}>{dora}</Detail>
-                      <Detail name={words.price}>{service.price}</Detail>
+                      {[
+                        [words.service, service.name],
+                        [words.time, time],
+                        [words.with, dora],
+                        [words.price, service.price],
+                      ].map(([name, value]) => (
+                        <div key={name} className='flex items-center justify-between gap-2.5 py-1.75'>
+                          <span className='text-foreground-muted'>{name}</span>
+                          <span className='flex items-center gap-1.5 font-medium'>{value}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                   <Button state='neutral' variant='outline' label={text.again} onClick={() => go('choosing', screen)} />
@@ -174,32 +168,26 @@ export const Try: FC = () => {
               </Tabs>
             </div>
           </div>
-          <div ref={banner} tabIndex={-1} aria-live='polite' className={`flex min-h-19 flex-wrap items-center justify-between gap-3 px-4.5 py-3.5 transition-colors duration-240 outline-none ${BANNERS[stage]}`}>
-            <span>
-              <strong className='block font-semibold'>{news.title}</strong>
-              <span className='text-sm text-[#46464c]'>{news.text}</span>
-            </span>
-            {stage === 'waiting' && (
-              <span className='animate-open'>
-                <Button label={words.approve} onClick={() => go('accepted', banner)} />
-              </span>
-            )}
+          <div ref={banner} tabIndex={-1} className='px-4.5 pt-3.5 outline-none'>
+            <Alert variant='filled' layout='inline' state={NEWS[stage]} title={news.title} actions={stage === 'waiting' && <Button label={words.approve} onClick={() => go('accepted', banner)} />}>
+              {news.text}
+            </Alert>
           </div>
           <div className='px-4.5 pt-1.5 pb-3.5'>
-            {DAY.map((hour) => (
-              <div key={hour} className='grid min-h-11.5 grid-cols-[52px_1fr] items-center'>
-                <span className='text-sm text-foreground-muted'>{hour}</span>
-                <span className='flex h-11.5 border-t border-hairline py-1'>
-                  {hour === '12:00' ?
-                    <Row look='break'>{words.break}</Row>
-                  : taken[hour] ?
-                    <Row look='taken'>{taken[hour]}</Row>
-                  : hour === time && stage !== 'choosing' ?
-                    <Row look={stage}>{stage === 'waiting' ? text.waiting : visit}</Row>
-                  : <Row look='free'>{words.free}</Row>}
-                </span>
-              </div>
-            ))}
+            {DAY.map((hour) => {
+              const [look, label] = rowAt(hour)
+              return (
+                <div key={hour} className='grid min-h-11.5 grid-cols-[52px_1fr] items-center'>
+                  <span className='text-sm text-foreground-muted'>{hour}</span>
+                  <span className='flex h-11.5 border-t border-hairline py-1'>
+                    <span className={`flex flex-1 items-center gap-2.5 overflow-hidden rounded-md font-medium transition-colors duration-240 ${ROWS[look]}`}>
+                      <span className='w-0.75 self-stretch' />
+                      {label}
+                    </span>
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>
@@ -207,92 +195,3 @@ export const Try: FC = () => {
     </Section>
   )
 }
-
-//#endregion
-
-//#region Helpers
-
-/**
- * Where the booking is: being chosen, waiting for the salon, or accepted.
- */
-type Stage = 'choosing' | 'waiting' | 'accepted'
-
-/**
- * The ground of the desk's news at each {@link Stage}.
- */
-const BANNERS: Record<Stage, string> = {
-  choosing: 'bg-[#f5f5f5]',
-  waiting: 'bg-[#fff4df]',
-  accepted: 'bg-[#def5e8]',
-}
-
-/**
- * The colours of a row of the desk's calendar: the ground, the text, and the bar at the start.
- */
-const ROWS = {
-  free: 'text-foreground-muted *:first:bg-transparent',
-  break: 'hatch text-foreground-muted *:first:bg-transparent',
-  taken: 'bg-[#dbeeff] text-[#0061b8] *:first:bg-brand',
-  waiting: 'bg-[#fff4df] text-[#946004] *:first:bg-[#f5a524]',
-  accepted: 'bg-brand text-snow *:first:bg-[#0061b8]',
-}
-
-/**
- * The props of {@link Detail}.
- */
-type DetailProps = {
-  /**
-   * The name, in grey.
-   */
-  name: string
-  /**
-   * The value.
-   */
-  children: ReactNode
-}
-
-/**
- * A line of a booking: a name and its value, at the two ends.
- *
- * @param props - The line's props
- * @returns The line
- */
-const Detail: FC<DetailProps> = ({ name, children }) => {
-  return (
-    <div className='flex items-center justify-between gap-2.5 py-1.75'>
-      <span className='text-foreground-muted'>{name}</span>
-      <span className='flex items-center gap-1.5 font-medium'>{children}</span>
-    </div>
-  )
-}
-
-/**
- * The props of {@link Row}.
- */
-type RowProps = {
-  /**
-   * Its colours.
-   */
-  look: keyof typeof ROWS
-  /**
-   * Its text.
-   */
-  children: string
-}
-
-/**
- * What a row of the desk's calendar holds.
- *
- * @param props - The row's props
- * @returns The row
- */
-const Row: FC<RowProps> = ({ look, children }) => {
-  return (
-    <span className={`flex flex-1 items-center gap-2.5 overflow-hidden rounded-md font-medium transition-colors duration-240 ${ROWS[look]}`}>
-      <span className='w-0.75 self-stretch' />
-      {children}
-    </span>
-  )
-}
-
-//#endregion

@@ -9,3 +9,9 @@ export const LINKS = {
   privacy: '#privacy',
   terms: '#terms',
 }
+
+/**
+ * The sections of the home page that the header and the footer lead to, in order.
+ * Each is the `id` of the section, and the key of its name in the `nav` texts.
+ */
+export const SECTIONS = ['try', 'page', 'features', 'pricing', 'questions'] as const

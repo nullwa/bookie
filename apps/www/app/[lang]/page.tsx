@@ -5,7 +5,6 @@ import { notFound } from 'next/navigation'
 import { BeforeAfter } from '@/components/sections/before-after'
 import { Closing } from '@/components/sections/closing'
 import { Features } from '@/components/sections/features'
-import { Footer } from '@/components/sections/footer'
 import { Hero } from '@/components/sections/hero'
 import { Pricing } from '@/components/sections/pricing'
 import { Questions } from '@/components/sections/questions'
@@ -16,8 +15,6 @@ import { YourPage } from '@/components/sections/your-page'
 
 import { isLocale } from '@/i18n'
 import { getDictionary } from '@/i18n/dictionaries'
-
-import { LookProvider } from '@/providers/look-provider'
 
 /**
  * Sets the title of the tab, and the text under it in search results.
@@ -35,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>): Promis
 }
 
 /**
- * The home page, `/fr`, `/ar` and `/en`: its sections, in order. The page slides over the footer, which waits under it.
+ * The home page, `/fr`, `/ar` and `/en`: its sections, in order.
  * Each section starts with `'use client'`, so it can use state and `useI18N`. The server still writes the page as HTML.
  *
  * @param props - The page's props
@@ -47,20 +44,17 @@ export default async function Page({ params }: PageProps<'/[lang]'>): Promise<JS
   if (!isLocale((await params).lang)) notFound()
 
   return (
-    <LookProvider>
-      <main className='relative z-1 w-full bg-white'>
-        <Hero />
-        <BeforeAfter />
-        <Try />
-        <Steps />
-        <YourPage />
-        <Features />
-        <Trades />
-        <Pricing />
-        <Questions />
-        <Closing />
-      </main>
-      <Footer />
-    </LookProvider>
+    <main className='relative z-1 w-full bg-white'>
+      <Hero />
+      <BeforeAfter />
+      <Try />
+      <Steps />
+      <YourPage />
+      <Features />
+      <Trades />
+      <Pricing />
+      <Questions />
+      <Closing />
+    </main>
   )
 }

@@ -11,79 +11,16 @@ import { Button } from '@bookie/ui/button'
 import { Card } from '@bookie/ui/card'
 import { Switch } from '@bookie/ui/switch'
 import { Tab, Tabs } from '@bookie/ui/tabs'
-import { ThemeProvider, type ThemeRadius } from '@bookie/ui/theme'
+import { ThemeProvider } from '@bookie/ui/theme'
 import { Toggle } from '@bookie/ui/toggle'
 
 import { BookingTimes } from '@/components/shared/booking'
 import { Section } from '@/components/shared/section'
 
+import { COLOURS, CORNERS, FONTS, LAYOUTS, PANELS, START, TRADES } from '@/constants/your-page'
+
 import { useI18N } from '@/providers/i18n-provider'
 import { useLook } from '@/providers/look-provider'
-
-//#region Data
-
-/**
- * What each kind of business starts with: its colour, the style of its name, its photo and its free times.
- */
-const TRADES: Record<TradeType, { colour: ColourType; nameStyle: NameStyleType; weight: string; photo: string; times: string[] }> = {
-  salon: { colour: 'purple', nameStyle: 'elegant', weight: 'font-normal', photo: 'hair', times: ['9:00', '9:45', '11:00', '13:30', '14:15', '16:00'] },
-  restaurant: { colour: 'earth', nameStyle: 'elegant', weight: 'font-normal', photo: 'restaurant', times: ['12:00', '12:30', '13:30', '19:30', '20:00', '21:30'] },
-  court: { colour: 'green', nameStyle: 'modern', weight: 'font-bold', photo: 'padel', times: ['8:00', '9:30', '17:00', '18:30', '20:00', '21:30'] },
-  clinic: { colour: 'blue', nameStyle: 'modern', weight: 'font-medium', photo: 'clinic', times: ['8:30', '9:15', '10:00', '11:30', '14:00', '15:15'] },
-}
-
-/**
- * The value of each colour. White text is readable on all of them.
- */
-const COLOURS: Record<ColourType, string> = {
-  purple: '#8140c3',
-  earth: '#8a3b12',
-  green: '#057a39',
-  blue: '#0061b8',
-  black: '#18181b',
-}
-
-/**
- * The font of each style of name.
- */
-const FONTS: Record<NameStyleType, string> = {
-  elegant: 'font-name font-normal',
-  modern: 'font-sans font-semibold',
-}
-
-/**
- * The corners of the components of the page, for each choice.
- */
-const CORNERS: Record<'square' | 'soft' | 'round', ThemeRadius> = { square: 'sharp', soft: 'soft', round: 'pill' }
-
-/**
- * The drawing of each layout, in a box of 40 by 30: the cover, then what follows it.
- */
-const LAYOUTS = {
-  classic: ['M0 0h40v10H0z', 'M0 13h18v17H0zM21 13h19v17H21z'],
-  side: ['M0 0h14v30H0z', 'M17 0h23v13H17zM17 16h23v14H17z'],
-  reversed: ['M0 0h40v10H0z', 'M0 13h12v17H0zM15 13h25v4H15zM15 19.5h25v4H15zM15 26h25v4H15z'],
-  stacked: ['M0 0h40v10H0z', 'M0 13h40v7H0zM0 23h40v7H0z'],
-}
-
-/**
- * The panels of choices, in order. On phones they're tabs, and only one is open.
- */
-const PANELS = ['layout', 'customise', 'details'] as const
-
-/**
- * The page before the visitor changes it.
- */
-const START = {
-  layout: 'classic' as keyof typeof LAYOUTS,
-  corners: 'soft' as keyof typeof CORNERS,
-  list: 'list' as 'list' | 'cards',
-  cover: 'photo' as 'colour' | 'photo',
-  position: 'start' as 'start' | 'centre',
-  shown: { logo: true, line: true, durations: true, prices: true },
-}
-
-//#endregion
 
 //#region Section
 
@@ -250,7 +187,7 @@ const Preview: FC<PreviewProps> = ({ trade, colour, nameStyle, page }) => {
         <div className={`relative grid min-w-0 content-end gap-2.5 overflow-hidden bg-brand text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] p-7 max-desk:min-h-48' : 'min-h-42 grow px-6 py-7 desk:px-9'} ${centred ? 'text-center' : ''}`}>
           {page.cover === 'photo' && (
             <>
-              <Image src={`/images/photo-${photo}.jpg`} alt='' fill sizes='(width < 901px) 100vw, 645px' className={`object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
+              <Image key={photo} src={`/images/photo-${photo}.jpg`} alt='' fill sizes='(width < 901px) 100vw, 645px' className={`object-cover transition-opacity duration-300 ease-soft starting:opacity-0 ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
               <span className='absolute inset-0 bg-linear-to-t from-[#07101b]/85 via-[#07101b]/55 to-[#07101b]/15' />
             </>
           )}

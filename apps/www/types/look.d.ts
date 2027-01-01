@@ -17,7 +17,7 @@ type NameStyleType = 'elegant' | 'modern'
  * What the example booking page looks like.
  * A colour or name style left out is the one of the trade.
  */
-interface LookType {
+type LookType = {
   /**
    * The kind of business.
    */

@@ -1,7 +1,7 @@
 /**
  * The look of the example booking page, and how to change it.
  */
-export interface LookStore {
+export type LookStore = {
   /**
    * The current look.
    */

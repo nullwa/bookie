@@ -1,71 +1,81 @@
 'use client'
 
 import type { FC, ReactNode } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+
+import { Button } from '@bookie/ui/button'
 
 import { Logo } from '@/components/shared/logo'
-import { TradeLink } from '@/components/shared/trade-link'
 
 import { LOCALES, type Locale } from '@/i18n'
-import { LINKS } from '@/constants/links'
+import { LINKS, SECTIONS } from '@/constants/links'
+import { MAIN_BUTTON } from '@/constants/styles'
 
 import { useI18N } from '@/providers/i18n-provider'
+import { useLook } from '@/providers/look-provider'
 
 //#region Section
 
 /**
- * The end of the page, revealed from under it: the links, the languages and a giant logo.
+ * The end of every page: the links, the languages and a giant logo.
+ * The home page slides over it and reveals it. On the other pages it simply follows the content.
  *
  * @returns The footer
  */
 export const Footer: FC = () => {
   const { t, lang: current } = useI18N()
+  const { setLook } = useLook()
+  const router = useRouter()
+  const home = usePathname() === `/${current}`
   const { footer: text, nav } = t
+  // `location` scrolls again to the section already in the address. From another page, the router keeps the chosen trade.
+  const open = (href: string, trade?: TradeType) => {
+    if (trade) setLook({ trade })
+    if (home) location.assign(href)
+    else router.push(href)
+  }
+
+  const trades = Object.keys(text.tradeLinks) as TradeType[]
+  const sections = SECTIONS.map((section) => ({ label: nav[section], href: `/${current}#${section}` }))
+  // A link with a trade shows "Your page" for that trade.
+  const columns: { title: string; links: { label: string; href: string; trade?: TradeType }[] }[] = [
+    { title: text.product, links: sections.slice(0, -1) },
+    { title: text.trades, links: trades.map((trade) => ({ label: text.tradeLinks[trade], href: `/${current}#page`, trade })) },
+    { title: text.help, links: [...sections.slice(-1), { label: text.contact, href: LINKS.contact }, { label: nav.signIn, href: LINKS.signIn }] },
+  ]
+
   return (
-    <footer className='sticky bottom-[min(0px,100vh-1020px)] z-0 -mt-10 flex flex-[1_0_auto] flex-col overflow-hidden bg-eclipse text-snow has-focus-visible:z-2 desk:bottom-[min(0px,100vh-370px-17vw)]'>
+    <footer className={`dark flex flex-[1_0_auto] flex-col overflow-hidden bg-eclipse text-snow ${home ? REVEALED : 'relative'}`}>
       <div className='bleed pt-20'>
         <div className='flex flex-wrap gap-x-18 gap-y-12'>
           <div className='flex flex-[1_1_280px] flex-col items-start gap-5'>
-            <a href='#top' aria-label={text.top}>
+            <a href={`/${current}#top`} aria-label={text.top}>
               <Logo className='h-7.5 w-21.5' />
             </a>
             <p className='max-w-75 text-lg leading-normal text-pretty text-[#9f9fa9]'>{text.text}</p>
-            <a
-              href='#pricing'
-              className='inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 border-white bg-white text-eclipse hover:brightness-93 px-6 py-3.25'>
-              {t.actions.signUp}
-            </a>
+            <Button {...MAIN_BUTTON} label={t.actions.signUp} onClick={() => open(`/${current}#pricing`)} />
           </div>
           <nav aria-label={text.label} className='grid flex-[0_1_620px] grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-8'>
-            <Column title={text.product}>
-              <a href='#try'>{nav.try}</a>
-              <a href='#page'>{nav.page}</a>
-              <a href='#features'>{nav.features}</a>
-              <a href='#pricing'>{nav.pricing}</a>
-            </Column>
-            <Column title={text.trades}>
-              {(Object.keys(text.tradeLinks) as TradeType[]).map((trade) => (
-                <TradeLink key={trade} trade={trade}>
-                  {text.tradeLinks[trade]}
-                </TradeLink>
-              ))}
-            </Column>
-            <Column title={text.help}>
-              <a href='#questions'>{nav.questions}</a>
-              <a href={LINKS.contact}>{text.contact}</a>
-              <a href={LINKS.signIn}>{nav.signIn}</a>
-            </Column>
+            {columns.map(({ title, links }) => (
+              <div key={title}>
+                <h2 className='mb-2 text-base leading-normal tracking-normal'>{title}</h2>
+                <div className='-ms-2.75 flex flex-col items-start gap-2'>
+                  {links.map(({ label, href, trade }) => (
+                    <Button key={label} variant='link' label={label} onClick={() => open(href, trade)} />
+                  ))}
+                </div>
+              </div>
+            ))}
           </nav>
         </div>
 
         <div className='mt-8 flex flex-col items-start gap-2.5 desk:absolute desk:inset-e-[max(24px,calc(50%-576px))] desk:bottom-7 desk:mt-0 desk:items-end'>
-          <div className='flex flex-wrap items-center gap-x-6 text-[#9f9fa9]'>
-            <span dir='ltr'>{text.rights}</span>
-            <a href={LINKS.privacy} className={LINK}>
-              {text.privacy}
-            </a>
-            <a href={LINKS.terms} className={LINK}>
-              {text.terms}
-            </a>
+          <div className='flex flex-wrap items-center text-[#9f9fa9] desk:-me-2.75'>
+            <span className='me-3'>
+              <bdi dir='ltr'>{text.rights}</bdi>
+            </span>
+            <Button variant='link' label={text.privacy} onClick={() => open(LINKS.privacy)} />
+            <Button variant='link' label={text.terms} onClick={() => open(LINKS.terms)} />
           </div>
           <nav aria-label={text.language} className='flex gap-1.5'>
             {LOCALES.map((locale) => (
@@ -77,8 +87,8 @@ export const Footer: FC = () => {
                 hrefLang={locale}
                 aria-label={LANGUAGES[locale].name}
                 aria-current={locale === current ? 'page' : undefined}
-                className='grid size-11 place-items-center rounded-lg aria-[current]:inset-ring-2 aria-[current]:inset-ring-snow'>
-                <svg width='32' height='32' viewBox='0 0 30 30' aria-hidden='true' className='rounded-sm'>
+                className='grid size-8 place-items-center rounded-lg aria-[current]:inset-ring-2 aria-[current]:inset-ring-snow'>
+                <svg width='24' height='24' viewBox='0 0 30 30' aria-hidden='true' className='rounded-sm'>
                   {LANGUAGES[locale].flag}
                 </svg>
               </a>
@@ -98,38 +108,9 @@ export const Footer: FC = () => {
 //#region Helpers
 
 /**
- * The classes of a link of the footer.
+ * The classes that keep the footer under the home page, which slides over it.
  */
-const LINK = 'inline-block py-[9px] text-[#9f9fa9] transition-colors hover:text-white'
-
-/**
- * The props of {@link Column}.
- */
-type ColumnProps = {
-  /**
-   * Its title.
-   */
-  title: string
-  /**
-   * Its links.
-   */
-  children: ReactNode
-}
-
-/**
- * A titled list of links.
- *
- * @param props - The column's props
- * @returns The column
- */
-const Column: FC<ColumnProps> = ({ title, children }) => {
-  return (
-    <div>
-      <h2 className='mb-2 text-base leading-normal tracking-normal'>{title}</h2>
-      <div className='flex flex-col items-start *:inline-block *:py-2.25 *:text-[#9f9fa9] *:transition-colors *:hover:text-white'>{children}</div>
-    </div>
-  )
-}
+const REVEALED = 'sticky bottom-[min(0px,100vh-1020px)] z-0 -mt-10 has-focus-visible:z-2 desk:bottom-[min(0px,100vh-370px-17vw)]'
 
 /**
  * The name of each language in that language, and the shapes of its flag, in a box of 30 by 30.

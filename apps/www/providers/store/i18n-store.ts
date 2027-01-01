@@ -3,7 +3,7 @@ import { LOCALES, type Dictionary, type Locale } from '@/i18n'
 /**
  * The language of the page and its texts.
  */
-export interface I18nStore {
+export type I18nStore = {
   /**
    * The language.
    */

@@ -3,7 +3,7 @@
 /**
  * What the brand looks like in one environment.
  */
-interface Brand {
+type Brand = {
   /**
    * The address of the logo, shown as the icon of the tab.
    */

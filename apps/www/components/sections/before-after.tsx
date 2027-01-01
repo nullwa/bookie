@@ -1,11 +1,11 @@
 'use client'
 
-import type { FC, ReactNode } from 'react'
+import type { FC } from 'react'
 
 import { MessagesSquare } from 'lucide-react'
 
 import { Picture } from '@/components/shared/picture'
-import { Caption, Grid, Section, Tile } from '@/components/shared/section'
+import { Grid, Section, Tile } from '@/components/shared/section'
 
 import { useI18N } from '@/providers/i18n-provider'
 
@@ -21,23 +21,25 @@ export const BeforeAfter: FC = () => {
   return (
     <Section icon={MessagesSquare} badge={text.badge} title={text.title} className='desk:pt-22'>
       <Grid>
-        <Tile span={6}>
+        <Tile span={6} {...text.before}>
           <div className='flex-1 bg-[#f5f5f5]'>
             <Picture name='messages' />
           </div>
-          <Caption {...text.before} />
         </Tile>
 
-        <Tile span={6}>
+        <Tile span={6} {...text.after}>
           <div className='pixels grid flex-1 content-center overflow-hidden bg-[#0061b8] bg-[url(/images/sky-before-after.png)] bg-size-[max(100%,580px)] bg-bottom'>
             <Picture name='booking-page' />
           </div>
-          <Caption {...text.after} />
         </Tile>
 
-        <Reason picture={SHAPES.calm} {...text.calm} />
-        <Reason picture={SHAPES.single} {...text.single} />
-        <Reason picture={SHAPES.reminder} {...text.reminder} />
+        {(['calm', 'single', 'reminder'] as const).map((reason) => (
+          <Tile key={reason} span={4} {...text[reason]}>
+            <svg viewBox='0 0 64 64' aria-hidden='true' className='ms-6 mt-6 -mb-1 size-16 desk:size-13'>
+              {SHAPES[reason]}
+            </svg>
+          </Tile>
+        ))}
       </Grid>
     </Section>
   )
@@ -48,42 +50,7 @@ export const BeforeAfter: FC = () => {
 //#region Helpers
 
 /**
- * The props of {@link Reason}.
- */
-type ReasonProps = {
-  /**
-   * The shapes of the drawing, in a box of 64 by 64.
-   */
-  picture: ReactNode
-  /**
-   * Its title.
-   */
-  title: string
-  /**
-   * Its text.
-   */
-  text: string
-}
-
-/**
- * A tile with a small drawing over its words.
- *
- * @param props - The tile's props
- * @returns The tile
- */
-const Reason: FC<ReasonProps> = ({ picture, title, text }) => {
-  return (
-    <Tile span={4}>
-      <svg viewBox='0 0 64 64' aria-hidden='true' className='ms-6 mt-6 -mb-1 size-16 desk:size-13'>
-        {picture}
-      </svg>
-      <Caption title={title} text={text} />
-    </Tile>
-  )
-}
-
-/**
- * The drawing of each {@link Reason}, in a box of 64 by 64.
+ * The drawing over each of the three reasons, in a box of 64 by 64.
  */
 const SHAPES = {
   /**

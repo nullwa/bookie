@@ -2,15 +2,16 @@
 
 import type { FC } from 'react'
 
-import { CircleQuestionMark, Plus } from 'lucide-react'
+import { CircleQuestionMark } from 'lucide-react'
+
+import { Accordion, AccordionItem } from '@bookie/ui/accordion'
 
 import { Section } from '@/components/shared/section'
 
 import { useI18N } from '@/providers/i18n-provider'
 
 /**
- * The questions owners ask first, the first one open.
- * They are `<details>`: they work without JavaScript, and the browser finds words in closed answers.
+ * The questions owners ask first, one open at a time, the first one to begin with.
  *
  * @returns The section
  */
@@ -18,17 +19,13 @@ export const Questions: FC = () => {
   const { t } = useI18N()
   return (
     <Section id='questions' icon={CircleQuestionMark} badge={t.questions.badge} title={t.questions.title} layout='split'>
-      <div className='answers border-b border-separator'>
-        {t.questions.items.map(({ question, answer }, index) => (
-          <details key={question} open={index === 0} className='group border-t border-separator'>
-            <summary className='group/summary flex items-center justify-between gap-4 py-[17px] text-lg leading-normal font-medium select-none'>
-              {question}
-              <Plus size={18} strokeWidth={1.7} className='flex-none text-foreground-muted transition-[rotate,color] duration-200 ease-soft group-open:rotate-45 group-hover/summary:text-eclipse motion-reduce:transition-none' />
-            </summary>
-            <p className='max-w-[520px] pb-5 text-foreground-muted'>{answer}</p>
-          </details>
+      <Accordion size='lg' indicator='plus' defaultValue={t.questions.items[0].question}>
+        {t.questions.items.map(({ question, answer }) => (
+          <AccordionItem key={question} value={question} title={question}>
+            {answer}
+          </AccordionItem>
         ))}
-      </div>
+      </Accordion>
     </Section>
   )
 }

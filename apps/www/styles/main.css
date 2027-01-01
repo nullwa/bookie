@@ -59,31 +59,14 @@
   /* The borders of buttons. */
   --color-edge: #cdcdce;
 
-  --shadow-tile: 0 0 0 1px rgb(24 24 27 / 0.07), 0 1px 2px rgb(24 24 27 / 0.05), 0 12px 28px rgb(12 34 60 / 0.08);
-  --shadow-tile-dark: 0 0 0 1px rgb(255 255 255 / 0.09), 0 12px 28px rgb(0 0 0 / 0.35);
-  --shadow-key: 0 0 0 1px rgb(24 24 27 / 0.13), 0 1px 2px rgb(24 24 27 / 0.06);
-  --shadow-key-dark: 0 0 0 1px rgb(255 255 255 / 0.1);
-
   --animate-arrive: arrive 260ms var(--ease-soft) both;
-  --animate-open: open 180ms var(--ease-soft) both;
 
   @keyframes arrive {
     from {
       opacity: 0;
       transform: translateY(var(--from, 8px));
+      filter: blur(var(--blur, 0));
     }
-  }
-  @keyframes open {
-    from {
-      opacity: 0;
-      transform: scale(0.95);
-    }
-  }
-}
-
-@layer base {
-  .dark {
-    --color-hairline: var(--color-separator);
   }
 }
 
@@ -111,20 +94,12 @@
     background: none;
   }
   a,
-  button,
-  summary {
+  button {
     touch-action: manipulation;
   }
   :focus-visible {
     outline: 3px solid var(--color-sky);
     outline-offset: 3px;
-  }
-  summary {
-    cursor: pointer;
-    list-style: none;
-  }
-  summary::-webkit-details-marker {
-    display: none;
   }
 }
 
@@ -146,10 +121,115 @@
   animation: arrive 600ms var(--ease-soft) both;
 }
 
+/* The line that fills before the next step opens. When it's full, the step changes. Without motion it stays empty. */
+@utility countdown {
+  transform: scaleX(0);
+  transform-origin: left;
+  &:dir(rtl) {
+    transform-origin: right;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fill 5s linear;
+  }
+}
+@keyframes fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* A photo that slides inside its card as the card crosses its rail, as if it were further away. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view(inline)) {
+    .sway {
+      --lag: 36px;
+      animation: sway linear both;
+      animation-timeline: view(inline);
+      &:dir(rtl) {
+        --lag: -36px;
+      }
+    }
+  }
+}
+@keyframes sway {
+  from {
+    transform: translateX(calc(-1 * var(--lag)));
+  }
+  to {
+    transform: translateX(var(--lag));
+  }
+}
+
+/* A part of a section, until it's scrolled to and then as it arrives. */
+@media screen {
+  [data-arrival='waiting'] {
+    opacity: 0;
+  }
+  [data-arrival='shown'] {
+    --from: 16px;
+    animation: arrive 700ms var(--ease-soft) var(--delay, 0s) backwards;
+  }
+  /* One that holds others lets them arrive instead. */
+  [data-arrival='waiting']:has([data-arrival]) {
+    opacity: 1;
+  }
+  [data-arrival='shown']:has([data-arrival], .line) {
+    animation: none;
+  }
+  /* The lines of a title, one after the other. `--line` is its place, from 0. */
+  [data-arrival='shown'] .line {
+    --from: 18px;
+    --blur: 6px;
+    animation: arrive 700ms var(--ease-soft) calc(var(--line, 0) * 90ms) backwards;
+  }
+}
+
+/* The screen of the first section leans back, and straightens as the page is scrolled. */
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .settle {
+      transform-origin: 50% 0;
+      animation: settle linear both;
+      animation-timeline: scroll();
+      animation-range: 0 380px;
+    }
+  }
+}
+@keyframes settle {
+  from {
+    transform: perspective(1500px) rotateX(11deg) scale(0.96);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* The light on the frames of a grid, around the pointer. `--x` and `--y` are its place in the window. */
+@media (hover: hover) and (pointer: fine) {
+  .lit > *::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    background: radial-gradient(280px circle at var(--x, -300px) var(--y, -300px), var(--color-sky), transparent) fixed;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 300ms var(--ease-soft);
+    pointer-events: none;
+  }
+  .lit:hover > *::after {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .enter,
   .animate-arrive,
-  .animate-open {
+  [data-arrival='shown'],
+  [data-arrival='shown'] .line {
     animation-name: fade;
     animation-delay: 0s;
   }
@@ -174,17 +254,56 @@
 @utility hatch {
   background: repeating-linear-gradient(135deg, #e4e4e7 0 1.5px, #fcfcfc 1.5px 6px);
 }
-.dark .hatch {
-  background: repeating-linear-gradient(135deg, #46464c 0 1.5px, #222225 1.5px 6px);
-}
 
 /* The photo of clouds behind the first screen. Its horizon follows the width of the window. */
 .clouds {
-  background: #0a54be url('/images/hero-clouds.jpg') 77% 0 / max(100%, 1240px) no-repeat;
+  /* How far the clouds drift on each side: the photo is wider than the window by as much. */
+  --drift: max(6vw, 70px);
+  isolation: isolate;
+  background: #0a54be;
+}
+/* Two copies of the photo drift the same way, half a turn apart. The one in front is invisible when it starts again, and hides the other when that one does. */
+.clouds::before,
+.clouds::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--drift));
+  background: url('/images/hero-clouds.jpg') 77% 0 / max(100%, 1240px) no-repeat;
+}
+.clouds::after {
+  opacity: 0;
 }
 @media (min-width: 901px) {
-  .clouds {
-    background-position: 50% calc(450px - 0.315 * max(100vw, 1240px));
+  .clouds::before,
+  .clouds::after {
+    background-position: 50% calc(450px - 0.315 * max(100vw + 2 * var(--drift), 1240px));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .clouds::before {
+    animation: drift 24s linear -12s infinite;
+  }
+  .clouds::after {
+    animation:
+      drift 24s linear infinite,
+      melt 12s ease-in-out infinite alternate;
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(calc(-1 * var(--drift)));
+  }
+  to {
+    transform: translateX(var(--drift));
+  }
+}
+@keyframes melt {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -198,11 +317,30 @@
   background: linear-gradient(rgb(7 16 27 / 0), rgb(7 16 27 / 0.05) 10%, rgb(7 16 27 / 0.18) 22%, rgb(7 16 27 / 0.38) 35%, rgb(7 16 27 / 0.6) 49%, rgb(7 16 27 / 0.76) 64%, rgb(7 16 27 / 0.87) 82%, rgb(7 16 27 / 0.92));
 }
 
-/* The fluted blue of the last section. */
+/* The fluted blue of the last section. Its folds slide by one width, then start again without a seam. */
 .flutes {
+  position: relative;
+  isolation: isolate;
+  background: #0272d5;
+}
+.flutes::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 -72px;
   background:
     linear-gradient(#0272d5 4%, rgb(2 114 213 / 0) 92%),
-    repeating-linear-gradient(90deg, #0050ae 0, #0272d5 72px) 50% 0 / 72px 100% #0272d5;
+    repeating-linear-gradient(90deg, #0050ae 0, #0272d5 72px) 0 0 / 72px 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flutes::before {
+    animation: slide 9s linear infinite;
+  }
+}
+@keyframes slide {
+  to {
+    transform: translateX(72px);
+  }
 }
 
 /* #endregion */
@@ -282,27 +420,6 @@
   margin-left: -48px;
   border-radius: 99px;
   background: radial-gradient(circle at 82px 14px, #1b2c5c 0 1.6px, #0b1024 2.6px 4px, #111114 4.6px 5.6px, transparent 6.2px), #000;
-}
-
-/* #endregion */
-
-/* #region Questions */
-
-/* An answer opens to its own height, where the browser can animate it. */
-.answers details::details-content {
-  height: 0;
-  overflow: clip;
-  transition:
-    height 220ms var(--ease-soft),
-    content-visibility 220ms allow-discrete;
-}
-.answers details[open]::details-content {
-  height: auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  .answers details::details-content {
-    transition: none;
-  }
 }
 
 /* #endregion */

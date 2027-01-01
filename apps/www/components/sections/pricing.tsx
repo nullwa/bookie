@@ -4,6 +4,8 @@ import type { FC } from 'react'
 
 import { Check, Tag } from 'lucide-react'
 
+import { Button } from '@bookie/ui/button'
+
 import { Grid, Section, Tile } from '@/components/shared/section'
 
 import { LINKS } from '@/constants/links'
@@ -19,12 +21,37 @@ import { useI18N } from '@/providers/i18n-provider'
  */
 export const Pricing: FC = () => {
   const { pricing: text } = useI18N().t
+  // `missing` is the benefits still to decide, shown in a dashed frame.
+  const plans = [
+    { ...text.standard, period: text.month, href: LINKS.signUp, missing: [], look: LOOKS.dark },
+    { ...text.pro, period: text.month, href: LINKS.signUp, look: LOOKS.featured },
+    { ...text.enterprise, period: '', href: LINKS.contact, missing: [], look: LOOKS.outline },
+  ]
+
   return (
     <Section id='pricing' icon={Tag} badge={text.badge} title={text.title} className='bg-mist'>
       <Grid>
-        <Plan {...text.standard} period={text.month} href={LINKS.signUp} />
-        <Plan {...text.pro} period={text.month} href={LINKS.signUp} featured />
-        <Plan {...text.enterprise} href={LINKS.contact} tone='outline' />
+        {plans.map(({ name, text: audience, price, period, action, href, items, missing, look }) => (
+          <Tile key={name} span={4} className={`gap-6 p-6 ${look.tile}`}>
+            <div>
+              <h3 className='text-lg leading-normal tracking-normal'>{name}</h3>
+              <p className={`mt-1 ${look.muted}`}>{audience}</p>
+            </div>
+            <p className='flex items-baseline gap-2'>
+              <span className='text-4xl leading-[1.2] font-semibold tracking-[-0.025em] whitespace-nowrap rtl:tracking-normal'>{price}</span>
+              {period && <span className={look.muted}>{period}</span>}
+            </p>
+            <Button size='lg' radius='rounded' {...look.button} label={action} onClick={() => location.assign(href)} />
+            <ul className='grid gap-[11px]'>
+              {[...items, ...missing].map((item, index) => (
+                <li key={item} className='flex items-start gap-2.5'>
+                  <Check size={16} strokeWidth={2.2} className={`mt-[3px] flex-none ${look.check}`} />
+                  <span className={index < items.length ? '' : 'rounded-md border border-dashed border-white/60 px-2 py-px'}>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </Tile>
+        ))}
       </Grid>
     </Section>
   )
@@ -35,90 +62,17 @@ export const Pricing: FC = () => {
 //#region Helpers
 
 /**
- * The content of a {@link Plan}.
+ * The classes of a plan on white.
  */
-type PlanProps = {
-  /**
-   * The name of the plan.
-   */
-  name: string
-  /**
-   * Who it's for.
-   */
-  text: string
-  /**
-   * Its price, or how to get one.
-   */
-  price: string
-  /**
-   * What the price pays for, such as a month.
-   */
-  period?: string
-  /**
-   * The text of its button.
-   */
-  action: string
-  /**
-   * Where the button leads.
-   */
-  href: string
-  /**
-   * What the plan includes.
-   */
-  items: string[]
-  /**
-   * Benefits still to decide, shown in a dashed frame.
-   */
-  missing?: string[]
-  /**
-   * The look of its button on white.
-   */
-  tone?: keyof typeof TONES
-  /**
-   * Whether it stands on blue. It's on white when left out.
-   */
-  featured?: boolean
-}
+const WHITE = { tile: 'bg-white', muted: 'text-foreground-muted', check: 'text-[#0061b8]' }
 
 /**
- * The colours of a {@link Plan}'s button on white.
+ * The look of a plan and its button: a dark one, an outlined one, or a white one on blue to stand out.
  */
-const TONES = {
-  dark: 'border-eclipse bg-eclipse text-snow hover:brightness-160',
-  outline: 'border-edge text-eclipse hover:bg-mist',
-}
-
-/**
- * A plan: its name, its price, its button and what it includes.
- *
- * @param props - The content of the plan
- * @returns The tile
- */
-const Plan: FC<PlanProps> = ({ name, text, price, period, action, href, items, missing = [], tone = 'dark', featured = false }) => {
-  const muted = featured ? '' : 'text-foreground-muted'
-  return (
-    <Tile span={4} className={`gap-6 p-6 ${featured ? 'bg-brand text-white' : 'bg-white'}`}>
-      <div>
-        <h3 className='text-lg leading-normal tracking-normal'>{name}</h3>
-        <p className={`mt-1 ${muted}`}>{text}</p>
-      </div>
-      <p className='flex items-baseline gap-2'>
-        <span className='text-4xl leading-[1.2] font-semibold tracking-[-0.025em] whitespace-nowrap rtl:tracking-normal'>{price}</span>
-        {period && <span className={muted}>{period}</span>}
-      </p>
-      <a href={href} className={`inline-block rounded-full border text-center font-medium whitespace-nowrap transition-[scale,background-color,filter] duration-150 ease-soft select-none motion-safe:active:scale-97 px-6 py-[13px] ${featured ? 'border-white bg-white text-eclipse hover:brightness-93' : TONES[tone]}`}>
-        {action}
-      </a>
-      <ul className='grid gap-[11px]'>
-        {[...items, ...missing].map((item, index) => (
-          <li key={item} className='flex items-start gap-2.5'>
-            <Check size={16} strokeWidth={2.2} className={`mt-[3px] flex-none ${featured ? '' : 'text-[#0061b8]'}`} />
-            <span className={index < items.length ? '' : 'rounded-md border border-dashed border-white/60 px-2 py-px'}>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </Tile>
-  )
-}
+const LOOKS = {
+  dark: { ...WHITE, button: {} },
+  outline: { ...WHITE, button: { state: 'neutral', variant: 'outline' } },
+  featured: { tile: 'bg-brand text-white', muted: '', check: '', button: { state: 'neutral', variant: 'outline' } },
+} as const
 
 //#endregion
