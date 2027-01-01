@@ -1,7 +1,13 @@
+import { Avatar } from '@bookie/ui/avatar'
+import { Button } from '@bookie/ui/button'
+import { Card } from '@bookie/ui/card'
 import { Switch } from '@bookie/ui/switch'
-import { useState, type ReactNode } from 'react'
+import { ThemeProvider, type ThemeRadius } from '@bookie/ui/theme'
+import { Toggle } from '@bookie/ui/toggle'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useT } from '@/providers/store/i18n'
 import { useLook, type Colour, type NameStyle, type Trade } from '@/providers/store/look'
+import { BookingTimes } from '../booking'
 
 //#region Data
 
@@ -35,13 +41,9 @@ const FONTS: Record<NameStyle, string> = {
 }
 
 /**
- * The radius of the buttons, the logo and the cards for each choice of corners.
+ * The corners of the components of the page, for each choice.
  */
-const CORNERS = {
-  square: { button: 0, logo: 0, card: 0 },
-  soft: { button: 8, logo: 12, card: 8 },
-  round: { button: 99, logo: 99, card: 16 },
-}
+const CORNERS: Record<'square' | 'soft' | 'round', ThemeRadius> = { square: 'sharp', soft: 'soft', round: 'pill' }
 
 /**
  * The drawing of each layout, in a box of 40 by 30: the cover, then what follows it.
@@ -89,13 +91,18 @@ export function Customiser() {
         <strong className='text-lg leading-normal font-semibold'>{text.layout}</strong>
         <div className='grid grid-cols-2 gap-1.5 desk:grid-cols-4'>
           {keys(LAYOUTS).map((layout) => (
-            <Option key={layout} chosen={page.layout === layout} onChoose={() => change({ layout })} className='flex min-h-14 items-center gap-3 px-3 py-2 text-start'>
-              <svg width='40' height='30' viewBox='0 0 40 30' fill='currentColor' aria-hidden='true' className='flex-none rtl:-scale-x-100'>
-                <path d={LAYOUTS[layout][0]} />
-                <path d={LAYOUTS[layout][1]} opacity='.35' />
-              </svg>
-              {text.layouts[layout]}
-            </Option>
+            <Toggle
+              key={layout}
+              label={text.layouts[layout]}
+              pressed={page.layout === layout}
+              onPressedChange={() => change({ layout })}
+              prefix={
+                <svg viewBox='0 0 40 30' fill='currentColor' aria-hidden='true' className='rtl:-scale-x-100'>
+                  <path d={LAYOUTS[layout][0]} />
+                  <path d={LAYOUTS[layout][1]} opacity='.35' />
+                </svg>
+              }
+            />
           ))}
         </div>
       </div>
@@ -104,41 +111,30 @@ export function Customiser() {
         <strong className='text-lg leading-normal font-semibold'>{text.customise}</strong>
         <Group label={text.trade}>
           {keys(TRADES).map((trade) => (
-            <Option key={trade} chosen={look.trade === trade} onChoose={() => setLook({ trade })}>
-              {text.trades[trade].tab}
-            </Option>
+            <Toggle key={trade} label={text.trades[trade].tab} pressed={look.trade === trade} onPressedChange={() => setLook({ trade })} />
           ))}
         </Group>
-        <Group label={text.colour} className='-ms-1.75 -mt-1 flex'>
+        <Group label={text.colour} className='flex gap-1.5'>
           {keys(COLOURS).map((item) => (
-            <button
+            <Toggle
               key={item}
-              type='button'
               aria-label={text.colours[item]}
-              aria-pressed={colour === item}
-              onClick={() => setLook({ ...look, colour: item })}
-              className='group grid size-11 cursor-pointer place-items-center transition-[scale] duration-150 ease-soft motion-safe:active:scale-97'>
-              <span style={{ background: COLOURS[item] }} className='block size-7 rounded-full shadow-[0_0_0_3px_#fff,0_0_0_5px_transparent] group-aria-pressed:shadow-[0_0_0_3px_#fff,0_0_0_5px_#18181b]' />
-            </button>
+              pressed={colour === item}
+              onPressedChange={() => setLook({ ...look, colour: item })}
+              prefix={<span style={{ background: COLOURS[item] }} className='block size-4 rounded-full ring-2 ring-white' />}
+            />
           ))}
         </Group>
         <Group label={text.nameStyle}>
           {keys(FONTS).map((item) => (
-            <button
-              key={item}
-              type='button'
-              aria-pressed={nameStyle === item}
-              onClick={() => setLook({ ...look, nameStyle: item })}
-              className={`min-h-11 cursor-pointer rounded-lg border border-[#dddee0] text-lg transition-[scale,background-color,border-color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse not-aria-pressed:hover:bg-[#f5f5f5] ${FONTS[item]}`}>
-              {text.fonts[item]}
-            </button>
+            <div key={item} className={`grid ${FONTS[item]}`}>
+              <Toggle label={text.fonts[item]} pressed={nameStyle === item} onPressedChange={() => setLook({ ...look, nameStyle: item })} />
+            </div>
           ))}
         </Group>
         <Group label={text.corners} className='grid grid-cols-3 gap-1.5'>
           {keys(CORNERS).map((corners) => (
-            <Option key={corners} chosen={page.corners === corners} onChoose={() => change({ corners })} radius={CORNERS[corners].button}>
-              {text.cornerNames[corners]}
-            </Option>
+            <Toggle key={corners} label={text.cornerNames[corners]} pressed={page.corners === corners} onPressedChange={() => change({ corners })} />
           ))}
         </Group>
       </div>
@@ -149,39 +145,22 @@ export function Customiser() {
         <strong className='text-lg leading-normal font-semibold'>{text.details}</strong>
         <Group label={words.services}>
           {keys(text.lists).map((list) => (
-            <Option key={list} chosen={page.list === list} onChoose={() => change({ list })}>
-              {text.lists[list]}
-            </Option>
+            <Toggle key={list} label={text.lists[list]} pressed={page.list === list} onPressedChange={() => change({ list })} />
           ))}
         </Group>
         <Group label={text.cover}>
           {keys(text.covers).map((cover) => (
-            <Option key={cover} chosen={page.cover === cover} onChoose={() => change({ cover })}>
-              {text.covers[cover]}
-            </Option>
+            <Toggle key={cover} label={text.covers[cover]} pressed={page.cover === cover} onPressedChange={() => change({ cover })} />
           ))}
         </Group>
         <Group label={text.position}>
           {keys(text.positions).map((position) => (
-            <Option key={position} chosen={page.position === position} onChoose={() => change({ position })}>
-              {text.positions[position]}
-            </Option>
+            <Toggle key={position} label={text.positions[position]} pressed={page.position === position} onPressedChange={() => change({ position })} />
           ))}
         </Group>
-        <Group label={text.show} className='-mt-1 grid gap-x-8'>
+        <Group label={text.show} className='grid gap-3'>
           {keys(page.shown).map((item) => (
-            <Switch
-              key={item}
-              label={text.shown[item]}
-              checked={page.shown[item]}
-              onChange={(event) => change({ shown: { ...page.shown, [item]: event.target.checked } })}
-              placement='end'
-              state='brand'
-              size='lg'
-              radius='rounded'
-              // The design has a darker track when off, and lighter labels, than the library.
-              className='min-h-11 w-full items-center border-b border-hairline [--color-separator-secondary:#8a8a93] [--color-separator-tertiary:#77777f] [--font-weight-medium:400]'
-            />
+            <Switch key={item} label={text.shown[item]} checked={page.shown[item]} onChange={(event) => change({ shown: { ...page.shown, [item]: event.target.checked } })} state='brand' />
           ))}
         </Group>
       </div>
@@ -195,6 +174,7 @@ export function Customiser() {
 
 /**
  * The booking page, with the choices applied to it.
+ * Its components take the corners from the theme, and the colour of the business as their brand colour.
  *
  * @param props - The preview's props
  * @param props.trade - The kind of business
@@ -208,97 +188,66 @@ function Preview({ trade, colour, nameStyle, page }: { trade: Trade; colour: Col
   const business = text.trades[trade]
   const { weight, photo, times, nameStyle: ownStyle } = TRADES[trade]
   const font = nameStyle ? FONTS[nameStyle] : `${ownStyle === 'elegant' ? 'font-name' : 'font-sans'} ${weight}`
-  const corners = CORNERS[page.corners]
   const accent = COLOURS[colour]
   const side = page.layout === 'side'
   const centred = page.position === 'centre'
   const cards = page.list === 'cards'
 
   return (
-    <div className={`flex min-w-0 flex-wrap border-separator max-desk:border-t desk:border-x ${side ? 'content-stretch' : 'content-start'}`}>
-      <div style={{ background: accent }} className={`relative grid min-w-0 gap-2.5 overflow-hidden text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] content-end p-7' : 'flex-[1_1_100%] px-9 pt-11.5 pb-10'} ${centred ? 'text-center' : ''}`}>
-        {page.cover === 'photo' && (
-          <>
-            <img src={`/images/photo-${photo}.jpg`} alt='' loading='lazy' className={`absolute inset-0 size-full object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
-            <span className='absolute inset-0 bg-[#07101b]/60' />
-          </>
-        )}
-        <div className={`relative flex gap-4 ${side ? 'flex-col' : ''} ${side && !centred ? 'items-start' : 'items-center'} ${centred ? 'justify-center' : ''}`}>
-          {page.shown.logo && (
-            <span aria-hidden='true' style={{ color: accent, borderRadius: corners.logo }} className={`grid size-13.5 flex-none place-items-center bg-white text-3xl leading-none ${font}`}>
-              {business.name[0]}
-            </span>
+    <ThemeProvider radius={CORNERS[page.corners]}>
+      <div style={{ '--color-brand': accent } as CSSProperties} className={`flex min-w-0 flex-wrap border-separator max-desk:border-t desk:border-x ${side ? 'content-stretch' : 'content-start'}`}>
+        <div className={`relative grid min-w-0 gap-2.5 overflow-hidden bg-brand text-white transition-colors duration-200 ${side ? 'flex-[1_1_240px] content-end p-7' : 'flex-[1_1_100%] px-9 pt-11.5 pb-10'} ${centred ? 'text-center' : ''}`}>
+          {page.cover === 'photo' && (
+            <>
+              <img src={`/images/photo-${photo}.jpg`} alt='' loading='lazy' className={`absolute inset-0 size-full object-cover ${trade === 'salon' ? 'object-[50%_32%]' : ''}`} />
+              <span className='absolute inset-0 bg-[#07101b]/60' />
+            </>
           )}
-          <span className={`min-w-0 leading-[1.05] tracking-[-0.035em] rtl:leading-[1.3] rtl:tracking-normal ${side ? 'text-3xl desk:text-4xl' : 'text-3xl desk:text-5xl'} ${font}`}>{business.name}</span>
+          <div className={`relative flex gap-4 ${side ? 'flex-col' : ''} ${side && !centred ? 'items-start' : 'items-center'} ${centred ? 'justify-center' : ''}`}>
+            {page.shown.logo && <Avatar alt='' fallback={business.name[0]} />}
+            <span className={`min-w-0 leading-[1.05] tracking-[-0.035em] rtl:leading-[1.3] rtl:tracking-normal ${side ? 'text-3xl desk:text-4xl' : 'text-3xl desk:text-5xl'} ${font}`}>{business.name}</span>
+          </div>
+          {page.shown.line && <span className='relative text-lg leading-normal'>{business.line}</span>}
         </div>
-        {page.shown.line && <span className='relative text-lg leading-normal'>{business.line}</span>}
-      </div>
 
-      <div className={`grid min-w-0 content-start gap-x-11 gap-y-6 px-9 pt-7.5 pb-9.5 ${side ? 'flex-[999_1_340px]' : 'flex-[1_1_100%]'} ${page.layout === 'stacked' ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))]'}`}>
-        <div>
-          <h3 className='mb-2.5 text-lg leading-normal tracking-normal'>{business.title}</h3>
-          <div className={cards ? 'grid grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))] gap-2' : ''}>
-            {business.services.map(({ name, duration, price }) => (
-              <div key={name} style={{ borderRadius: cards ? corners.card : 0 }} className={`flex justify-between border-separator py-3.25 ${cards ? 'flex-col items-start gap-2 border px-3.25' : 'items-center gap-4 border-t'}`}>
-                <span>
-                  <strong className='block font-medium'>{name}</strong>
-                  {page.shown.durations && <span className='text-foreground-muted'>{duration}</span>}
-                </span>
-                {page.shown.prices && (
-                  <span style={{ color: accent }} className='font-semibold'>
-                    {price}
-                  </span>
-                )}
-              </div>
-            ))}
+        <div className={`grid min-w-0 content-start gap-x-11 gap-y-6 px-9 pt-7.5 pb-9.5 ${side ? 'flex-[999_1_340px]' : 'flex-[1_1_100%]'} ${page.layout === 'stacked' ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))]'}`}>
+          <div>
+            <h3 className='mb-2.5 text-lg leading-normal tracking-normal'>{business.title}</h3>
+            <div className={cards ? 'grid grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))] gap-2' : ''}>
+              {business.services.map(({ name, duration, price }) =>
+                cards ? (
+                  <Card key={name} titleAs='h4' title={name} description={page.shown.durations && duration}>
+                    {page.shown.prices && <span className='font-semibold text-brand'>{price}</span>}
+                  </Card>
+                ) : (
+                  <div key={name} className='flex items-center justify-between gap-4 border-t border-separator py-3.25'>
+                    <span>
+                      <strong className='block font-medium'>{name}</strong>
+                      {page.shown.durations && <span className='text-foreground-muted'>{duration}</span>}
+                    </span>
+                    {page.shown.prices && <span className='font-semibold text-brand'>{price}</span>}
+                  </div>
+                )
+              )}
+            </div>
           </div>
-        </div>
-        <div className={`grid content-start gap-3 text-center font-medium ${page.layout === 'reversed' ? '-order-1' : ''}`}>
-          <h3 className='text-start text-lg leading-normal tracking-normal'>{thursday}</h3>
-          <div className='grid grid-cols-3 gap-1.75'>
-            {times.map((time) => (
-              <span key={time} style={{ borderRadius: corners.button }} className='border border-[#dddee0] py-2.5'>
-                {time}
-              </span>
-            ))}
+          <div className={`grid content-start gap-3 ${page.layout === 'reversed' ? '-order-1' : ''}`}>
+            <h3 className='text-lg leading-normal tracking-normal'>{thursday}</h3>
+            <div inert className='grid gap-3'>
+              <BookingTimes times={times} chosen={times[0]} />
+              <Button label={text.book} state='brand' />
+            </div>
+            <p className='mt-0.5 min-h-10.5 text-pretty text-foreground-muted'>{business.rule}</p>
           </div>
-          <span style={{ background: accent, borderRadius: corners.button }} className='p-3 text-white transition-colors duration-200'>
-            {text.book}
-          </span>
-          <p className='mt-0.5 min-h-10.5 text-start font-normal text-pretty text-foreground-muted'>{business.rule}</p>
         </div>
       </div>
-    </div>
+    </ThemeProvider>
   )
 }
 
 //#endregion
 
 //#region Helpers
-
-/**
- * A choice among a few. It's black when chosen.
- *
- * @param props - The option's props
- * @param props.chosen - Whether it's the current choice
- * @param props.onChoose - Called when it's pressed
- * @param props.radius - Its corners, in pixels
- * @param props.className - The classes of its size and content
- * @param props.children - Its label
- * @returns The button
- */
-function Option({ chosen, onChoose, radius = 8, className = 'min-h-11 px-1', children }: { chosen: boolean; onChoose: () => void; radius?: number; className?: string; children: ReactNode }) {
-  return (
-    <button
-      type='button'
-      aria-pressed={chosen}
-      onClick={onChoose}
-      style={{ borderRadius: radius }}
-      className={`cursor-pointer border border-edge bg-white font-medium transition-[scale,background-color,border-color,color] duration-150 ease-soft select-none motion-safe:active:scale-97 aria-pressed:border-eclipse aria-pressed:bg-eclipse aria-pressed:text-snow not-aria-pressed:hover:bg-[#f5f5f5] ${className}`}>
-      {children}
-    </button>
-  )
-}
 
 /**
  * Choices about one thing, under its name.
