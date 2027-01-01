@@ -27,7 +27,7 @@ const STEP = 596
 /**
  * The props of {@link TradesRail}.
  */
-interface ComponentProps {
+type Props = {
   /**
    * The title of the section, across from the arrows.
    */
@@ -41,7 +41,7 @@ interface ComponentProps {
  * @param props - The rail's props
  * @returns The title, the arrows and the row
  */
-export const TradesRail: FC<ComponentProps> = ({ heading }) => {
+export const TradesRail: FC<Props> = ({ heading }) => {
   const { trades: text } = useI18N().t
   const rail = useRef<HTMLElement>(null)
   const released = useRef(false)

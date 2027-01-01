@@ -5,7 +5,7 @@ import { Button } from '@bookie/ui/button'
 /**
  * The props of {@link BookingDetail}.
  */
-interface BookingDetailProps {
+type BookingDetailProps = {
   /**
    * The name, in grey.
    */
@@ -34,7 +34,7 @@ export const BookingDetail: FC<BookingDetailProps> = ({ name, children }) => {
 /**
  * The props of {@link BookingDays}.
  */
-interface BookingDaysProps {
+type BookingDaysProps = {
   /**
    * The short names of the days.
    */
@@ -78,7 +78,7 @@ export const BookingDays: FC<BookingDaysProps> = ({ names, first, chosen, classN
 /**
  * The props of {@link BookingTimes}.
  */
-interface BookingTimesProps {
+type BookingTimesProps = {
   /**
    * The times.
    */

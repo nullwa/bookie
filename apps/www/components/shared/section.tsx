@@ -9,7 +9,7 @@ import { Badge } from '@bookie/ui/badge'
 /**
  * The props of {@link SectionTitle}.
  */
-interface SectionTitleProps {
+type SectionTitleProps = {
   /**
    * The icon of the badge.
    */
@@ -44,7 +44,7 @@ export const SectionTitle: FC<SectionTitleProps> = ({ icon, badge, title }) => {
 /**
  * The props of {@link SectionBadge}.
  */
-interface SectionBadgeProps {
+type SectionBadgeProps = {
   /**
    * Its icon.
    */
@@ -76,7 +76,7 @@ export const SectionBadge: FC<SectionBadgeProps> = ({ icon: Icon, label, classNa
 /**
  * The props of {@link Grid}.
  */
-interface GridProps {
+type GridProps = {
   /**
    * Its {@link Tile}s.
    */
@@ -96,7 +96,7 @@ export const Grid: FC<GridProps> = ({ children }) => {
 /**
  * The props of {@link Tile}.
  */
-interface TileProps {
+type TileProps = {
   /**
    * How many of the 12 columns it takes on a desktop.
    */
@@ -124,7 +124,7 @@ export const Tile: FC<TileProps> = ({ span, className = 'bg-white dark:bg-eclips
 /**
  * The props of {@link Caption}.
  */
-interface CaptionProps {
+type CaptionProps = {
   /**
    * The title.
    */

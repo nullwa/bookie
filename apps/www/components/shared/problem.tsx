@@ -10,7 +10,7 @@ import { useI18N } from '@/providers/i18n-provider'
 /**
  * The props of {@link Problem}.
  */
-interface ComponentProps {
+type Props = {
   /**
    * Whether the page doesn't exist. It failed otherwise.
    */
@@ -23,7 +23,7 @@ interface ComponentProps {
  * @param props - The message's props
  * @returns The message
  */
-export const Problem: FC<ComponentProps> = ({ missing = false }) => {
+export const Problem: FC<Props> = ({ missing = false }) => {
   const router = useRouter()
   const { t, lang } = useI18N()
   const message = missing ? t.problem.missing : t.problem.failed

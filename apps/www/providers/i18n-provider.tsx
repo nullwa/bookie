@@ -9,7 +9,7 @@ import { i18nStore, type I18nStore } from '@/providers/store/i18n-store'
 /**
  * The props of {@link I18nProvider}: the language, its texts and the page.
  */
-interface ComponentProps extends I18nStore {
+type Props = I18nStore & {
   children: ReactNode
 }
 
@@ -22,7 +22,7 @@ interface ComponentProps extends I18nStore {
  * @param props.children - The page
  * @returns The page, with the texts available in it
  */
-export function I18nProvider({ lang, t, children }: ComponentProps): JSX.Element {
+export function I18nProvider({ lang, t, children }: Props): JSX.Element {
   return <I18nContext.Provider value={{ lang, t }}>{children}</I18nContext.Provider>
 }
 

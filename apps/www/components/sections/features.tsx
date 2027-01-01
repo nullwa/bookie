@@ -75,7 +75,7 @@ export const Features: FC = () => {
 /**
  * The props of {@link Scene}.
  */
-interface SceneProps {
+type SceneProps = {
   /**
    * The classes of the sky.
    */

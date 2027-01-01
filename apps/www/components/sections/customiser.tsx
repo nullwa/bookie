@@ -197,7 +197,7 @@ export const Customiser: FC = () => {
 /**
  * The props of {@link Preview}.
  */
-interface PreviewProps {
+type PreviewProps = {
   /**
    * The kind of business.
    */
@@ -296,7 +296,7 @@ const Preview: FC<PreviewProps> = ({ trade, colour, nameStyle, page }) => {
 /**
  * The props of {@link Group}.
  */
-interface GroupProps {
+type GroupProps = {
   /**
    * What the choices are about.
    */

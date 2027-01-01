@@ -103,7 +103,7 @@ const LINK = 'inline-block py-[9px] text-[#9f9fa9] transition-colors hover:text-
 /**
  * The props of {@link Column}.
  */
-interface ColumnProps {
+type ColumnProps = {
   /**
    * Its title.
    */

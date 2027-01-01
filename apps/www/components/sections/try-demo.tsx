@@ -213,7 +213,7 @@ const ROWS = {
 /**
  * The props of {@link Row}.
  */
-interface RowProps {
+type RowProps = {
   /**
    * Its colours.
    */

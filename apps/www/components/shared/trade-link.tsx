@@ -5,7 +5,7 @@ import { useLook } from '@/providers/look-provider'
 /**
  * The props of {@link TradeLink}.
  */
-interface ComponentProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+type Props = AnchorHTMLAttributes<HTMLAnchorElement> & {
   /**
    * The kind of business to show.
    */
@@ -18,7 +18,7 @@ interface ComponentProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
  * @param props - The link's props, and the trade
  * @returns The link
  */
-export const TradeLink: FC<ComponentProps> = ({ trade, children, ...rest }) => {
+export const TradeLink: FC<Props> = ({ trade, children, ...rest }) => {
   const { setLook } = useLook()
   return (
     <a href='#page' onClick={() => setLook({ trade })} {...rest}>

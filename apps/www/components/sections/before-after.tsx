@@ -51,7 +51,7 @@ export const BeforeAfter: FC = () => {
 /**
  * The props of {@link Reason}.
  */
-interface ReasonProps {
+type ReasonProps = {
   /**
    * The shapes of the drawing, in a box of 64 by 64.
    */

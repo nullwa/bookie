@@ -8,7 +8,7 @@ import { useI18N } from '@/providers/i18n-provider'
 /**
  * The props of {@link Menu}.
  */
-interface ComponentProps {
+type Props = {
   /**
    * Its links.
    */
@@ -22,7 +22,7 @@ interface ComponentProps {
  * @param props - The menu's props
  * @returns The button and its panel
  */
-export const Menu: FC<ComponentProps> = ({ children }) => {
+export const Menu: FC<Props> = ({ children }) => {
   const { t } = useI18N()
   const menu = useRef<HTMLDetailsElement>(null)
 

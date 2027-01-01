@@ -15,7 +15,7 @@ Then open <http://localhost:3000>. `bun run dev` starts the API with it.
 - **Addresses.** They follow the folders of `app/`. A new page goes inside `app/[lang]/`, so it has the texts and the theme. `/` leads to `/fr`, in `next.config.ts`.
 - **Sections.** The home page is `app/[lang]/page.tsx`, with one component per section in `components/sections/` and the pieces they share in `components/shared/`. Each section used by the page starts with `'use client'`, so everything inside it can use state and `useI18N()`.
 - **Theme.** The `ThemeProvider` of `@bookie/ui`, in `app/[lang]/layout.tsx`, gives every component the locale of the page. It can also set their size and corners.
-- **Style of the code.** A component is an arrow function, `export const Name: FC<ComponentProps> = …`, with its props in an interface above it. Types shared by several files go in `types/`, as `NameType`, and need no import. Styles are in `styles/main.css`.
+- **Style of the code.** A component is an arrow function, `export const Name: FC<Props> = …`, with its props in a `type Props = { … }` above it. Types shared by several files go in `types/`, as `NameType`, and need no import. Styles are in `styles/main.css`.
 - **Shared state.** Each provider is in `providers/`, with its context and its hook. Its type and starting values are in `providers/store/`.
 - **Links.** The addresses of sign-up, sign-in, contact, privacy and terms go in `constants/links.ts`.
 - **Logo.** The icon of the tab depends on `APP_ENV`, in `constants/brand.ts`: yellow in development, green in staging, and blue in production. The files are in `public/logo/`. `APP_ENV` is read during the build: `bun run build` is for production, and `bun run --cwd=apps/www build:stage` for staging.

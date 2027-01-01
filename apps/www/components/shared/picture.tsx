@@ -7,7 +7,7 @@ import { useI18N } from '@/providers/i18n-provider'
 /**
  * The props of {@link Picture}.
  */
-interface ComponentProps {
+type Props = {
   /**
    * The name of the screen.
    */
@@ -29,7 +29,7 @@ interface ComponentProps {
  * @param props - The picture's props
  * @returns The picture
  */
-export const Picture: FC<ComponentProps> = ({ name, eager = false, className = '' }) => {
+export const Picture: FC<Props> = ({ name, eager = false, className = '' }) => {
   const { lang } = useI18N()
   const [width, height] = SIZES[`${lang}/${name}`]
   const [phoneWidth, phoneHeight] = SIZES[`${lang}/${name}-phone`]

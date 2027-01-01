@@ -40,7 +40,7 @@ export const Pricing: FC = () => {
 /**
  * The content of a {@link Plan}.
  */
-interface PlanProps {
+type PlanProps = {
   /**
    * The name of the plan.
    */

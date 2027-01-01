@@ -9,7 +9,7 @@ import { lookStore, type LookStore } from '@/providers/store/look-store'
 /**
  * The props of {@link LookProvider}.
  */
-interface ComponentProps {
+type Props = {
   children: ReactNode
 }
 
@@ -20,7 +20,7 @@ interface ComponentProps {
  * @param props.children - The page
  * @returns The page, with the look available in it
  */
-export function LookProvider({ children }: ComponentProps): JSX.Element {
+export function LookProvider({ children }: Props): JSX.Element {
   const [look, setLook] = useState<LookType>(lookStore.look)
 
   return <LookContext.Provider value={{ look, setLook }}>{children}</LookContext.Provider>
