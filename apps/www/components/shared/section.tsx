@@ -1,6 +1,6 @@
 'use client'
 
-import type { FC, PointerEvent, ReactNode } from 'react'
+import type { FC, ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 
 import type { LucideIcon } from 'lucide-react'
@@ -106,17 +106,13 @@ type GridProps = {
 }
 
 /**
- * A grid of 12 columns, with a gap between its tiles. The frames near the pointer light up as it moves over them.
+ * A grid of 12 columns, with a gap between its tiles.
  *
  * @param props - The grid's props
  * @returns The grid
  */
 export const Grid: FC<GridProps> = ({ children }) => {
-  return (
-    <div onPointerMove={light} className='lit grid grid-cols-12 gap-3'>
-      {children}
-    </div>
-  )
+  return <div className='grid grid-cols-12 gap-3'>{children}</div>
 }
 
 /**
@@ -156,7 +152,7 @@ export const Tile: FC<TileProps> = ({ span, title, text, className = 'bg-white d
   const tile = useArrival<HTMLDivElement>()
 
   return (
-    <div ref={tile} className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-separator ${SPANS[span]} ${className}`}>
+    <div ref={tile} className={`framed relative flex min-w-0 flex-col overflow-hidden rounded-xl ${SPANS[span]} ${className}`}>
       {children}
       {title && (
         <div className='px-6 pt-5 pb-6 text-lg leading-[1.45] text-pretty text-foreground-muted'>
@@ -212,16 +208,6 @@ export function useArrival<Arriving extends HTMLElement>() {
  * How much later an element on the far side of the window arrives than one at its start, in milliseconds.
  */
 const SPREAD = 360
-
-/**
- * Tells the frames of a {@link Grid} where the pointer is in the window. The `lit` class draws the light.
- *
- * @param event - The move of the pointer over the grid
- */
-function light({ currentTarget, clientX, clientY }: PointerEvent<HTMLElement>) {
-  currentTarget.style.setProperty('--x', `${clientX}px`)
-  currentTarget.style.setProperty('--y', `${clientY}px`)
-}
 
 /**
  * The classes for each width of a {@link Tile}.

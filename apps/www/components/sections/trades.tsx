@@ -103,9 +103,9 @@ export const Trades: FC = () => {
             href='#page'
             onClick={() => setLook({ trade: PHOTOS[photo] })}
             draggable={false}
-            className='group relative flex h-125 w-[min(286px,76vw)] flex-none snap-start items-end overflow-clip rounded-xl bg-eclipse text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985]'>
+            className='framed relative flex h-125 [--frame:transparent] w-[min(286px,76vw)] flex-none snap-start items-end overflow-clip rounded-xl bg-eclipse text-white transition-[scale] duration-160 ease-soft motion-safe:active:scale-[0.985]'>
             <span className='sway absolute inset-y-0 -inset-x-10'>
-              <Image src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} fill sizes='400px' draggable={false} className='object-cover transition-transform duration-300 ease-soft motion-safe:group-hover:scale-[1.02]' />
+              <Image src={`/images/photo-${photo}.jpg`} alt={text.items[photo].alt} fill sizes='400px' draggable={false} className='object-cover' />
             </span>
             <span aria-hidden='true' className='shade absolute inset-x-0 top-2/5 bottom-0' />
             <span className='relative p-6 text-lg leading-[1.45] text-pretty text-snow/82'>

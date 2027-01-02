@@ -204,24 +204,29 @@
   }
 }
 
-/* The light on the frames of a grid, around the pointer. `--x` and `--y` are its place in the window. */
-@media (hover: hover) and (pointer: fine) {
-  .lit > *::after {
+/* A card. Under the pointer its whole frame lights up and its picture grows a little. `--frame` and `--frame-hover` are the colours of its frame. */
+@utility framed {
+  &::after {
     content: '';
     position: absolute;
     inset: 0;
-    padding: 2px;
     border-radius: inherit;
-    background: radial-gradient(420px circle at var(--x, -500px) var(--y, -500px), var(--color-sky) 15%, transparent) fixed;
-    mask:
-      linear-gradient(#000 0 0) content-box exclude,
-      linear-gradient(#000 0 0);
-    opacity: 0;
-    transition: opacity 300ms var(--ease-soft);
+    box-shadow: inset 0 0 0 1px var(--frame, var(--color-separator));
+    transition: box-shadow 240ms var(--ease-soft);
     pointer-events: none;
   }
-  .lit:hover > *::after {
-    opacity: 1;
+  & img {
+    transition: scale 400ms var(--ease-soft);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::after {
+      box-shadow: inset 0 0 0 2px var(--frame-hover, var(--color-sky));
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      &:hover img {
+        scale: 1.03;
+      }
+    }
   }
 }
 

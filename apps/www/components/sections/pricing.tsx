@@ -72,7 +72,7 @@ const WHITE = { tile: 'bg-white', muted: 'text-foreground-muted', check: 'text-[
 const LOOKS = {
   dark: { ...WHITE, button: {} },
   outline: { ...WHITE, button: { state: 'neutral', variant: 'outline' } },
-  featured: { tile: 'bg-brand text-white', muted: '', check: '', button: { state: 'neutral', variant: 'outline' } },
+  featured: { tile: 'bg-brand text-white [--frame:transparent] [--frame-hover:#003a80]', muted: '', check: '', button: { state: 'neutral', variant: 'outline' } },
 } as const
 
 //#endregion
