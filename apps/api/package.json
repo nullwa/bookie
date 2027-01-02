@@ -5,7 +5,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "APP_ENV=development bun --env-file=../../.env --watch main.ts",
+    "dev": "bun --env-file=../../.env --watch main.ts",
     "stage": "APP_ENV=staging bun --env-file=../../.env main.ts",
     "start": "APP_ENV=production bun --env-file=../../.env main.ts",
     "build": "tsc --noEmit -p tsconfig.build.json",

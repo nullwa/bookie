@@ -13,7 +13,7 @@ A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `3
 | Variable | Default | What it sets |
 | --- | --- | --- |
 | `APP_NAME` | | The name of the project. The API does not read it |
-| `APP_ENV` | `development` | `development`, `staging` or `production`. The `dev`, `stage` and `start` scripts of the API set it, and the `dev`, `build:stage` and `build` scripts of the website. There is no `NODE_ENV` |
+| `APP_ENV` | `development` | `development`, `staging` or `production`. The `dev` scripts read it from `.env`: restart them after a change. The `stage` and `start` scripts of the API set their own, and so do the `build:stage` and `build` scripts of the website. There is no `NODE_ENV` |
 
 ## B.3 API
 

@@ -13,7 +13,6 @@
       "program": "${workspaceFolder}/apps/api/main.ts",
       "cwd": "${workspaceFolder}/apps/api",
       "runtimeArgs": ["--env-file=../../.env"],
-      "env": { "APP_ENV": "development" },
       "watchMode": true
     }
   ]
