@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker'
 import type { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
 import { apiReference } from '@scalar/nestjs-api-reference'
 import type { Request, Response } from 'express'
@@ -8,6 +9,7 @@ import { z } from 'zod'
 import * as kit from '@bookie/kit'
 import type { ApiErrorCode } from '@bookie/kit'
 
+import type { Env } from '@/config/env.config'
 import { SEED_EMAIL_DOMAIN, SEED_ENTERPRISE_EMAIL, SEED_PASSWORD } from '@/database/seeds/users.seed'
 import { version } from '@/package.json'
 
@@ -140,6 +142,7 @@ const errorExample = (code: ApiErrorCode) => {
  * The OpenAPI document at `/docs/openapi.json` (for tools and client generators), and Scalar's
  * reference page, built from it, at `/docs`. Call it before helmet: the page loads Scalar from a CDN,
  * which helmet's Content-Security-Policy blocks.
+ * Both are under the path of `API_URL`, if it has one.
  *
  * @param app The Nest app, before it listens.
  */
@@ -211,8 +214,9 @@ export function setupDocs(app: INestApplication): void {
     }
   }
 
-  app.getHttpAdapter().get('/docs/openapi.json', (_request: Request, response: Response) => response.json(document))
-  app.use('/docs', apiReference({ theme: 'elysiajs', url: '/docs/openapi.json', pageTitle: 'Bookie API', hideModels: true }))
+  const path = `${app.get<ConfigService<Env, true>>(ConfigService).get('API_PATH', { infer: true })}/docs`
+  app.getHttpAdapter().get(`${path}/openapi.json`, (_request: Request, response: Response) => response.json(document))
+  app.use(path, apiReference({ theme: 'elysiajs', url: `${path}/openapi.json`, pageTitle: 'Bookie API', hideModels: true }))
 }
 
 //#endregion

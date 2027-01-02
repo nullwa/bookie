@@ -42,7 +42,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       scope: ['openid', 'email', 'profile'],
       state: true,
       pkce: true,
-      store: new CookieStateStore(configService.get('APP_ENV', { infer: true }) === 'production') as unknown as StateStore,
+      store: new CookieStateStore(googleCookie(configService.get('APP_ENV', { infer: true }) === 'production', configService.get('API_PATH', { infer: true }))) as unknown as StateStore,
     })
   }
 
@@ -95,15 +95,16 @@ export const GOOGLE_LINK_COOKIE = 'google_link'
 export const GOOGLE_FLOW_TTL = 10 * 60
 
 /**
- * The options of the Google sign-in cookies: `httpOnly`, scoped to `/auth/google`, and gone after
+ * The options of the Google sign-in cookies: `httpOnly`, scoped to the `/auth/google` routes, and gone after
  * {@link GOOGLE_FLOW_TTL}.
  * `SameSite=Lax`, so they come back with Google's redirect (a top-level navigation): the web app and
  * the API must be on the same site (e.g. `bookie.tn` and `api.bookie.tn`).
  *
  * @param secure Whether the cookie is sent over HTTPS only; `true` in production.
+ * @param apiPath The path every route starts with (`API_PATH`), or an empty text.
  * @returns The options for `res.cookie()` (`maxAge` left out for `res.clearCookie()`).
  */
-export const googleCookie = (secure: boolean): CookieOptions => ({ httpOnly: true, secure, sameSite: 'lax', path: '/auth/google', maxAge: GOOGLE_FLOW_TTL * 1000 })
+export const googleCookie = (secure: boolean, apiPath: string): CookieOptions => ({ httpOnly: true, secure, sameSite: 'lax', path: `${apiPath}/auth/google`, maxAge: GOOGLE_FLOW_TTL * 1000 })
 
 /**
  * The role a Google sign-in was started with, for the account it may create.
@@ -135,9 +136,9 @@ class CookieStateStore {
   /**
    * Creates the store.
    *
-   * @param _secure Whether the cookie is sent over HTTPS only; `true` in production.
+   * @param _options The options of the cookies, from {@link googleCookie}.
    */
-  constructor(private readonly _secure: boolean) {}
+  constructor(private readonly _options: CookieOptions) {}
 
   /**
    * Makes a new `state`, and sets the cookie with it, the PKCE verifier and the role in `?role=`.
@@ -151,8 +152,8 @@ class CookieStateStore {
    */
   store(req: Request, verifier: string, _state: unknown, _meta: unknown, callback: (error: Error | null, state?: string) => void): void {
     const state = randomBytes(16).toString('base64url')
-    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}.${registrableRole(req.query.role)}`, googleCookie(this._secure))
-    if (req.query.link !== '1') req.res!.clearCookie(GOOGLE_LINK_COOKIE, { ...googleCookie(this._secure), maxAge: undefined })
+    req.res!.cookie(GOOGLE_STATE_COOKIE, `${state}.${verifier}.${registrableRole(req.query.role)}`, this._options)
+    if (req.query.link !== '1') req.res!.clearCookie(GOOGLE_LINK_COOKIE, { ...this._options, maxAge: undefined })
     callback(null, state)
   }
 
@@ -166,7 +167,7 @@ class CookieStateStore {
    */
   verify(req: Request, providedState: string, callback: (error: Error | null, verifier: string | false, info?: object) => void): void {
     const [state, verifier] = readCookie(req, GOOGLE_STATE_COOKIE)?.split('.') ?? []
-    req.res!.clearCookie(GOOGLE_STATE_COOKIE, { ...googleCookie(this._secure), maxAge: undefined })
+    req.res!.clearCookie(GOOGLE_STATE_COOKIE, { ...this._options, maxAge: undefined })
     if (!state || !verifier || state !== providedState) return callback(null, false, { message: 'Unable to verify authorization request state.' })
     callback(null, verifier)
   }

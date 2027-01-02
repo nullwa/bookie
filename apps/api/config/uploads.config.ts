@@ -6,7 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import type { Env } from '@/config/env.config'
 
 /**
- * Where the uploaded pictures are served, on the API's address.
+ * Where the uploaded pictures are served, after `API_URL`.
  */
 export const UPLOADS_PATH = '/uploads'
 
@@ -18,9 +18,9 @@ export const UPLOADS_PATH = '/uploads'
  * @param app The Nest app, before it listens.
  */
 export function setupUploads(app: NestExpressApplication): void {
-  const directory = app.get<ConfigService<Env, true>>(ConfigService).get('API_UPLOADS_DIR', { infer: true })
-  app.useStaticAssets(resolve(directory), {
-    prefix: UPLOADS_PATH,
+  const config = app.get<ConfigService<Env, true>>(ConfigService)
+  app.useStaticAssets(resolve(config.get('API_UPLOADS_DIR', { infer: true })), {
+    prefix: config.get('API_PATH', { infer: true }) + UPLOADS_PATH,
     index: false,
     redirect: false,
     immutable: true,

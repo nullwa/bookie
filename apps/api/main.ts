@@ -15,13 +15,17 @@ import { setupUploads } from '@/config/uploads.config'
 const logger = new Logger('Bootstrap')
 
 /**
- * Starts the API: shutdown hooks, proxies, the docs outside production, security headers, the uploaded
+ * Starts the API: the path its routes start with, shutdown hooks, proxies, the docs outside production, security headers, the uploaded
  * pictures, CORS,
  * then listens on `API_PORT`.
  */
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule)
   const config = app.get<ConfigService<Env, true>>(ConfigService)
+
+  // Behind a shared domain, every route is under the path of API_URL, such as /api.
+  const path = config.get('API_PATH', { infer: true })
+  if (path) app.setGlobalPrefix(path)
 
   // Run onModuleDestroy hooks (e.g. close the database pool) on Ctrl+C / SIGTERM.
   app.enableShutdownHooks()
@@ -49,7 +53,7 @@ async function bootstrap() {
 
   logger.log(`Application is running on port ${port}`)
   logger.log(`CORS origin is ${cors}`)
-  if (docs) logger.log(`API docs at http://localhost:${port}/docs`)
+  if (docs) logger.log(`API docs at http://localhost:${port}${path}/docs`)
 }
 
 bootstrap().catch((err) => {

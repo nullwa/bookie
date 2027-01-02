@@ -35,6 +35,11 @@ export const envSchema = z
      */
     API_PORT: z.coerce.number().int().positive().default(4000),
     /**
+     * The port a host such as Vercel gives the API. It wins over `API_PORT`.
+     * Set by the host: leave it out of `.env`.
+     */
+    PORT: z.coerce.number().int().positive().optional(),
+    /**
      * The web app's origin, the only one allowed to call the API from a browser.
      */
     API_CORS: z.url().default('http://localhost:3000'),
@@ -42,6 +47,7 @@ export const envSchema = z
      * The address the API is reached at from outside.
      * Links in emails point to it (e.g. `<API_URL>/auth/verify-email?token=…`). `http://localhost:<API_PORT>`
      * unless set; a trailing slash is dropped.
+     * With a path, every route moves under it: with `https://bookie.tn/api`, `/auth/login` is at `/api/auth/login`.
      */
     API_URL: z
       .url()
@@ -182,7 +188,12 @@ export const envSchema = z
     path: ['AUTH_JWT_REFRESH_SECRET'],
     error: 'must differ from AUTH_JWT_SECRET',
   })
-  .transform((env) => ({ ...env, API_URL: env.API_URL ?? `http://localhost:${env.API_PORT}` }))
+  .transform(({ PORT, ...env }) => {
+    const port = PORT ?? env.API_PORT
+    const url = env.API_URL ?? `http://localhost:${port}`
+    // `API_PATH` isn't a variable: it's the path of `API_URL` that every route starts with, such as `/api`, or nothing.
+    return { ...env, API_PORT: port, API_URL: url, API_PATH: new URL(url).pathname.replace(/\/+$/, '') }
+  })
 
 /**
  * The validated environment, as `ConfigService<Env, true>` gives it.

@@ -17,6 +17,18 @@ describe('Environment', () => {
     expect(validateEnv({ ...required, API_URL: 'https://api.bookie.tn' }).API_URL).toBe('https://api.bookie.tn')
   })
 
+  it('takes the path of the routes from API_URL', () => {
+    expect(validateEnv(required).API_PATH).toBe('')
+    expect(validateEnv({ ...required, API_URL: 'https://api.bookie.tn/' }).API_PATH).toBe('')
+    expect(validateEnv({ ...required, API_URL: 'https://bookie.tn/api/' }).API_PATH).toBe('/api')
+  })
+
+  it('listens on the port of the host, if it gives one', () => {
+    const env = validateEnv({ ...required, API_PORT: '5000', PORT: '8080' })
+    expect(env.API_PORT).toBe(8080)
+    expect(env.API_URL).toBe('http://localhost:8080')
+  })
+
   it('drops the trailing slashes of the URLs that links are built on', () => {
     const env = validateEnv({ ...required, API_URL: 'https://api.bookie.tn/', MAIL_FRONTEND_URL: 'https://bookie.tn//' })
     expect(env.API_URL).toBe('https://api.bookie.tn')

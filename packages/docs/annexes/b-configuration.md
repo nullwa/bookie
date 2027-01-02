@@ -19,9 +19,9 @@ A duration is a number followed by `s`, `m`, `h` or `d`: `30s`, `15m`, `24h`, `3
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `API_PORT` | `4000` | The port the API listens on |
+| `API_PORT` | `4000` | The port the API listens on. A host that sets `PORT`, such as Vercel, wins over it |
 | `API_CORS` | `http://localhost:3000` | The origin allowed to call it from a browser |
-| `API_URL` | `http://localhost:<API_PORT>` | Its public address, used in emails, picture links and the Google callback |
+| `API_URL` | `http://localhost:<API_PORT>` | Its public address, used in emails, picture links and the Google callback. With a path, such as `https://bookie.tn/api`, every route moves under it |
 | `API_TRUST_PROXY` | `0` | The number of reverse proxies in front of it. Without it, rate limits count the proxy's address instead of each visitor's |
 | `API_UPLOADS_DIR` | `uploads` | The folder of the uploaded pictures, absolute or relative to `apps/api` |
 

@@ -443,7 +443,7 @@ export class AuthController {
    * @returns The options, from {@link googleCookie}.
    */
   private _googleCookie() {
-    return googleCookie(this._configService.get('APP_ENV', { infer: true }) === 'production')
+    return googleCookie(this._configService.get('APP_ENV', { infer: true }) === 'production', this._configService.get('API_PATH', { infer: true }))
   }
 
   //#endregion
