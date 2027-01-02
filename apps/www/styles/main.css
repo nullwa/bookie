@@ -186,11 +186,11 @@
 
 /* The screen of the first section leans back, and straightens as the page is scrolled. */
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
+  @supports (animation-timeline: scroll(root)) {
     .settle {
       transform-origin: 50% 0;
       animation: settle linear both;
-      animation-timeline: scroll();
+      animation-timeline: scroll(root);
       animation-range: 0 380px;
     }
   }
@@ -212,7 +212,7 @@
     inset: 0;
     padding: 2px;
     border-radius: inherit;
-    background: radial-gradient(280px circle at var(--x, -300px) var(--y, -300px), var(--color-sky), transparent) fixed;
+    background: radial-gradient(420px circle at var(--x, -500px) var(--y, -500px), var(--color-sky) 15%, transparent) fixed;
     mask:
       linear-gradient(#000 0 0) content-box exclude,
       linear-gradient(#000 0 0);

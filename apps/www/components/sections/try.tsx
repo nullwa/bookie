@@ -168,8 +168,8 @@ export const Try: FC = () => {
               </Tabs>
             </div>
           </div>
-          <div ref={banner} tabIndex={-1} className='px-4.5 pt-3.5 outline-none'>
-            <Alert variant='filled' layout='inline' state={NEWS[stage]} title={news.title} actions={stage === 'waiting' && <Button label={words.approve} onClick={() => go('accepted', banner)} />}>
+          <div ref={banner} tabIndex={-1} className='outline-none'>
+            <Alert variant='filled' layout='inline' radius='none' state={NEWS[stage]} title={news.title} actions={stage === 'waiting' && <Button label={words.approve} onClick={() => go('accepted', banner)} />}>
               {news.text}
             </Alert>
           </div>
